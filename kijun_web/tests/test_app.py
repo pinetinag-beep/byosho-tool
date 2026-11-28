@@ -810,3 +810,15 @@ def test_thin_list_pages_noindex_and_out_of_sitemap():
     st = client.get("/sitemap-static.xml").text
     assert appmod.city_url(pc, c) not in st and appmod.city_url("高知県", "高知市") in st
     assert "/area/" in st
+
+
+def test_local_and_kijun_pref_aggregates():
+    """施設基準×都道府県・市区町村・二次医療圏のページに、そのページだけの集計が出る（1ページ目のみ）。"""
+    r = client.get(appmod.kijun_url("一般病棟入院基本料", "高知県"))
+    assert "都道府県別の順位" in r.text and "二次医療圏ごとの届出医療機関数" in r.text
+    assert "都道府県別の順位" not in client.get(appmod.kijun_url("外来感染対策向上加算", "東京都") + "?page=2").text
+    r = client.get(appmod.city_url("高知県", "高知市"))
+    assert "許可病床数の合計" in r.text and "診療科ごとの医療機関数" in r.text and "割合が高い施設基準" in r.text
+    assert "酸素の購入単価" not in r.text.split("割合が高い施設基準")[1].split("</table>")[0]
+    r = client.get(appmod.area_url("高知県", "中央"))
+    assert "許可病床数の合計" in r.text and "割合が高い施設基準" in r.text

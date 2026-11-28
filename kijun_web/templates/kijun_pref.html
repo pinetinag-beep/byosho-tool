@@ -12,6 +12,14 @@
 <h1>{{ kj.name }}<br><span style="font-size:0.75em">{{ pref.name }}の届出医療機関</span></h1>
 <p class="lead">{{ pref.name }}で「{{ kj.name }}」を届け出ている医療機関は <b>{{ "{:,}".format(total) }} 件</b> です（{{ pref.as_of_label }}時点）。</p>
 {% if desc %}<p class="summary">{{ desc }}<span class="muted small">（説明はMedilenZがまとめたもので、届出の要件そのものではありません）</span></p>{% endif %}
+{% if ex %}{% set nh = ex.types.get("病院", 0) %}{% set nc = ex.types.get("有床診療所", 0) + ex.types.get("無床診療所", 0) %}
+<div class="facts facts-3">
+  <div class="fact"><div class="k">うち病院／診療所</div><div class="v">{{ "{:,}".format(nh) }}／{{ "{:,}".format(nc) }} <small>件</small></div></div>
+  {% set kind = "病院" if nh >= nc else "診療所" %}{% set base = ex.n_type.get("病院", 0) if nh >= nc else (ex.n_type.get("有床診療所", 0) + ex.n_type.get("無床診療所", 0)) %}
+  {% if base %}<div class="fact"><div class="k">県内の{{ kind }}に占める割合</div><div class="v">{{ "%.1f"|format((nh if nh >= nc else nc) * 100 / base) }}<small>%（{{ "{:,}".format(base) }}件中）</small></div></div>{% endif %}
+  <div class="fact"><div class="k">都道府県別の順位</div><div class="v">{{ ex.rank }}位 <small>／{{ ex.n_prefs }}（全国{{ "{:,}".format(ex.n_nation) }}件）</small></div></div>
+</div>
+{% endif %}
 
 <div class="result-head">
   <div class="count">{{ "{:,}".format(total) }} 件{% if pages > 1 %}（{{ page }} / {{ pages }} ページ）{% endif %}</div>
@@ -19,7 +27,7 @@
 </div>
 
 <div class="table-wrap">
-<table>
+<table class="near">
   <thead><tr><th>医療機関名</th><th>種類</th><th>住所</th><th>算定開始日</th><th>区分</th></tr></thead>
   <tbody>
   {% for r in rows %}
@@ -42,6 +50,22 @@
   {% endfor %}
   {% if page < pages %}<a href="{{ page_url(page + 1) }}">次へ →</a>{% endif %}
 </nav>
+{% endif %}
+{% if ex and ex.areas %}
+<h2>二次医療圏ごとの届出医療機関数</h2>
+<div class="table-wrap" data-ga-sec="kijun_pref_areas"><table class="near">
+  <thead><tr><th>二次医療圏</th><th class="num">届け出ている医療機関</th><th class="num">医療機関（参考）</th></tr></thead>
+  <tbody>{% for a in ex.areas %}<tr>
+    <td><a href="{{ area_url(pref.name, a.area) }}">{{ a.area }}</a></td>
+    <td class="num">{% if a.n %}{{ a.n }}件{% else %}<span class="muted">0件</span>{% endif %}</td>
+    <td class="num muted">{{ "{:,}".format(a.n_all) }}件</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if ex and ex.kubun %}
+<h2>区分ごとの届出医療機関数</h2>
+<ul class="chips loc-specs">{% for k in ex.kubun %}<li><span>{{ k.kubun }}<span class="n">{{ k.n }}</span></span></li>{% endfor %}</ul>
+<p class="muted small">地方厚生局の名簿に載っている区分（病床機能報告から補った参考値は含みません）。</p>
 {% endif %}
 {% with p = pref %}{% include "_kijun_source.html" %}{% endwith %}
 {% include "_ad.html" %}

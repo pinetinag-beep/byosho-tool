@@ -702,3 +702,10 @@ table.cmp td.ic { text-align: center; }
 }
 .sim-self { margin: 0 0 8px; color: var(--ink); }
 .sim-form td.kubun-cell { min-width: 14em; line-height: 1.6; }
+
+/* 市区町村・二次医療圏・施設基準×都道府県のページの集計（一覧の邪魔をしない小さな表・チップ） */
+table.loc-beds { width: auto; min-width: 100%; }
+table.loc-beds th, table.loc-beds td { text-align: right; white-space: nowrap; }
+.loc-specs { margin: 4px 0 6px; }
+.loc-specs li > span { display: inline-block; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card); font-size: 0.85rem; color: var(--ink); }

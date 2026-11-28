@@ -1,0 +1,30 @@
+{#- 市区町村・二次医療圏のページに足す集計（app._local_extra）。公表データをそのまま足し合わせたもの -#}
+{% macro local_beds(ex) -%}
+{% if ex and ex.beds %}{% set b = ex.beds %}
+<div class="table-wrap"><table class="loc-beds">
+  <thead><tr><th class="num">許可病床数の合計</th>{% for label, n in b.funcs %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody><tr><td class="num">{{ "{:,}".format(b.total) }}床</td>{% for label, n in b.funcs %}<td class="num">{{ "{:,}".format(n) }}床</td>{% endfor %}</tr></tbody>
+</table></div>
+<p class="muted small">病床機能報告（{{ reiwa(meta.hstats_byosho_year|int) if meta.hstats_byosho_year }}）のある病院{{ b.n_hosp }}件の合計。{% if b.funcs|map(attribute=1)|sum != b.total %}4つの機能の合計には休棟中などの病床を含みません。{% endif %}</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro local_more(ex, place) -%}
+{% if ex and ex.specs %}
+<h2>{{ place }}の診療科ごとの医療機関数</h2>
+<ul class="chips loc-specs">{% for name, n in ex.specs %}<li><span>{{ name }}<span class="n">{{ "{:,}".format(n) }}</span></span></li>{% endfor %}</ul>
+<p class="muted small">医療情報ネットに診療科が載っている医療機関{{ "{:,}".format(ex.n_navi) }}件のうち、その診療科を掲げている数（多い順に20まで）。出典：「医療情報ネットのオープンデータ」（厚生労働省）の{{ meta.navi_as_of[:4]|int }}年{{ meta.navi_as_of[5:7]|int }}月{{ meta.navi_as_of[8:10]|int }}日時点のデータを加工して作成。</p>
+{% endif %}
+{% if ex and ex.kijun %}
+<h2>全国と比べて届け出ている割合が高い施設基準</h2>
+<div class="table-wrap" data-ga-sec="local_kijun"><table class="near">
+  <thead><tr><th>施設基準</th><th class="num">届け出ている医療機関</th><th class="num">割合（{{ place }}／全国）</th></tr></thead>
+  <tbody>{% for k in ex.kijun %}<tr>
+    <td><a href="{{ kijun_url(k.name, pref.name) }}">{{ k.name }}</a></td>
+    <td class="num">{{ k.n }}件</td>
+    <td class="num nowrap">{{ "%.1f"|format(k.local) }}%／{{ "%.1f"|format(k.nation) }}%</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+<p class="muted small">{{ place }}の医療機関{{ "{:,}".format(ex.n_total) }}件のうち届け出ている割合が、全国の割合を上回る差の大きい順（3件以上のもの、10件まで。賃上げ・酸素の価格などの事務的な届出は除く）。</p>
+{% endif %}
+{%- endmacro %}

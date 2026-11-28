@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_local.html" import local_beds, local_more with context %}
 {#- 1〜2件しか載らない一覧は、同じ形の薄いページとして検索結果に出さない（サイトマップからも外す。app.THIN_LIST_MIN） -#}
 {% block robots %}{% if (hosp|length + clinics|length) < 3 %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block title %}{{ pref.name }}{{ city }}の病院・診療所一覧（病床数・施設基準）{% endblock %}
@@ -22,6 +23,7 @@
   <div class="fact"><div class="k">データ時点</div><div class="v">{{ pref.as_of_label }}</div></div>
 </div>
 <p class="small muted">{% for K, n in sib %}<a href="{{ K.city_url(pref.name, city) }}" data-ga-sec="city_sib">{{ city }}の{{ K.word }}（{{ "{:,}".format(n) }}件）</a>{% if not loop.last %}　{% endif %}{% endfor %}</p>
+{{ local_beds(ex) }}
 
 {% if hosp %}
 <h2>{{ city }}の病院（{{ hosp|length }}件）</h2>
@@ -36,6 +38,8 @@
 </table></div>
 <p class="muted small">有床診療所を先に、届け出ている施設基準の多い順。</p>
 {% endif %}
+
+{{ local_more(ex, city) }}
 
 {% if others %}
 <h2>{% for a in areas %}{{ a }}{% if not loop.last %}・{% endif %}{% endfor %}医療圏のほかの市区町村</h2>
