@@ -57,15 +57,15 @@
   <thead><tr><th>二次医療圏</th><th class="num">届け出ている医療機関</th><th class="num">医療機関（参考）</th></tr></thead>
   <tbody>{% for a in ex.areas %}<tr>
     <td><a href="{{ area_url(pref.name, a.area) }}">{{ a.area }}</a></td>
-    <td class="num">{% if a.n %}{{ a.n }}件{% else %}<span class="muted">0件</span>{% endif %}</td>
+    <td class="num">{% if a.n and ex.item_ids %}<a href="/search?pref={{ pref.code }}&amp;area={{ a.area|urlencode }}&amp;item={{ ex.item_ids }}">{{ a.n }}件</a>{% elif a.n %}{{ a.n }}件{% else %}<span class="muted">0件</span>{% endif %}</td>
     <td class="num muted">{{ "{:,}".format(a.n_all) }}件</td>
   </tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
 {% if ex and ex.kubun %}
 <h2>区分ごとの届出医療機関数</h2>
-<ul class="chips loc-specs">{% for k in ex.kubun %}<li><span>{{ k.kubun }}<span class="n">{{ k.n }}</span></span></li>{% endfor %}</ul>
-<p class="muted small">地方厚生局の名簿に載っている区分（病床機能報告から補った参考値は含みません）。</p>
+<ul class="chips">{% for k in ex.kubun %}<li>{% if k.kb %}<a href="/search?pref={{ pref.code }}&amp;kb={{ k.kb }}">{{ k.kubun }}<span class="n">{{ k.n }}</span></a>{% else %}<span class="chip-static">{{ k.kubun }}<span class="n">{{ k.n }}</span></span>{% endif %}</li>{% endfor %}</ul>
+<p class="muted small">地方厚生局の名簿に載っている区分（病床機能報告から補った参考値は含みません）。押すと{{ pref.name }}のその区分の医療機関の一覧へ。</p>
 {% endif %}
 {% with p = pref %}{% include "_kijun_source.html" %}{% endwith %}
 {% include "_ad.html" %}

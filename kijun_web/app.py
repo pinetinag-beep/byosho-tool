@@ -1648,19 +1648,21 @@ def _kijun_pref_extra(con, kj, pref) -> dict:
         """SELECT area, SUM(n) FROM areas WHERE pref_code = ? GROUP BY area ORDER BY MIN(area_order)""", (pc,))
         if _valid_area(r[0])]
     kubun = con.execute(
-        """SELECT x.kubun, COUNT(DISTINCT x.facility_id) AS n FROM filings x JOIN facilities f ON f.id = x.facility_id
+        """SELECT x.kubun, COUNT(DISTINCT x.facility_id) AS n, b.id AS kb FROM filings x
+           JOIN facilities f ON f.id = x.facility_id LEFT JOIN kubuns b ON b.kijun_id = x.kijun_id AND b.name = x.kubun
            WHERE x.kijun_id = ? AND f.pref_code = ? AND x.kubun <> '' GROUP BY x.kubun ORDER BY n DESC, x.kubun""",
         (kid, pc)).fetchall()
+    item_ids = ".".join(str(i) for (i,) in con.execute("SELECT id FROM items WHERE kijun_id = ? ORDER BY id", (kid,)))
     n_type = {r[0]: r[1] for r in con.execute(
         "SELECT ftype, COUNT(*) FROM facilities WHERE pref_code = ? GROUP BY ftype", (pc,))}
     return {"rank": rank, "n_prefs": len(ns), "n_nation": kj["n_facilities"], "types": types, "n_type": n_type,
-            "areas": areas if len(areas) >= 2 else [], "kubun": kubun}
+            "areas": areas if len(areas) >= 2 else [], "kubun": kubun, "item_ids": item_ids}
 
 
 _LOCAL_SKIP = re.compile(r"ベースアップ評価料|ベースアップ支援料|処遇改善評価料|酸素の購入単価|継続的に賃上げ|入院時食事療養")
 
 
-def _local_extra(con, where: str, params: tuple, n_total: int) -> dict:
+def _local_extra(con, where: str, params: tuple, n_total: int, spec_hosp_only: bool = False) -> dict:
     """市区町村・二次医療圏のページ：病床機能ごとの許可病床数の合計（病床機能報告）、診療科ごとの医療機関数
     （医療情報ネット）、全国と比べて届け出ている割合が高い施設基準。where は facilities f への条件。"""
     from collections import Counter
@@ -1670,20 +1672,29 @@ def _local_extra(con, where: str, params: tuple, n_total: int) -> dict:
     beds = None
     if b[0]:
         beds = {"n_hosp": b[0], "total": b[1] or 0,
-                "funcs": [("高度急性期", b[2] or 0), ("急性期", b[3] or 0), ("回復期", b[4] or 0), ("慢性期", b[5] or 0)]}
-    specs, n_navi = Counter(), 0
+                "funcs": [("hk", "高度急性期", b[2] or 0), ("ak", "急性期", b[3] or 0), ("kf", "回復期", b[4] or 0),
+                          ("mk", "慢性期", b[5] or 0)]}
+    # 診療科（医療情報ネット）。tags は一覧の行に付ける絞り込み用の札（押すとその診療科・病床機能の医療機関だけを出す）
+    specs, n_navi, tags = Counter(), 0, {}
+    sw = where + (" AND f.ftype = '病院'" if spec_hosp_only else "")
     try:
-        for (sp,) in con.execute(
-                f"SELECT n.specs FROM navi n JOIN facilities f ON f.id = n.facility_id WHERE {where}", params):
+        for fid, sp in con.execute(
+                f"SELECT f.id, n.specs FROM navi n JOIN facilities f ON f.id = n.facility_id WHERE {sw}", params):
             n_navi += 1
-            specs.update(set(x for x in (sp or "").split("｜") if x))
+            ss = set(x for x in (sp or "").split("｜") if x)
+            specs.update(ss)
+            tags[fid] = ["sp:" + x for x in sorted(ss)]
     except sqlite3.OperationalError:   # 古いDB（navi が無い）
         pass
+    for fid, *fns in con.execute(
+            f"""SELECT f.id, h.b_hk, h.b_ak, h.b_kf, h.b_mk FROM facilities f JOIN hstats h ON h.facility_id = f.id
+                WHERE {where} AND h.beds > 0""", params):
+        tags.setdefault(fid, []).extend(f"fn:{k}" for k, v in zip(("hk", "ak", "kf", "mk"), fns) if v)
     kijun = []
     n_nation = int(_meta(con).get("n_facilities") or 0)
     if n_total >= 10 and n_nation:
         rows = con.execute(
-            f"""SELECT k.name, k.n_facilities AS kn, COUNT(DISTINCT x.facility_id) AS n
+            f"""SELECT k.id, k.name, k.n_facilities AS kn, COUNT(DISTINCT x.facility_id) AS n
                 FROM filings x JOIN facilities f ON f.id = x.facility_id JOIN kijun k ON k.id = x.kijun_id
                 WHERE {where} GROUP BY x.kijun_id HAVING n >= 3""", params).fetchall()
         # 並べ方：地域の医療機関のうち届け出ている割合と全国の割合の差（大きい順）。画面には割合そのものを出す。
@@ -1692,8 +1703,12 @@ def _local_extra(con, where: str, params: tuple, n_total: int) -> dict:
                   if r["kn"] and not _LOCAL_SKIP.search(r["name"])]
         scored = [t for t in scored if t[0] > t[1]]
         scored.sort(key=lambda t: (-(t[0] - t[1]), -t[2]["n"]))
-        kijun = [{"name": r["name"], "n": r["n"], "local": loc * 100, "nation": nat * 100} for loc, nat, r in scored[:10]]
-    return {"beds": beds, "specs": specs.most_common(20), "n_navi": n_navi, "kijun": kijun, "n_total": n_total}
+        kijun = [{"name": r["name"], "n": r["n"], "local": loc * 100, "nation": nat * 100,
+                  "item_ids": ".".join(str(i) for (i,) in con.execute(
+                      "SELECT id FROM items WHERE kijun_id = ? ORDER BY id", (r["id"],)))}
+                 for loc, nat, r in scored[:10]]
+    return {"beds": beds, "specs": specs.most_common(20), "n_navi": n_navi, "kijun": kijun, "n_total": n_total,
+            "tags": tags, "spec_hosp_only": spec_hosp_only}
 
 # 2026年11月21日に作ってすぐ消した「地域医療構想」のページ（/vision/…）は、一時サイトマップに載って
 # Googleに覚えられているので、二次医療圏のページへ転送する
@@ -1726,7 +1741,7 @@ def area_page(request: Request, pref_name: str, area: str):
                 ORDER BY COALESCE(h.beds, 0) DESC, f.n_kijun DESC, f.name""",
             (pref["code"], area)).fetchall()
         n_all = sum(c["n"] for c in cities)
-        ex = _local_extra(con, "f.pref_code = ? AND f.area = ?", (pref["code"], area), n_all)
+        ex = _local_extra(con, "f.pref_code = ? AND f.area = ?", (pref["code"], area), n_all, spec_hosp_only=True)
     return render(request, "area.html", pref=pref, area=area, cities=cities, hosp=hosp, n_all=n_all, ex=ex)
 
 

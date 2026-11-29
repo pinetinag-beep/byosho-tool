@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_local.html" import local_beds, local_more with context %}
+{% from "_local.html" import local_filters, local_kijun with context %}
 {% block title %}{{ area }}医療圏（{{ pref.name }}）の病院一覧（病床数・病床機能）{% endblock %}
 {% block description %}{{ pref.name }}の二次医療圏「{{ area }}」の病院{{ hosp|length }}件を許可病床数の多い順に一覧。病床機能（病床機能報告）、DPCの退院患者数、届け出ている施設基準の数と、圏内の市区町村ごとの医療機関一覧を無料で確認できます。{% endblock %}
 {% block head_extra %}
@@ -22,10 +22,10 @@
   <div class="fact"><div class="k">医療機関（診療所を含む）</div><div class="v">{{ "{:,}".format(n_all) }} <small>件</small></div></div>
 </div>
 <p class="small muted">圏内の市区町村：{% for c in cities %}<a href="{{ city_url(pref.name, c.city) }}">{{ c.city }}</a>{% if not loop.last %}・{% endif %}{% endfor %}</p>
-{{ local_beds(ex) }}
+{{ local_filters(ex) }}
 
 {% if hosp %}
-<h2>{{ area }}医療圏の病院（{{ hosp|length }}件）</h2>
+<h2>{{ area }}医療圏の病院（<span class="flt-n">{{ hosp|length }}件</span>）</h2>
 {% with rows = hosp, show_city = true, ga_sec = "area_hospitals" %}{% include "_hosp_table.html" %}{% endwith %}
 {% endif %}
 
@@ -34,7 +34,7 @@
   <thead><tr><th>市区町村</th><th class="num">病院</th><th class="num">医療機関（診療所を含む）</th></tr></thead>
   <tbody>{% for c in cities %}<tr><td><a href="{{ city_url(pref.name, c.city) }}">{{ c.city }}</a></td><td class="num">{{ c.n_hosp }}件</td><td class="num">{{ "{:,}".format(c.n) }}件</td></tr>{% endfor %}</tbody>
 </table></div>
-{{ local_more(ex, area ~ "医療圏") }}
+{{ local_kijun(ex, area ~ "医療圏", "&area=" ~ (area|urlencode)) }}
 {% with p = pref %}{% include "_kijun_source.html" %}{% endwith %}
 {% include "_ad.html" %}
 {% endblock %}

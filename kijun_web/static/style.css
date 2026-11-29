@@ -707,5 +707,20 @@ table.cmp td.ic { text-align: center; }
 table.loc-beds { width: auto; min-width: 100%; }
 table.loc-beds th, table.loc-beds td { text-align: right; white-space: nowrap; }
 .loc-specs { margin: 4px 0 6px; }
-.loc-specs li > span { display: inline-block; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px;
+.chip-static { display: inline-block; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--card); font-size: 0.85rem; color: var(--ink); }
+/* 押すと一覧を絞り込むボタン（病床機能の数字・診療科のチップ） */
+button.flt { font: inherit; cursor: pointer; color: var(--brand-dark); background: none; border: 0; padding: 0;
+  text-decoration: underline dotted; text-underline-offset: 3px; }
+button.flt:hover { color: var(--brand); }
+.loc-specs button.flt { display: inline-block; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card); font-size: 0.85rem; color: var(--ink); text-decoration: none; }
+.loc-specs button.flt:hover { border-color: var(--brand); color: var(--brand-dark); }
+button.flt[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; text-decoration: none; }
+button.flt[aria-pressed="true"] .n { color: #fff; }
+td button.flt[aria-pressed="true"] { padding: 1px 6px; border-radius: 6px; }
+.loc-label { margin: 14px 0 6px; font-weight: 700; font-size: 0.9rem; }
+.flt-status { margin: 10px 0; padding: 8px 12px; border-radius: var(--radius);
+  background: var(--brand-soft, #E7F3EF); color: var(--brand-dark); font-weight: 700; font-size: 0.9rem; }
+.flt-clear { font: inherit; font-size: 0.85rem; margin-left: 8px; padding: 2px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--brand); background: #fff; color: var(--brand-dark); }
