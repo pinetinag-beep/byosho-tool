@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_local.html" import local_filters, local_kijun with context %}
 {#- 1〜2件しか載らない一覧は、同じ形の薄いページとして検索結果に出さない（サイトマップからも外す。app.THIN_LIST_MIN） -#}
 {% block robots %}{% if rows|length < 3 %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block title %}{{ pref.name }}{{ city }}の{{ K.word }}一覧（{{ rows|length }}件・施設基準の届出）{% endblock %}
@@ -18,14 +19,17 @@
 <p class="crumbs"><a href="/">トップ</a> › <a href="{{ K.base }}">{{ K.word }}を探す</a> › <a href="{{ K.pref_url(pref.name) }}">{{ pref.name }}</a> › {{ city }}</p>
 <h1>{{ pref.name }}{{ city }}の{{ K.word }}（{{ rows|length }}件）</h1>
 <p class="small muted">{% if area and not area.startswith("（") %}二次医療圏：{{ area }}　{% endif %}{% if n_med %}<a href="{{ city_url(pref.name, city) }}">{{ city }}の病院・診療所（{{ "{:,}".format(n_med) }}件）</a>{% endif %}{% for k, n in sib %}　<a href="{{ k.city_url(pref.name, city) }}">{{ city }}の{{ k.word }}（{{ "{:,}".format(n) }}件）</a>{% endfor %}</p>
+{{ local_filters(ex) }}
+{% if ex and (ex.days or ex.specs) %}<h2>{{ K.word }}の一覧（<span class="flt-n">{{ rows|length }}件</span>）</h2>{% endif %}
 <div class="table-wrap" data-ga-sec="{{ K.x }}_city_list"><table class="y-table">
   <thead><tr><th>{{ K.word }}名</th><th>所在地</th><th>{{ K.col1 }}</th><th>{{ K.col2 }}</th><th class="num">届出の数</th></tr></thead>
-  <tbody>{% for r in rows %}<tr>
+  <tbody>{% for r in rows %}<tr{% if ex and ex.tags %} data-tags="{{ ex.tags.get(r.id, [])|join(' ') }}"{% endif %}>
     <td class="y-name"><a href="{{ K.url(r.id) }}">{{ r.name }}</a></td><td class="small">{{ r.address }}</td>
     <td class="small nowrap">{{ K.v1(r.kihon) }}</td><td class="small nowrap">{{ K.v2(r.chiiki) }}</td>
     <td class="num">{{ r.n_kijun }}</td></tr>{% endfor %}</tbody>
 </table></div>
 <p><a class="btn" href="{{ K.base }}/search?pref={{ pref.code }}&amp;city={{ city|urlencode }}">{{ city }}の{{ K.word }}を届出で絞り込む</a></p>
+{{ local_kijun(ex, city, "") }}
 {% if others %}
 <h2>同じ二次医療圏のほかの市区町村</h2>
 <ul class="chips" data-ga-sec="{{ K.x }}_city_others">{% for o in others %}<li><a href="{{ K.city_url(pref.name, o.city) }}">{{ o.city }}<span class="n">{{ o.n }}</span></a></li>{% endfor %}</ul>

@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import sqlite3
 import math
 import re
 from urllib.parse import quote
@@ -400,8 +401,58 @@ def k_city(K: Kind, request: Request, pref_name: str, city: str):
         # 同じ市区町村の、もう一方（薬局なら歯科、歯科なら薬局）の数
         sib = [(k, con.execute(f"SELECT COUNT(*) FROM {k.t('fac')} WHERE pref_code = ? AND city = ?",
                                (pref["code"], city)).fetchone()[0]) for k in KINDS if k is not K and _count(con, k)]
+        ex = _k_local_extra(K, con, pref["code"], city, len(rows))
     return A.render(request, "y_city.html", K=K, pref=pref, city=city, rows=rows, n_med=n_hosp, others=others,
-                    area=rows[0]["area"], sib=[(k, n) for k, n in sib if n])
+                    area=rows[0]["area"], sib=[(k, n) for k, n in sib if n], ex=ex)
+
+
+DAYS = ("月", "火", "水", "木", "金", "土", "日", "祝")
+
+
+def _k_local_extra(K: Kind, con, pref_code: str, city: str, n_total: int) -> dict:
+    """歯科・薬局の市区町村のページ：曜日ごとに開いている数と診療科（医療情報ネット）、全国と比べて届け出ている
+    割合が高い届出。どの数字も、押すと下の一覧を絞り込むか、検索結果（リスト・CSV）に移る。"""
+    import json
+    from collections import Counter
+    A = _a()
+    days, specs, tags, n_navi = Counter(), Counter(), {}, 0
+    try:
+        for fid, sp, sched in con.execute(
+                f"""SELECT f.id, n.specs, n.sched FROM navi n JOIN {K.t('fac')} f ON f.id = n.facility_id
+                    WHERE f.pref_code = ? AND f.city = ?""", (pref_code, city)):
+            try:
+                groups = json.loads(sched or "[]")
+            except ValueError:
+                groups = []
+            open_ = {DAYS[i] for g in groups for row in (g.get("r") or []) + (g.get("u") or [])
+                     for i, v in enumerate(row[:8]) if v}
+            ss = {x for x in (sp or "").split("｜") if x}
+            if not open_ and not ss:
+                continue
+            n_navi += 1
+            days.update(open_)
+            specs.update(ss)
+            tags[fid] = [f"day:{d}" for d in DAYS if d in open_] + [f"sp:{x}" for x in sorted(ss)]
+    except sqlite3.OperationalError:   # 古いDB（navi が無い）
+        pass
+    kijun = []
+    n_nation = _count(con, K)
+    if n_total >= 10 and n_nation:
+        rows = con.execute(
+            f"""SELECT k.id, k.name, k.n_facilities AS kn, COUNT(DISTINCT x.facility_id) AS n
+                FROM {K.t('filings')} x JOIN {K.t('fac')} f ON f.id = x.facility_id JOIN {K.t('kijun')} k ON k.id = x.kijun_id
+                WHERE f.pref_code = ? AND f.city = ? GROUP BY x.kijun_id HAVING n >= 3""", (pref_code, city)).fetchall()
+        # 並べ方は医科と同じ（地域の割合と全国の割合の差の大きい順。画面には割合そのものを出す）
+        scored = [(r["n"] / n_total, r["kn"] / n_nation, r) for r in rows
+                  if r["kn"] and not A._LOCAL_SKIP.search(r["name"])]
+        scored = [t for t in scored if t[0] > t[1]]
+        scored.sort(key=lambda t: (-(t[0] - t[1]), -t[2]["n"]))
+        q = f"{K.base}/search?pref={pref_code}&city={quote(city, safe='')}&item="
+        kijun = [{"name": r["name"], "n": r["n"], "local": loc * 100, "nation": nat * 100,
+                  "href": K.kijun_url(r["name"]), "list_href": q + str(r["id"])} for loc, nat, r in scored[:10]]
+    return {"days": [(d, days[d]) for d in DAYS] if n_navi else [], "n_navi": n_navi,
+            "specs": specs.most_common(20) if len(specs) > 1 else [], "tags": tags, "kijun": kijun,
+            "n_total": n_total, "unit": K.word, "beds": None}
 
 
 def _k_data(K: Kind, con, fid: str) -> dict:

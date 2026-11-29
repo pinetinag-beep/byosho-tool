@@ -1,7 +1,7 @@
 {#- 市区町村・二次医療圏のページに足す集計（app._local_extra）。公表データをそのまま足し合わせたもの。
     どの数字も、押すと医療機関の一覧を絞り込むか、検索結果（リスト・CSV）に移る（「見て終わり」にしない） -#}
 {% macro local_filters(ex) -%}
-{% if ex and (ex.beds or ex.specs) %}
+{% if ex and (ex.beds or ex.specs or ex.days) %}
 <div class="loc-filters">
 {% if ex.beds %}{% set b = ex.beds %}
 <div class="table-wrap"><table class="loc-beds">
@@ -10,10 +10,19 @@
 </table></div>
 <p class="muted small">病床機能報告（{{ reiwa(meta.hstats_byosho_year|int) if meta.hstats_byosho_year }}）のある病院{{ b.n_hosp }}件の合計。{% if b.funcs|map(attribute=2)|sum != b.total %}4つの機能の合計には休棟中などの病床を含みません。{% endif %}</p>
 {% endif %}
+{% if ex.days %}
+<p class="loc-label">開いている曜日で絞り込む<span class="muted small">（{{ ex.unit }}の数）</span></p>
+<div class="table-wrap"><table class="loc-beds loc-days">
+  <thead><tr>{% for d, n in ex.days %}<th class="num">{{ d }}{% if d == "祝" %}日{% endif %}</th>{% endfor %}</tr></thead>
+  <tbody><tr>{% for d, n in ex.days %}<td class="num">{% if n %}<button type="button" class="flt" data-flt="day:{{ d }}" data-flt-label="{{ d }}{{ '日' if d == '祝' else '曜日' }}に開いている">{{ "{:,}".format(n) }}</button>{% else %}0{% endif %}</td>{% endfor %}</tr></tbody>
+</table></div>
+{% endif %}
 {% if ex.specs %}
-<p class="loc-label">診療科で絞り込む<span class="muted small">（{{ "病院の数" if ex.spec_hosp_only else "医療機関の数" }}）</span></p>
+<p class="loc-label">診療科で絞り込む<span class="muted small">（{{ ex.unit ~ "の数" if ex.unit else ("病院の数" if ex.spec_hosp_only else "医療機関の数") }}）</span></p>
 <ul class="chips loc-specs">{% for name, n in ex.specs %}<li><button type="button" class="flt" data-flt="sp:{{ name }}" data-flt-label="{{ name }}">{{ name }}<span class="n">{{ "{:,}".format(n) }}</span></button></li>{% endfor %}</ul>
-<p class="muted small">出典：「医療情報ネットのオープンデータ」（厚生労働省）の{{ meta.navi_as_of[:4]|int }}年{{ meta.navi_as_of[5:7]|int }}月{{ meta.navi_as_of[8:10]|int }}日時点のデータを加工して作成。</p>
+{% endif %}
+{% if ex.specs or ex.days %}
+<p class="muted small">{% if ex.days and ex.n_navi < ex.n_total %}医療情報ネットに{{ "診療" if ex.unit != "薬局" else "営業" }}時間が載っている{{ "{:,}".format(ex.n_navi) }}件の数。{% endif %}出典：「医療情報ネットのオープンデータ」（厚生労働省）の{{ meta.navi_as_of[:4]|int }}年{{ meta.navi_as_of[5:7]|int }}月{{ meta.navi_as_of[8:10]|int }}日時点のデータを加工して作成。</p>
 {% endif %}
 <p class="flt-status" id="flt-status" hidden><span id="flt-text"></span> <button type="button" class="flt-clear" id="flt-clear">解除</button></p>
 </div>
@@ -49,15 +58,15 @@
 
 {% macro local_kijun(ex, place, scope_qs) -%}
 {% if ex and ex.kijun %}
-<h2>全国と比べて届け出ている割合が高い施設基準</h2>
+<h2>全国と比べて届け出ている割合が高い{{ "届出" if ex.unit else "施設基準" }}</h2>
 <div class="table-wrap" data-ga-sec="local_kijun"><table class="near">
-  <thead><tr><th>施設基準</th><th class="num">届け出ている医療機関</th><th class="num">割合（{{ place }}／全国）</th></tr></thead>
+  <thead><tr><th>{{ "届出" if ex.unit else "施設基準" }}</th><th class="num">届け出ている{{ ex.unit or "医療機関" }}</th><th class="num">割合（{{ place }}／全国）</th></tr></thead>
   <tbody>{% for k in ex.kijun %}<tr>
-    <td><a href="{{ kijun_url(k.name, pref.name) }}">{{ k.name }}</a></td>
-    <td class="num">{% if k.item_ids %}<a href="/search?pref={{ pref.code }}{{ scope_qs }}&amp;item={{ k.item_ids }}">{{ k.n }}件の一覧</a>{% else %}{{ k.n }}件{% endif %}</td>
+    <td><a href="{{ k.href or kijun_url(k.name, pref.name) }}">{{ k.name }}</a></td>
+    <td class="num">{% if k.list_href %}<a href="{{ k.list_href }}">{{ k.n }}件の一覧</a>{% elif k.item_ids %}<a href="/search?pref={{ pref.code }}{{ scope_qs }}&amp;item={{ k.item_ids }}">{{ k.n }}件の一覧</a>{% else %}{{ k.n }}件{% endif %}</td>
     <td class="num nowrap">{{ "%.1f"|format(k.local) }}%／{{ "%.1f"|format(k.nation) }}%</td>
   </tr>{% endfor %}</tbody>
 </table></div>
-<p class="muted small">{{ place }}の医療機関{{ "{:,}".format(ex.n_total) }}件のうち届け出ている割合が、全国の割合を上回る差の大きい順（3件以上のもの、10件まで。賃上げ・酸素の価格などの事務的な届出は除く）。「件の一覧」からリストとCSVへ。</p>
+<p class="muted small">{{ place }}の{{ ex.unit or "医療機関" }}{{ "{:,}".format(ex.n_total) }}件のうち届け出ている割合が、全国の割合を上回る差の大きい順（3件以上のもの、10件まで。賃上げ・酸素の価格などの事務的な届出は除く）。「件の一覧」からリストとCSVへ。</p>
 {% endif %}
 {%- endmacro %}

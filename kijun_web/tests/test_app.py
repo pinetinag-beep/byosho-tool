@@ -822,3 +822,19 @@ def test_local_and_kijun_pref_aggregates():
     assert "酸素の購入単価" not in r.text.split("割合が高い施設基準")[1].split("</table>")[0]
     r = client.get(appmod.area_url("高知県", "中央"))
     assert "許可病床数の合計" in r.text and "割合が高い施設基準" in r.text
+
+
+def test_shika_yakkyoku_city_aggregates():
+    """歯科・薬局の市区町村のページ：曜日・診療科で一覧を絞り込め、割合が高い届出から検索結果（同じ件数）へ移れる。"""
+    import re
+    from kijun_web import yakkyoku as ymod
+    for K in ymod.KINDS:
+        r = client.get(K.city_url("高知県", "高知市"))
+        assert r.status_code == 200
+        assert "開いている曜日で絞り込む" in r.text and 'data-flt="day:土"' in r.text and "data-tags=\"day:" in r.text
+        links = re.findall(r'<a href="([^"]+)">(\d+)件の一覧', r.text)
+        assert links
+        href, n = links[0]
+        assert f"{K.base}/search?" in href
+        t = re.sub(r"<[^>]+>", " ", client.get(href.replace("&amp;", "&")).text)
+        assert re.search(rf"(?<!\d){n}\s*件", t.replace(",", ""))
