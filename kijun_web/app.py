@@ -231,6 +231,8 @@ H_ADD = [
     ("実績", "ref", "referral", "紹介率", "%"), ("実績", "bref", "back_ref", "逆紹介率", "%"),
 ]
 H_ADD_KEYS = {k for _, k, _, _, _ in H_ADD}
+# 検索結果を並べ替えられる列（hstats の列・届出数・医療機関名）
+SORT_COLS = {col for _, _, col, _, _ in H_ADD} | {"n_kijun", "name"}
 H_ADD_GROUPS = [(g, [{"key": k, "label": n} for gg, k, _, n, _ in H_ADD if gg == g])
                 for g in dict.fromkeys(g for g, *_ in H_ADD)]
 
@@ -272,6 +274,8 @@ class Cond:
     eqs: list[str] = field(default_factory=list)     # 持っている設備（H_EQUIP のキー。いずれも持つ）
     nums: dict = field(default_factory=dict)         # 実績の下限（H_NUMS のキー → 値）
     adds: list[str] = field(default_factory=list)    # 結果・CSVに足す列（H_ADD のキー。絞り込みには使わない）
+    sort: str = ""             # 並べ替える列（SORT_COLS）。空なら都道府県・種類・名前の順
+    order: str = "desc"        # asc / desc
 
     def __post_init__(self):
         if self.pref and not self.prefs:
@@ -320,6 +324,8 @@ class Cond:
             eqs=[v for v in dict.fromkeys(qp.getlist("eq")) if v in {k for k, _, _ in H_EQUIP}],
             nums={k: n for k, _, _, _ in H_NUMS if (n := _pos_num(qp.get(k))) is not None},
             adds=[v for v in dict.fromkeys(qp.getlist("add")) if v in H_ADD_KEYS],
+            sort=qp.get("sort", "") if qp.get("sort", "") in SORT_COLS else "",
+            order="asc" if qp.get("order") == "asc" else "desc",
         )
 
     def query(self, **extra) -> str:
@@ -340,6 +346,8 @@ class Cond:
         pairs += [(k, _fmt_num(v)) for k, v in self.nums.items()]
         if add:
             pairs += [("add", a) for a in self.adds]
+        if self.sort and "sort" not in extra:
+            pairs += [("sort", self.sort), ("order", self.order)]
         pairs += list(extra.items())
         return [(k, v) for k, v in pairs if v not in ("", None)]
 
@@ -423,6 +431,22 @@ def _hosp_cols(c: Cond) -> list[dict]:
             cols.append({"col": col, "label": n, "unit": unit})
             have.add(col)
     return cols
+
+
+DEFAULT_ORDER = "f.pref_code, CASE f.ftype WHEN '病院' THEN 0 WHEN '有床診療所' THEN 1 ELSE 2 END, f.name"
+
+
+def _order_sql(c: Cond, hosp_cols: list[dict]) -> tuple[str, str]:
+    """(JOIN句, ORDER BY句)。並べ替えは表に出ている列だけ。値の無い医療機関（「—」）は向きによらず最後"""
+    d = "ASC" if c.order == "asc" else "DESC"
+    if c.sort == "name":
+        return "", f"f.name_search {d}, f.id"
+    if c.sort == "n_kijun":
+        return "", f"f.n_kijun {d}, {DEFAULT_ORDER}"
+    if c.sort and c.sort in {h["col"] for h in hosp_cols}:
+        return ("LEFT JOIN hstats hs ON hs.facility_id = f.id",
+                f"(hs.{c.sort} IS NULL), hs.{c.sort} {d}, {DEFAULT_ORDER}")
+    return "", DEFAULT_ORDER
 
 
 def _hosp_values(con, ids: list[str] | None, where: str = "", params: list | None = None) -> dict[str, sqlite3.Row]:
@@ -866,17 +890,17 @@ def search(request: Request, page: int = Query(1, ge=1)):
         total = con.execute(f"SELECT COUNT(*) FROM facilities f WHERE {where}", params).fetchone()[0]
         pages = max(1, math.ceil(total / PAGE_SIZE))
         page = min(page, pages)
+        hosp_cols = _hosp_cols(c)
+        join, order = _order_sql(c, hosp_cols)
         rows = con.execute(
-            f"""SELECT f.* FROM facilities f WHERE {where}
-                ORDER BY f.pref_code, CASE f.ftype WHEN '病院' THEN 0 WHEN '有床診療所' THEN 1 ELSE 2 END, f.name
-                LIMIT ? OFFSET ?""",
+            f"""SELECT f.* FROM facilities f {join} WHERE {where}
+                ORDER BY {order} LIMIT ? OFFSET ?""",
             params + [PAGE_SIZE, (page - 1) * PAGE_SIZE],
         ).fetchall()
         ids = [r["id"] for r in rows]
         sel_cols, marks = _sel_columns(con, c, where, params, ids)
         ex_labels, ex_cols = _ex_labels(con, c), _ex_columns(con, c)
         sh_labels = _item_labels(con, c.sh_items, c.sh_kubuns)
-        hosp_cols = _hosp_cols(c)
         hosp_vals = _hosp_values(con, ids) if hosp_cols else {}
         hits: dict[str, list[str]] = {}
         if kwhere and ids:
@@ -914,6 +938,9 @@ def search(request: Request, page: int = Query(1, ge=1)):
         sh_labels=sh_labels, grouped=any(len(g) > 1 for g in c._groups()), add_hidden=c.pairs(add=False), add_url=lambda: "/search?" + c.query(),
         has_occ=any(h["col"] == "occ" for h in hosp_cols),
         page_url=lambda p: "/search?" + c.query(page=p),
+        sort_url=lambda col, first="desc": "/search?" + (c.query(
+            sort=col, order=("asc" if c.order == "desc" else "desc") if c.sort == col else first) if col
+            else c.query(sort="", order="")),
         narrow_url=lambda name: "/search?" + Cond(prefs=c.prefs, areas=c.areas, cities=c.cities, ftypes=c.ftypes,
                                                   q=c.q, k=name).query(),
         kubun_url=lambda kid: "/search?" + Cond(prefs=c.prefs, areas=c.areas, cities=c.cities, ftypes=c.ftypes,
@@ -980,8 +1007,9 @@ def search_csv(request: Request):
     con = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, check_same_thread=False)
     con.row_factory = sqlite3.Row
     where, params, kwhere, kparams = _search_sql(con, c)
+    join, order = _order_sql(c, _hosp_cols(c))
     fac_sql = f"""SELECT f.id, f.pref_name, f.code, f.name, f.ftype, f.address, f.city, f.area, f.n_kijun
-                  FROM facilities f WHERE {where} ORDER BY f.pref_code, f.name"""
+                  FROM facilities f {join} WHERE {where} ORDER BY {order}"""
     if c.items or c.kubuns or c.ex_items or c.ex_kubuns or c.sh_items or c.sh_kubuns:
         cols, marks = _sel_columns(con, c, where, params)
         cols += _ex_columns(con, c)
@@ -997,9 +1025,9 @@ def search_csv(request: Request):
             f"""SELECT f.id, f.pref_name, f.code, f.name, f.ftype, f.address, f.city, f.area,
                        kj.name, x.symbol, x.juri_no, COALESCE(NULLIF(x.start_date, ''), x.start_raw),
                        x.byoto, x.byosho_kubun, x.n_byoto, x.n_byosho, x.kubun, x.other, x.kubun_ref
-                FROM facilities f JOIN filings x ON x.facility_id = f.id JOIN kijun kj ON kj.id = x.kijun_id
+                FROM facilities f JOIN filings x ON x.facility_id = f.id JOIN kijun kj ON kj.id = x.kijun_id {join}
                 WHERE {where} AND {kwhere}
-                ORDER BY f.pref_code, f.name, kj.name""",
+                ORDER BY {order}, kj.name""",
             params + kparams,
         )
         name = c.kx or c.k

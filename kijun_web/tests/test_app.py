@@ -838,3 +838,19 @@ def test_shika_yakkyoku_city_aggregates():
         assert f"{K.base}/search?" in href
         t = re.sub(r"<[^>]+>", " ", client.get(href.replace("&amp;", "&")).text)
         assert re.search(rf"(?<!\d){n}\s*件", t.replace(",", ""))
+
+
+def test_search_sort():
+    """検索結果は見出しで並べ替えられ、ページ送り・CSVも同じ並び。値の無い医療機関は向きによらず最後。"""
+    import re
+    base = "/search?pref=01&ftype=病院&add=amb"
+    vals = lambda h: [int(x.replace(",", "")) for x in re.findall(r'<td class="num">([\d,]+)<small class="muted">件', h)]
+    d = vals(client.get(base + "&sort=amb&order=desc").text)
+    a = vals(client.get(base + "&sort=amb&order=asc").text)
+    assert d == sorted(d, reverse=True) and a == sorted(a) and d[0] > a[0]
+    h = client.get(base + "&sort=amb&order=desc").text
+    assert "sort=amb&amp;order=desc&amp;page=2" in h and "並び順：救急車の受入件数の多い順" in h
+    rows = client.get("/search.csv?pref=01&ftype=病院&add=amb&sort=amb&order=desc").text.splitlines()[1:6]
+    nums = [int(r.rsplit(",", 1)[1]) for r in rows]
+    assert nums == sorted(nums, reverse=True)
+    assert client.get(base + "&sort=bogus").status_code == 200   # 知らない列は無視

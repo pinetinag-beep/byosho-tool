@@ -79,15 +79,20 @@
 {% endif %}
 
 {% if rows %}
+{% macro sort_th(col, label, cls="", first="desc") -%}
+<th class="{{ cls }}"{% if cond.sort == col %} aria-sort="{{ 'ascending' if cond.order == 'asc' else 'descending' }}"{% endif %}><a class="sort{% if cond.sort == col %} on{% endif %}" href="{{ sort_url(col, first) }}" rel="nofollow" title="{{ label }}で並べ替え">{{ label }}<span class="sort-i" aria-hidden="true">{% if cond.sort == col %}{{ '▲' if cond.order == 'asc' else '▼' }}{% else %}↕{% endif %}</span></a></th>
+{%- endmacro %}
 {% set item_cols = table_cols|length <= 12 %}
+{% if cond.sort %}{% set sl = {"name": "医療機関名", "n_kijun": "届出数"} %}{% for h in hosp_cols %}{% set _ = sl.update({h.col: h.label}) %}{% endfor %}
+{% if sl.get(cond.sort) %}<p class="small muted sort-note">並び順：{{ sl[cond.sort] }}の{% if cond.sort == "name" %}{{ "昇順" if cond.order == "asc" else "降順" }}{% else %}{{ "少ない順" if cond.order == "asc" else "多い順" }}{% endif %}{% if cond.sort not in ("name", "n_kijun") %}（値の無い医療機関は最後）{% endif %}　<a href="{{ sort_url('', '') }}" rel="nofollow">元の並び順に戻す</a></p>{% endif %}{% endif %}
 <div class="table-wrap">
 <table class="results">
   <thead><tr>
-    <th>医療機関名</th><th class="pc-only">種類</th><th>所在地</th>
+    {{ sort_th("name", "医療機関名", "", "asc") }}<th class="pc-only">種類</th><th>所在地</th>
     {% if table_cols and item_cols %}{% for s in table_cols %}<th class="ic{% if s.kubun %} kb{% endif %}{% if s.ex %} exc{% endif %}" title="{{ s.title }}">{{ s.head }}</th>{% endfor %}
     {% elif table_cols %}<th>当てはまる項目</th>
-    {% else %}<th class="num">届出数</th>{% endif %}
-    {% for h in hosp_cols %}<th class="num">{{ h.label }}</th>{% endfor %}
+    {% else %}{{ sort_th("n_kijun", "届出数", "num") }}{% endif %}
+    {% for h in hosp_cols %}{{ sort_th(h.col, h.label, "num") }}{% endfor %}
   </tr></thead>
   <tbody>
   {% for r in rows %}
