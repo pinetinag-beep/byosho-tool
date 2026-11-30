@@ -731,3 +731,19 @@ th a.sort:hover { color: var(--brand); }
 th a.sort .sort-i { margin-left: 3px; font-size: .75em; color: var(--ink-faint, #A8A294); }
 th a.sort.on { color: var(--brand); }
 th a.sort.on .sort-i { color: var(--brand); }
+/* 医療機関ページの冒頭：左に説明（この医療機関について）、右に番号などを縦に小さく */
+.f-intro { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; align-items: start; margin: 4px 0 16px; }
+.f-about { background: var(--brand-soft); border-left: 4px solid var(--brand); border-radius: 0 var(--radius) var(--radius) 0; padding: 12px 18px 14px; }
+.f-about-h { margin: 0 0 4px; font-size: 0.8rem; font-weight: 700; color: var(--brand-dark); letter-spacing: .04em; }
+.f-about .summary { margin: 0; color: var(--ink); }
+.f-meta { margin: 0; font-size: 0.82rem; }
+.f-meta > div { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.f-meta > div:first-child { padding-top: 0; }
+.f-meta dt { color: var(--ink-muted); font-size: 0.75rem; }
+.f-meta dd { margin: 0; color: var(--ink); word-break: break-all; }
+.f-side .pdf-link { text-align: left; margin-top: 12px; }
+@media (max-width: 760px) {
+  .f-intro { grid-template-columns: 1fr; gap: 12px; }
+  .f-meta { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .f-meta > div:first-child { padding-top: 6px; }
+}
