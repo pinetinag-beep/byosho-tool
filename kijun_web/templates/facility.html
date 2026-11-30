@@ -61,7 +61,7 @@
   <div><dt>医療機関番号（{{ f.pref_name }}）</dt><dd>{{ f.code }}</dd></div>
   <div><dt>データ時点</dt><dd>{{ pref.as_of_label }}</dd></div>
 </dl>
-<p class="pdf-link"><a class="btn secondary" href="/facility/{{ f.id }}.pdf" target="_blank" rel="nofollow" data-pdf>PDFで保存（QRコード付き）</a></p>
+<p class="pdf-link"><a href="/facility/{{ f.id }}.pdf" target="_blank" rel="nofollow" data-pdf>PDFで保存（QRコード付き）</a></p>
 </div>
 </div>
 {#- 似ている医療機関への案内を上にも1行（ページの一番下だけでは気づかれず、比較ページがほぼ使われなかったため） -#}

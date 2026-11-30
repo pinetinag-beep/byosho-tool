@@ -736,14 +736,14 @@ th a.sort.on .sort-i { color: var(--brand); }
 .f-about { background: var(--brand-soft); border-left: 4px solid var(--brand); border-radius: 0 var(--radius) var(--radius) 0; padding: 12px 18px 14px; }
 .f-about-h { margin: 0 0 4px; font-size: 0.8rem; font-weight: 700; color: var(--brand-dark); letter-spacing: .04em; }
 .f-about .summary { margin: 0; color: var(--ink); }
-.f-meta { margin: 0; font-size: 0.82rem; }
-.f-meta > div { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.f-meta { margin: 0; font-size: 0.8rem; }
+.f-meta > div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .f-meta > div:first-child { padding-top: 0; }
-.f-meta dt { color: var(--ink-muted); font-size: 0.75rem; }
-.f-meta dd { margin: 0; color: var(--ink); word-break: break-all; }
-.f-side .pdf-link { text-align: left; margin-top: 12px; }
+.f-meta dt { color: var(--ink-muted); }
+.f-meta dd { margin: 0 0 0 auto; color: var(--ink); text-align: right; }
+.f-side .pdf-link { text-align: right; margin: 8px 0 0; font-size: 0.8rem; }
+.f-side .pdf-link a { font-weight: 700; }
 @media (max-width: 760px) {
   .f-intro { grid-template-columns: 1fr; gap: 12px; }
-  .f-meta { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
-  .f-meta > div:first-child { padding-top: 6px; }
+  .f-side .pdf-link { text-align: left; }
 }
