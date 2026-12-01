@@ -854,3 +854,12 @@ def test_search_sort():
     nums = [int(r.rsplit(",", 1)[1]) for r in rows]
     assert nums == sorted(nums, reverse=True)
     assert client.get(base + "&sort=bogus").status_code == 200   # 知らない列は無視
+
+
+def test_similar_same_area_is_same_prefecture():
+    """「同じ二次医療圏」の似ている医療機関は、同じ県の同じ医療圏だけ（西部・中部などの名前は県をまたいで重なる）。"""
+    con = appmod.sqlite3.connect(appmod.DB_PATH)
+    bad = con.execute("""SELECT COUNT(*) FROM similar s JOIN facilities a ON a.id = s.facility_id
+                         JOIN facilities o ON o.id = s.other_id
+                         WHERE s.scope = 'area' AND (a.pref_code <> o.pref_code OR a.area <> o.area)""").fetchone()[0]
+    assert bad == 0

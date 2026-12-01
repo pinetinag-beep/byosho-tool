@@ -684,6 +684,13 @@ def _build_kijun_rel(con, top: int = 12) -> int:
     return con.execute("SELECT COUNT(*) FROM kijun_rel").fetchone()[0]
 
 
+def _area_keys(prefs, areas):
+    """「同じ二次医療圏」の判定に使う値。医療圏の名前は県をまたいで重なる（西部・中部・南部など）ので県と組にする"""
+    import numpy as np
+    return np.array([AREA_UNKNOWN if (a is None or a != a or a == AREA_UNKNOWN or str(a).startswith("（")) else f"{p}|{a}"
+                     for p, a in zip(prefs, areas)], dtype=object)
+
+
 def _pick_top(ids, areas, i, score, valid, top, rows, basis, extra):
     """score の大きい順に、同じ二次医療圏（area）とそれ以外（wide）から top 件ずつ rows に足す。"""
     import numpy as np
@@ -703,29 +710,29 @@ def _build_similar_vec(con, rows: list, basis: str, top: int = 5) -> None:
     import numpy as np
     if basis == "beds":
         # 病床機能報告（その病院の最新年度）で病棟ごとに報告された入院料の区分ごとの許可病床数
-        bw = pd.read_sql("""SELECT f.id, f.area, w.入院基本料 AS k, w.許可病床数 AS n
+        bw = pd.read_sql("""SELECT f.id, f.pref_code, f.area, w.入院基本料 AS k, w.許可病床数 AS n
                             FROM byosho_ward w JOIN facilities f ON substr('0000000000' || f.byosho_code, -10) = w.code
                             WHERE w.year = (SELECT MAX(year) FROM byosho_ward v WHERE v.code = w.code)
                               AND COALESCE(w.入院基本料, '-') NOT IN ('-', '')""", con)
         if bw.empty:
             return
-        w = bw.pivot_table(index=["id", "area"], columns="k", values="n", aggfunc="sum", fill_value=0)
+        w = bw.pivot_table(index=["id", "pref_code", "area"], columns="k", values="n", aggfunc="sum", fill_value=0)
         w = w[w.sum(1) >= 20]
         d = w.index.to_frame(index=False)
         m = w.to_numpy(np.float32)
     else:
-        mdc = pd.read_sql("""SELECT f.id, f.area, x.mdc, COALESCE(x.n_surg, 0) + COALESCE(x.n_nosurg, 0) AS n
+        mdc = pd.read_sql("""SELECT f.id, f.pref_code, f.area, x.mdc, COALESCE(x.n_surg, 0) + COALESCE(x.n_nosurg, 0) AS n
                              FROM dpc_mdc x JOIN facilities f ON f.byosho_code = x.code
                              WHERE x.year = (SELECT MAX(year) FROM dpc_mdc y WHERE y.code = x.code)""", con)
         if mdc.empty:
             return
-        w = mdc.pivot_table(index=["id", "area"], columns="mdc", values="n", aggfunc="sum", fill_value=0)
+        w = mdc.pivot_table(index=["id", "pref_code", "area"], columns="mdc", values="n", aggfunc="sum", fill_value=0)
         w = w[w.sum(1) > 0]
         d = w.index.to_frame(index=False)
         m = w.to_numpy(np.float32)
     if len(d) < 2:
         return
-    ids, areas = d["id"].to_numpy(), d["area"].fillna(AREA_UNKNOWN).to_numpy()
+    ids, areas = d["id"].to_numpy(), _area_keys(d["pref_code"].to_numpy(), d["area"].to_numpy())
     tot = m.sum(1)
     step = max(1, int(4e7 // max(1, len(d) * m.shape[1])))   # 一度に作る配列を約160MBまでに抑える（サーバーは2GB）
     for s0 in range(0, len(d), step):
@@ -767,7 +774,7 @@ def _build_similar(con, top: int = 5, min_kijun: int = 5) -> int:
         m = np.zeros((len(g), len(kid)), dtype=np.float32)
         m[sub["facility_id"].map(idx).to_numpy(), sub["kijun_id"].map(kid).to_numpy()] = 1
         size = m.sum(1)
-        ids, areas, prefs = g["id"].to_numpy(), g["area"].to_numpy(), g["pref_code"].to_numpy()
+        ids, areas = g["id"].to_numpy(), _area_keys(g["pref_code"].to_numpy(), g["area"].to_numpy())
         for s0 in range(0, len(g), 1000):
             blk = m[s0:s0 + 1000]
             inter = blk @ m.T
