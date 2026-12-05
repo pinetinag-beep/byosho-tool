@@ -56,6 +56,16 @@ GA_MEASUREMENT_ID = os.environ.get("GA_MEASUREMENT_ID", "G-8Y6SDBSCMQ").strip()
 OPERATOR_NAME = "MedilenZ運営事務局"                              # 運営者情報に載せる名前（ユーザー判断、2026年11月）
 # お問い合わせはGoogleフォームで受ける（メールアドレスをページに出さないため）。URLが決まったらここに入れる
 CONTACT_FORM_URL = os.environ.get("CONTACT_FORM_URL", "https://forms.gle/3ZzbjR1PvCZbqFZi6").strip()
+# 各ページの下の「このページの誤り・改善案を送る」（Googleフォーム。回答はユーザーのスプレッドシートにたまり、
+# 週1回の定期実行が読んで、誤りの修正などはClaudeが行う）。entry.〜 はページのURLの質問
+FEEDBACK_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSc45dbmdzDnYft2ccKWb60-6-kX3L3i5PA64KsxTFuNx4zhVA/viewform"
+FEEDBACK_URL_ENTRY = "entry.1364693008"
+
+
+def feedback_url(path_qs: str) -> str:
+    return f"{FEEDBACK_FORM_URL}?usp=pp_url&{FEEDBACK_URL_ENTRY}={quote(SITE_URL + path_qs, safe='')}"
+
+
 AD_PREVIEW = os.environ.get("AD_PREVIEW", "") == "1"             # 見た目の確認用: 広告枠の位置にダミーの枠を出す
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -172,7 +182,7 @@ templates.env.globals.update(
     site_url=SITE_URL, kouseikyoku_url=KOUSEIKYOKU_URL, pdl_url=PDL_URL,
     mhlw_terms_url=MHLW_TERMS_URL, ftypes=FTYPES, kubun_ref_note=kubun_ref_note,
     adsense_client=ADSENSE_CLIENT, adsense_slot=ADSENSE_SLOT, contact_email=CONTACT_EMAIL, operator_name=OPERATOR_NAME, ga_id=GA_MEASUREMENT_ID,
-    contact_form_url=CONTACT_FORM_URL, ad_preview=AD_PREVIEW, mhlw_urls=MHLW_URLS,
+    contact_form_url=CONTACT_FORM_URL, ad_preview=AD_PREVIEW, mhlw_urls=MHLW_URLS, feedback_url=feedback_url,
 )
 
 

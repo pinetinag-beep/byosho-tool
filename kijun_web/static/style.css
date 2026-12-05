@@ -761,3 +761,7 @@ th a.sort.on .sort-i { color: var(--brand); }
 .plan-list li:first-child { border-top: none; }
 .plan-list .pl-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .plan-list .pl-reason { font-size: 0.88rem; margin-top: 2px; }
+/* 各ページの下の「このページの誤り・改善案を送る」 */
+.feedback-link { text-align: right; font-size: 0.82rem; margin: 28px 0 8px; }
+.feedback-link a { color: var(--ink-muted); }
+.feedback-link a:hover { color: var(--brand); }

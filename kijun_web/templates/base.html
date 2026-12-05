@@ -68,6 +68,7 @@ if (/(^|\.)medilenz\.jp$/.test(location.hostname)) {
 
 <main class="wrap">
 {% block content %}{% endblock %}
+{% if request is defined %}<p class="feedback-link"><a href="{{ feedback_url(request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) }}" target="_blank" rel="nofollow noopener" data-feedback>このページの誤り・改善案を送る</a></p>{% endif %}
 </main>
 
 <footer class="site-footer">
@@ -83,6 +84,7 @@ if (/(^|\.)medilenz\.jp$/.test(location.hostname)) {
     <p class="copy">© MedilenZ</p>
   </div>
 </footer>
+<script>document.querySelectorAll("[data-feedback]").forEach(a => a.addEventListener("click", () => { if (window.gtag) gtag("event", "feedback_open", { page_path: location.pathname }); }));</script>
 {# 来訪者アンケート（1問）。答えはアナリティクスの survey_answer イベント（visitor_role、出した場所は survey_place）。
    出す場面は3つ：①同じ訪問で2ページ目以降を見た人に右下のカード（popup）、②CSVをダウンロードした直後に右下のカード（csv）、
    ③検索結果の表の下に埋め込み（inline、_survey_inline.html）。答え・閉じたらそのブラウザには二度と出さない。
