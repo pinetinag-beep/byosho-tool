@@ -872,3 +872,9 @@ def test_facility_work_env():
     assert "看護職員の負担を軽くする体制" in box and "急性期看護補助体制加算" in box and "医師事務作業補助体制加算" in box
     assert "夜間100対１" in box
     assert '<div class="work-env"' not in client.get("/facility/471110843").text   # 該当する届出の無い診療所には出さない
+
+
+def test_facility_idle_wards_and_plan():
+    """病床機能報告の休棟中の病棟・翌年の予定・稼動0床の理由（病院の記入）を医療機関ページに出す。"""
+    h = client.get("/facility/080110478").text   # 総合病院水戸協同病院
+    assert "休棟中の病棟・" in h and "看護師不足で配置できない為" in h and "廃止予定" in h

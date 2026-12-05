@@ -38,6 +38,7 @@ ROOT = HERE.parent
 SRC = ROOT / "shisetsu_kijun_cache.parquet"
 BYOSHO = ROOT / "data_cache.parquet"
 WARDS = ROOT / "ward_cache.parquet"
+BYOSHO_PLAN = ROOT / "byosho_plan_cache.parquet"   # 病棟ごとの翌年の予定・休棟中・稼動0床の理由（build_byosho_plan.py）
 FETCHED = ROOT / "shisetsu_raw" / "fetched.json"
 GAIRAI = ROOT / "gairai_form1_annual.parquet"
 GAIRAI2 = ROOT / "gairai_form2.parquet"
@@ -523,6 +524,10 @@ def _build_byosho(con) -> int:
         w = w.drop(columns=["医療機関コード"]).rename(columns={"報告年度": "year"})
         w.to_sql("byosho_ward", con, index=False)
         con.execute("CREATE INDEX ix_bw ON byosho_ward(code, year)")
+    if BYOSHO_PLAN.exists():
+        bp = pd.read_parquet(BYOSHO_PLAN)
+        bp.to_sql("byosho_plan", con, index=False)
+        con.execute("CREATE INDEX ix_bp ON byosho_plan(code)")
     con.execute("CREATE INDEX ix_bh ON byosho_hosp(code, year)")
     return len(h)
 

@@ -164,6 +164,16 @@
 </details>
 {% endif %}
 
+{% if plan %}
+<h3>休棟中の病棟・{{ plan.plan_year }}年の予定</h3>
+<p class="muted small">{% if plan.n_idle %}{{ plan.n_idle }}病棟が休棟中です。{% endif %}{% if plan.n_change %}{{ plan.n_change }}病棟が{{ plan.plan_year }}年7月1日に機能を変える予定です。{% endif %}矢印の左が{{ plan.year }}年7月1日の機能、右が{{ plan.plan_year }}年7月1日の予定です。病床機能報告で病院が報告した内容で、「稼動病床が0床の理由」は病院の記入のままです。</p>
+<ul class="plan-list" data-ga-sec="facility_plan">{% for r in plan.rows %}
+  <li><div class="pl-head"><b>{{ r.ward or '病棟' }}</b><span class="muted small">{{ r.beds }}床{% if r.kihon %}・{{ r.kihon }}{% endif %}</span></div>
+    <div>{{ r.now }} → {% if r.plan != r.now %}<b>{{ r.plan }}</b>{% else %}{{ r.plan }}{% endif %}{% if r.kaigo %}（{{ r.kaigo }}）{% endif %}</div>
+    {% if r.reason %}<div class="pl-reason"><span class="muted">稼動病床が0床の理由（病院の記入）：</span>{{ r.reason }}</div>{% endif %}</li>{% endfor %}
+</ul>
+{% endif %}
+
 {% if b.equipment or b.staff %}
 <h3>主な医療設備・医療職</h3>
 <ul class="equip">

@@ -1099,6 +1099,25 @@ def _gone_facility(con, fid: str) -> sqlite3.Row | None:
         return None
 
 
+def _plan_ctx(con, byosho_code) -> dict | None:
+    """病床機能報告の病棟ごとの「翌年の予定」「休棟中」「稼動病床数が0床である理由」（病院の報告のまま）。
+    今と予定が同じで休棟でもなく理由も書かれていない病棟は出さない。"""
+    if not byosho_code:
+        return None
+    try:
+        rows = con.execute(
+            """SELECT * FROM byosho_plan WHERE code = ?
+               AND (now LIKE '休棟%' OR now <> plan OR reason <> '' OR kaigo <> '') ORDER BY rowid""",
+            (str(byosho_code).zfill(10),)).fetchall()
+    except sqlite3.OperationalError:   # 古いDB（byosho_plan が無い）
+        return None
+    if not rows:
+        return None
+    return {"rows": rows, "year": rows[0]["year"], "plan_year": rows[0]["plan_year"],
+            "n_idle": sum(1 for r in rows if r["now"].startswith("休棟")),
+            "n_change": sum(1 for r in rows if not r["now"].startswith("休棟") and r["now"] != r["plan"])}
+
+
 def _facility_data(con, fid: str) -> dict:
     """医療機関ページとPDFで使う中身。"""
     f = con.execute("SELECT * FROM facilities WHERE id = ?", (fid,)).fetchone()
@@ -1115,7 +1134,7 @@ def _facility_data(con, fid: str) -> dict:
             "pref": con.execute("SELECT * FROM prefs WHERE code = ?", (f["pref_code"],)).fetchone(),
             "byosho": _byosho_ctx(con, f["byosho_code"]), "dpc": _dpc_ctx(con, f["byosho_code"]),
             "gairai": _gairai_ctx(con, fid), "kd": _kdiff_rows(con, "facility_id = ?", (fid,)),
-            "navi": navi_ctx(con, fid), "work_env": _work_env(filings)}
+            "navi": navi_ctx(con, fid), "work_env": _work_env(filings), "plan": _plan_ctx(con, f["byosho_code"])}
 
 
 def pdf_response(story_fn, title: str, filename: str) -> Response:

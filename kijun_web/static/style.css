@@ -756,3 +756,8 @@ th a.sort.on .sort-i { color: var(--brand); }
 .work-env li a { font-weight: 700; }
 .work-env .we-det { font-size: 0.85rem; margin-left: 2px; }
 .work-env .we-desc { display: block; font-size: 0.82rem; color: var(--ink-muted); line-height: 1.6; }
+.plan-list { list-style: none; margin: 8px 0 16px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.plan-list li { padding: 10px 14px; border-top: 1px solid var(--line); }
+.plan-list li:first-child { border-top: none; }
+.plan-list .pl-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.plan-list .pl-reason { font-size: 0.88rem; margin-top: 2px; }
