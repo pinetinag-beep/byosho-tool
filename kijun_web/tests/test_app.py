@@ -863,3 +863,12 @@ def test_similar_same_area_is_same_prefecture():
                          JOIN facilities o ON o.id = s.other_id
                          WHERE s.scope = 'area' AND (a.pref_code <> o.pref_code OR a.area <> o.area)""").fetchone()[0]
     assert bad == 0
+
+
+def test_facility_work_env():
+    """医療機関ページの「働く環境に関係する届出」：負担軽減・賃上げの届出を抜き出し、内訳（看護補助の配置など）も出す。"""
+    h = client.get("/facility/070411489").text   # 福島労災病院
+    box = h.split('<div class="work-env"')[1].split("</div>")[0]
+    assert "看護職員の負担を軽くする体制" in box and "急性期看護補助体制加算" in box and "医師事務作業補助体制加算" in box
+    assert "夜間100対１" in box
+    assert '<div class="work-env"' not in client.get("/facility/471110843").text   # 該当する届出の無い診療所には出さない

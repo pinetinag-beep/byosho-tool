@@ -1115,7 +1115,7 @@ def _facility_data(con, fid: str) -> dict:
             "pref": con.execute("SELECT * FROM prefs WHERE code = ?", (f["pref_code"],)).fetchone(),
             "byosho": _byosho_ctx(con, f["byosho_code"]), "dpc": _dpc_ctx(con, f["byosho_code"]),
             "gairai": _gairai_ctx(con, fid), "kd": _kdiff_rows(con, "facility_id = ?", (fid,)),
-            "navi": navi_ctx(con, fid)}
+            "navi": navi_ctx(con, fid), "work_env": _work_env(filings)}
 
 
 def pdf_response(story_fn, title: str, filename: str) -> Response:
@@ -1212,6 +1212,69 @@ def _nearby(con, f) -> dict:
         out["area_rows"] = con.execute(f"SELECT {cols} {where} {order} LIMIT 15", args).fetchall()
         out["area_n"] = con.execute(
             "SELECT COUNT(*) FROM facilities f " + where, args).fetchone()[0]
+    return out
+
+
+# 医療機関ページの「働く環境に関係する届出」。人材紹介の担当者などが、病院の今の体制を求職者に
+# 出典つきで説明できるように、職員の負担軽減・賃上げに関わる届出をまとめて出す。
+# 評価はせず「この体制を届け出ている」という事実だけ。説明はMedilenZが厚労省の資料をもとにまとめたもの。
+# (グループ, 届出名の正規表現, 表示名（Noneなら届出名のまま）, 説明)
+WORK_ENV = [
+    ("看護職員の負担を軽くする体制", [
+        (r"^急性期看護補助体制加算$", None,
+         "急性期の病棟で、看護業務を補助する職員（看護補助者）を基準以上配置し、看護職員の負担軽減に取り組む体制。"),
+        (r"^看護補助加算$", None, "看護補助者を基準以上配置し、看護職員の負担軽減に取り組む体制（急性期以外の病棟など）。"),
+        (r"^看護職員夜間配置加算$", None, "夜間に看護職員を基準より多く配置する体制。"),
+    ]),
+    ("医師の負担を軽くする体制", [
+        (r"^医師事務作業補助体制加算[１２]$", "医師事務作業補助体制加算",
+         "医師の事務作業（診断書などの文書作成の補助など）を担う職員を配置し、勤務医の負担軽減に取り組む体制。"),
+        (r"^地域医療体制確保加算[１２]$", "地域医療体制確保加算",
+         "救急医療などを担う病院で、医師の労働時間を短くするための計画を作り、取り組む体制。"),
+        (r"^医科点数表第２章第(?:10部手術|９部処置)の通則の\d+に掲げる(?:手術|処置)の(?:休日|時間外|深夜)加算１$",
+         "手術・処置の休日・時間外・深夜加算１",
+         "交代勤務制やチーム制など、休日・夜間に手術や処置を行う医師の負担を軽くする体制をとる病院が届け出る。"),
+        (r"^病棟薬剤業務実施加算[１２３]$", "病棟薬剤業務実施加算", "薬剤師が病棟で薬に関する業務を行い、医師・看護職員と業務を分担する体制。"),
+    ]),
+    ("職員の賃上げ", [
+        (r"^看護職員処遇改善評価料\d+$", "看護職員処遇改善評価料",
+         "地域で一定の救急医療を担う病院が、看護職員などの賃金を引き上げるための評価料。"),
+        (r"^入院ベースアップ評価料\d+$", "入院ベースアップ評価料", "医療従事者の賃金の引き上げ（ベースアップ）のための評価料（入院）。"),
+        (r"^外来・在宅ベースアップ評価料", "外来・在宅ベースアップ評価料", "医療従事者の賃金の引き上げ（ベースアップ）のための評価料（外来・在宅）。"),
+    ]),
+]
+_WORK_ENV_RX = [(g, [(re.compile(rx), label, desc) for rx, label, desc in items]) for g, items in WORK_ENV]
+# 急性期看護補助体制加算などの内訳（名簿の「その他」欄）から出す項目
+_WORK_ENV_DETAIL = re.compile(r"(看護補助体制充実加算[１２]|夜間看護体制加算の有無:有|急性期看護補助体制加算の届出区分:([^；]+)|"
+                              r"夜間急性期看護補助体制加算の届出区分:([^；]+))")
+
+
+def _work_env(filings) -> list[dict]:
+    """届出の一覧から「働く環境に関係する届出」をグループごとに。該当が無いグループは出さない。"""
+    out = []
+    for group, items in _WORK_ENV_RX:
+        rows = []
+        for rx, label, desc in items:
+            hit = [x for x in filings if rx.search(x["kijun"])]
+            if not hit:
+                continue
+            details = []
+            for x in hit:
+                for m in _WORK_ENV_DETAIL.finditer(x["other"] or ""):
+                    t = m.group(1)
+                    d = ("夜間看護体制加算あり" if t.startswith("夜間看護体制加算") else
+                         f"看護補助者の配置 {m.group(2)}" if m.group(2) else
+                         f"夜間の看護補助者の配置 {m.group(3)}" if m.group(3) else t)
+                    if d not in details:
+                        details.append(d)
+                if x["kubun"] and x["kubun"] not in details:
+                    details.append(x["kubun"])
+            if label and re.search(r"[１２３]\]\$$", rx.pattern):   # 加算１・２などをまとめた名前は、どれを届け出ているか
+                details = [n.replace(label, "") for n in sorted({x["kijun"] for x in hit})] + details
+            rows.append({"name": label or hit[0]["kijun"], "kijun": hit[0]["kijun"], "desc": desc, "details": details,
+                         "names": sorted({x["kijun"] for x in hit}) if label else []})
+        if rows:
+            out.append({"group": group, "rows": rows})
     return out
 
 

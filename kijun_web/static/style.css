@@ -747,3 +747,12 @@ th a.sort.on .sort-i { color: var(--brand); }
   .f-intro { grid-template-columns: 1fr; gap: 12px; }
   .f-side .pdf-link { text-align: left; }
 }
+/* 医療機関ページ：働く環境に関係する届出 */
+.work-env { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px 8px; margin: 4px 0 20px; }
+.work-env h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.work-env h3 { margin: 12px 0 4px; font-size: 0.9rem; color: var(--brand-dark); }
+.work-env ul { margin: 0; padding-left: 1.1em; }
+.work-env li { margin: 4px 0; }
+.work-env li a { font-weight: 700; }
+.work-env .we-det { font-size: 0.85rem; margin-left: 2px; }
+.work-env .we-desc { display: block; font-size: 0.82rem; color: var(--ink-muted); line-height: 1.6; }

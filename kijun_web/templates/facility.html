@@ -85,6 +85,18 @@
 </section>{% endif %}
 
 <section class="ftab-panel" data-panel="kijun">
+{% if work_env %}
+<div class="work-env" data-ga-sec="facility_work_env">
+  <h2>働く環境に関係する届出</h2>
+  {% for g in work_env %}
+  <h3>{{ g.group }}</h3>
+  <ul>{% for r in g.rows %}
+    <li><a href="{{ kijun_url(r.kijun, f.pref_name) }}">{{ r.name }}</a>{% if r.details %}<span class="we-det">（{{ r.details|join("・") }}）</span>{% endif %}
+      <span class="we-desc">{{ r.desc }}</span></li>{% endfor %}
+  </ul>{% endfor %}
+  <p class="muted small">職員の負担軽減や賃上げに関わる届出を、この医療機関の届出から抜き出したものです。説明はMedilenZが厚生労働省の資料をもとにまとめたもので、届出の要件そのものではありません。届出名を押すと、{{ f.pref_name }}で同じ届出をしている医療機関の一覧を見られます。</p>
+</div>
+{% endif %}
 <div class="result-head">
   <h2 style="margin:0">施設基準の届出一覧</h2>
   <a class="btn secondary" href="/facility/{{ f.id }}.csv">CSVダウンロード（無料）</a>
