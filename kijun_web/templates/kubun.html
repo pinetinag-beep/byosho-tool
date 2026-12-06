@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}を届け出ている病院一覧（全国{{ "{:,}".format(n_k) }}件）{% if req %}・施設基準の要件{% endif %}{% endblock %}
-{% block description %}{{ kb.kijun }}の区分「{{ kb.name }}」を届け出ている医療機関は全国で{{ "{:,}".format(n_k) }}件。{% if req %}{% for k, v in req.main[:3] %}{{ k }}{{ v }}・{% endfor %}など主な施設基準と、{% endif %}都道府県別の数、届け出ている病院の一覧、一緒に届け出られていることが多い施設基準を確認できます。{% endblock %}
+{% block description %}{{ kb.kijun }}の区分「{{ kb.name }}」を届け出ている医療機関は全国で{{ "{:,}".format(n_k) }}件。{% if req %}{% for k, v in req.main[:2] %}{{ k }}は{{ v }}{{ "、" if not loop.last }}{% endfor %}などの主な施設基準と、{% endif %}都道府県別の数、届け出ている病院の一覧、一緒に届け出られていることが多い施設基準を確認できます。{% endblock %}
 {% block robots %}{% if thin %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block ga_events %}
   gtag("event", "view_kubun", { kubun_name: {{ kb.name|tojson }}, kijun_name: {{ kb.kijun|tojson }} });
