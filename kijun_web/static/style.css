@@ -787,3 +787,15 @@ table.cof-t td a.cof-list { font-weight: 400; }
 .cof-t td.num { white-space: nowrap; vertical-align: top; }
 .cof-t th { white-space: normal; }
 .cof-t td:first-child { width: 70%; }
+
+/* 都道府県ごとの件数（47行の表の代わりに、県名と件数を並べた格子） */
+.pref-count { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; padding: 0; margin: 0 0 8px; list-style: none; }
+.pref-count a, .pref-count .pc-0 { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 6px 10px; font-size: 0.88rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--ink); }
+.pref-count a:hover { border-color: var(--brand); }
+.pref-count a:hover span { color: var(--brand-dark); }
+.pref-count b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.pref-count .pc-0 { color: var(--ink-muted); background: transparent; }
+.pref-count .pc-0 b { font-weight: 400; }
+@media (max-width: 480px) { .pref-count { grid-template-columns: repeat(3, 1fr); } .pref-count a, .pref-count .pc-0 { padding: 6px 8px; font-size: 0.84rem; } }
+table.folded tr.fx { display: none; }
+.fold-more { margin: 4px 0 12px; }

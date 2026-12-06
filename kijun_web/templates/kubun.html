@@ -42,17 +42,9 @@
 {% endif %}
 
 <h2>都道府県別の届出医療機関数</h2>
-<div class="table-wrap">
-<table class="pref-t" data-ga-sec="kubun_pref">
-  <thead><tr><th>都道府県</th><th class="num">届け出ている医療機関</th></tr></thead>
-  <tbody>
-  {% for p in by_pref %}
-    <tr><td>{% if p.n %}<a href="/search?kb={{ kb.id }}&amp;pref={{ p.code }}">{{ p.name }}</a>{% else %}<span class="muted">{{ p.name }}</span>{% endif %}</td>
-      <td class="num">{% if p.n %}<a href="/search?kb={{ kb.id }}&amp;pref={{ p.code }}">{{ "{:,}".format(p.n) }}</a>{% else %}<span class="muted">0</span>{% endif %}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
+<ul class="pref-count" data-ga-sec="kubun_pref">
+  {% for p in by_pref %}<li>{% if p.n %}<a href="/search?kb={{ kb.id }}&amp;pref={{ p.code }}"><span>{{ p.name }}</span><b>{{ "{:,}".format(p.n) }}</b></a>{% else %}<span class="pc-0"><span>{{ p.name }}</span><b>0</b></span>{% endif %}</li>{% endfor %}
+</ul>
 
 {% if hosp %}
 <h2>届け出ている主な病院（許可病床数の多い順）</h2>

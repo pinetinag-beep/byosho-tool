@@ -21,7 +21,7 @@
 <p class="small muted">{% if area and not area.startswith("（") %}二次医療圏：{{ area }}　{% endif %}{% if n_med %}<a href="{{ city_url(pref.name, city) }}">{{ city }}の病院・診療所（{{ "{:,}".format(n_med) }}件）</a>{% endif %}{% for k, n in sib %}　<a href="{{ k.city_url(pref.name, city) }}">{{ city }}の{{ k.word }}（{{ "{:,}".format(n) }}件）</a>{% endfor %}</p>
 {{ local_filters(ex) }}
 {% if ex and (ex.days or ex.specs) %}<h2>{{ K.word }}の一覧（<span class="flt-n">{{ rows|length }}件</span>）</h2>{% endif %}
-<div class="table-wrap" data-ga-sec="{{ K.x }}_city_list"><table class="y-table">
+<div class="table-wrap" data-ga-sec="{{ K.x }}_city_list"><table class="y-table" data-fold="20">
   <thead><tr><th>{{ K.word }}名</th><th>所在地</th><th>{{ K.col1 }}</th><th>{{ K.col2 }}</th><th class="num">届出の数</th></tr></thead>
   <tbody>{% for r in rows %}<tr{% if ex and ex.tags %} data-tags="{{ ex.tags.get(r.id, [])|join(' ') }}"{% endif %}>
     <td class="y-name"><a href="{{ K.url(r.id) }}">{{ r.name }}</a></td><td class="small">{{ r.address }}</td>

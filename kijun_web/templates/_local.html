@@ -42,6 +42,7 @@
       const vis = trs.filter((r) => !r.hidden).length;
       n.textContent = v ? trs.length.toLocaleString() + "件中" + vis.toLocaleString() + "件" : trs.length.toLocaleString() + "件";
     });
+    if (v && window.mlUnfold) window.mlUnfold();
     st.hidden = !v;
     if (v) document.getElementById("flt-text").textContent = "「" + label + "」で絞り込み中：" + shown + "件";
   };

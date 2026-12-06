@@ -18,11 +18,9 @@
   <a href="{{ K.base }}/changes?kijun={{ kj.name|urlencode }}" data-ga-sec="kijun_changes">{{ K.word }}の一覧を見る</a></p>
 {% endif %}
 <h2>都道府県別</h2>
-<div class="table-wrap" data-ga-sec="{{ K.x }}_kijun_pref"><table>
-  <thead><tr><th>都道府県</th><th class="num">届け出ている{{ K.word }}</th><th class="num">施設基準の届出がある{{ K.word }}</th></tr></thead>
-  <tbody>{% for p in by_pref %}<tr><td>{% if p.n %}<a href="{{ K.base }}/search?pref={{ p.code }}&amp;item={{ kj.id }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}</td>
-    <td class="num">{{ "{:,}".format(p.n) }}件</td><td class="num">{{ "{:,}".format(p.n_all) }}件</td></tr>{% endfor %}</tbody>
-</table></div>
+<ul class="pref-count" data-ga-sec="{{ K.x }}_kijun_pref">
+  {% for p in by_pref %}<li>{% if p.n %}<a href="{{ K.base }}/search?pref={{ p.code }}&amp;item={{ kj.id }}"><span>{{ p.name }}</span><b>{{ "{:,}".format(p.n) }}</b></a>{% else %}<span class="pc-0"><span>{{ p.name }}</span><b>0</b></span>{% endif %}</li>{% endfor %}
+</ul>
 <h2>ほかの届出</h2>
 <ul class="chips" data-ga-sec="{{ K.x }}_kijun_others">{% for g in groups %}{% for k in g["items"] if k.name != kj.name %}<li><a href="{{ K.kijun_url(k.name) }}">{{ k.name }}<span class="n">{{ "{:,}".format(k.n_facilities) }}</span></a></li>{% endfor %}{% endfor %}</ul>
 <p class="source">出典：各地方厚生局「施設基準の届出受理状況（届出受理医療機関名簿・{{ K.roster }}）」を加工して作成（各ページのURLと利用した日は<a href="/about#sources">データの出典と利用条件</a>）</p>

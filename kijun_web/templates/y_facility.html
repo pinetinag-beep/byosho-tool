@@ -80,7 +80,7 @@
 
 {% if near %}
 <h2>{{ f.city }}のほかの{{ K.word }}</h2>
-<div class="table-wrap" data-ga-sec="{{ K.x }}_near"><table>
+<div class="table-wrap" data-ga-sec="{{ K.x }}_near"><table data-fold="10">
   <thead><tr><th>{{ K.word }}名</th><th>{{ K.col1 }}</th><th class="num">届出の数</th></tr></thead>
   <tbody>{% for r in near %}<tr><td><a href="{{ K.url(r.id) }}">{{ r.name }}</a></td><td class="small">{{ K.v1(r.kihon) }}</td><td class="num">{{ r.n_kijun }}</td></tr>{% endfor %}</tbody>
 </table></div>

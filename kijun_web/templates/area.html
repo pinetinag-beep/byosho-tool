@@ -26,7 +26,7 @@
 
 {% if hosp %}
 <h2>{{ area }}医療圏の病院（<span class="flt-n">{{ hosp|length }}件</span>）</h2>
-{% with rows = hosp, show_city = true, ga_sec = "area_hospitals" %}{% include "_hosp_table.html" %}{% endwith %}
+{% with rows = hosp, show_city = true, ga_sec = "area_hospitals", fold = 20 %}{% include "_hosp_table.html" %}{% endwith %}
 {% endif %}
 
 <h2>市区町村ごとの医療機関</h2>

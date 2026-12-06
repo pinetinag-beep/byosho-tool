@@ -165,6 +165,24 @@ if (/(^|\.)medilenz\.jp$/.test(location.hostname)) {
 })();
 </script>
 <script>
+/* 長い一覧（data-fold="N"）は、はじめN行だけ見せて「残りも表示」。行はHTMLに全部ある */
+(function () {
+  document.querySelectorAll("table[data-fold]").forEach(function (t) {
+    var n = +t.dataset.fold, rows = t.tBodies[0] ? t.tBodies[0].rows : [];
+    if (rows.length <= n + 3) return;
+    for (var i = n; i < rows.length; i++) rows[i].classList.add("fx");
+    t.classList.add("folded");
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "btn secondary more-rows fold-more";
+    b.textContent = "残り" + (rows.length - n).toLocaleString() + "件も表示する";
+    b.addEventListener("click", function () { t.classList.remove("folded"); b.remove(); });
+    (t.closest(".table-wrap") || t).after(b);
+  });
+  window.mlUnfold = function () {
+    document.querySelectorAll("table.folded").forEach(function (t) { t.classList.remove("folded"); });
+    document.querySelectorAll(".fold-more").forEach(function (b) { b.remove(); });
+  };
+})();
 /* 医療機関ページのPDF（押された数を数える） */
 document.querySelectorAll("[data-pdf]").forEach(function (a) {
   a.addEventListener("click", function () { if (window.gtag) gtag("event", "pdf_download", { link_url: a.getAttribute("href") }); });
