@@ -139,8 +139,8 @@
 <div class="facts">
   <div class="fact"><div class="k">許可病床数</div><div class="v">{{ "{:,}".format(b.total) }} <small>床</small></div></div>
   <div class="fact"><div class="k">病床稼働率 ※</div><div class="v">{% if b.occ is not none %}{{ b.occ }} <small>%</small>{% else %}—{% endif %}</div></div>
-  <div class="fact"><div class="k">常勤医師数</div><div class="v">{% if b.doctors is not none %}{{ "{:,}".format(b.doctors) }} <small>人</small>{% else %}—{% endif %}</div></div>
-  <div class="fact"><div class="k">常勤看護師数</div><div class="v">{% if b.nurses is not none %}{{ "{:,}".format(b.nurses) }} <small>人</small>{% else %}—{% endif %}</div></div>
+  <div class="fact"><div class="k">常勤医師数</div><div class="v">{% if b.doctors is not none %}{{ "{:,}".format(b.doctors) }} <small>人</small>{% else %}—{% endif %}</div>{% if b.doctors_p %}<div class="sub">非常勤 {{ b.doctors_p }}人（常勤換算）</div>{% endif %}</div>
+  <div class="fact"><div class="k">常勤看護師数</div><div class="v">{% if b.nurses is not none %}{{ "{:,}".format(b.nurses) }} <small>人</small>{% else %}—{% endif %}</div>{% if b.nurses_p %}<div class="sub">非常勤 {{ b.nurses_p }}人（常勤換算）</div>{% endif %}</div>
   <div class="fact"><div class="k">救急車の受入件数（年間）</div><div class="v">{% if b.ambulance is not none %}{{ "{:,}".format(b.ambulance) }} <small>件</small>{% else %}—{% endif %}</div></div>
 </div>
 
@@ -182,20 +182,51 @@
 </ul>
 {% endif %}
 
+{% if b.surg %}{% set sg = b.surg %}
+<h3>手術の実績（{{ sg.period }}）</h3>
+<ul class="equip">{% for x in sg.main %}<li><span>{{ x.label }}</span><b>{{ x.n if x.n == '＊' else "{:,}".format(x.n) }}{% if x.n != '＊' %}件{% endif %}</b></li>{% endfor %}</ul>
+{% if sg.organs %}
+<details class="wardlist">
+  <summary>部位ごとの手術の件数（{{ sg.organs|length }}部位）</summary>
+  <div class="table-wrap"><table>
+    <thead><tr><th>部位</th><th class="num">手術</th><th class="num">うち全身麻酔</th></tr></thead>
+    <tbody>{% for o in sg.organs %}<tr><td>{{ o.label }}</td>
+      <td class="num">{% if o.n is none %}—{% elif o.n == '＊' %}＊{% else %}{{ "{:,}".format(o.n) }}{% endif %}</td>
+      <td class="num">{% if o.ga is none %}—{% elif o.ga == '＊' %}＊{% else %}{{ "{:,}".format(o.ga) }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</details>
+{% endif %}
+<p class="muted small">病床機能報告の様式2（入院レセプトの集計）。{% if sg.has_mask %}＊は年間10件以下で件数が公表されていないもの。{% endif %}</p>
+{% endif %}
+
+{% if b.flow %}{% set fl = b.flow %}
+<h3>入院と退院（{{ fl.period }}）</h3>
+<ul class="equip">
+  <li><span>予定外の救急医療入院</span><b>{{ "{:,}".format(fl.emerg) }}人</b></li>
+  {% if fl.births or fl.births_masked %}<li><span>分娩件数</span><b>{% if fl.births %}{{ "{:,}".format(fl.births) }}件{% if fl.births_masked %}＋{% endif %}{% else %}＊{% endif %}</b>{% if fl.births_masked %}<small>{% if fl.births %}＋は10件以下で公表されていない病棟があるもの{% else %}年間10件以下{% endif %}</small>{% endif %}</li>{% endif %}
+</ul>
+{% if fl.dis_total %}
+<p class="small" style="margin:.6em 0 .2em">病棟から退院した患者の行き先（{{ "{:,}".format(fl.dis_total) }}人）</p>
+<ul class="bedlegend">{% for x in fl.dis %}<li class="{% if not x.n %}zero{% endif %}">{{ x.label }} <b>{{ "{:,}".format(x.n) }}</b>人<span class="muted">（{{ x.pct }}%）</span></li>{% endfor %}</ul>
+{% endif %}
+<p class="muted small">病床機能報告の病棟票の各病棟の数を病院ごとに合計したもの。院内のほかの病棟への転棟は含みません。</p>
+{% endif %}
+
 {% if b.trend|length > 1 %}
 <h3>年度ごとの推移</h3>
 <div class="table-wrap"><table class="trend">
-  <thead><tr><th>報告年度</th><th class="num">許可病床数</th><th>病床機能の内訳</th><th class="num">病床稼働率 ※</th><th class="num">常勤医師</th><th class="num">常勤看護師</th><th class="num">救急車受入</th></tr></thead>
+  <thead><tr><th>報告年度</th><th class="num">許可病床数</th><th>病床機能の内訳</th><th class="num">病床稼働率 ※</th><th class="num">常勤医師</th><th class="num">常勤看護師</th><th class="num">救急車受入</th>{% if b.surg %}<th class="num">手術</th>{% endif %}</tr></thead>
   <tbody>{% for t in b.trend %}<tr>
     <td class="nowrap">{{ t.label }}</td><td class="num">{{ "{:,}".format(t.total) }}</td>
     <td class="small">{% for n, _ in [('高度急性期',0),('急性期',0),('回復期',0),('慢性期',0)] %}{% if t.beds[loop.index0] %}{{ n }} {{ t.beds[loop.index0] }}{% if not loop.last %}　{% endif %}{% endif %}{% endfor %}</td>
     <td class="num">{{ t.occ if t.occ is not none else '—' }}{% if t.occ is not none %}%{% endif %}</td>
     <td class="num">{{ t.doctors if t.doctors is not none else '—' }}</td><td class="num">{{ t.nurses if t.nurses is not none else '—' }}</td>
     <td class="num">{{ "{:,}".format(t.ambulance) if t.ambulance is not none else '—' }}</td>
+    {% if b.surg %}<td class="num">{% if t.surg is none %}—{% elif t.surg == '＊' %}＊{% else %}{{ "{:,}".format(t.surg) }}{% endif %}</td>{% endif %}
   </tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
-<p class="note small">※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。病床機能報告の定義によります。許可病床数は各年度の7月1日時点、在棟患者延べ数はその前年度1年間の実績のため、期間が1年ずれています。医師・看護師数は常勤の人数です。</p>
+<p class="note small">※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。病床機能報告の定義によります。許可病床数は各年度の7月1日時点、在棟患者延べ数はその前年度1年間の実績のため、期間が1年ずれています。医師・看護師数は常勤の人数です（非常勤は常勤換算の人数）。手術・入院と退院の件数は、各報告年度の前年度4月〜3月の1年間の実績です。</p>
 <p class="source">出典：「病床機能報告」（厚生労働省）（<a href="{{ mhlw_urls['病床機能報告'] }}" rel="noopener">{{ mhlw_urls['病床機能報告'] }}</a>）の{{ b.years }}分を加工して作成</p>
 {% endif %}
 

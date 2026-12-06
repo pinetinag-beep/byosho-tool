@@ -885,3 +885,18 @@ def test_feedback_link():
     h = client.get("/facility/070411489").text
     assert "このページの誤り・改善案を送る" in h
     assert "entry.1364693008=https%3A%2F%2Fmedilenz.jp%2Ffacility%2F070411489" in h
+
+
+def test_facility_surgery_and_patient_flow():
+    """病院ページに様式2の手術の実績・病棟の患者の出入り（救急医療入院・退院先・分娩）・非常勤（常勤換算）を出す。"""
+    h = client.get("/facility/390110406").text   # 近森病院（高知）
+    assert "手術の実績（令和6年4月〜令和7年3月）" in h and "6,816件" in h and "部位ごとの手術の件数" in h
+    assert "入院と退院（令和6年4月〜令和7年3月）" in h and "家庭へ退院" in h and "予定外の救急医療入院" in h
+    assert "非常勤 8.6人（常勤換算）" in h and "常勤診療放射線技師" in h
+    assert client.get("/facility/390110406.pdf").status_code == 200
+
+
+def test_search_add_surgery_columns():
+    """検索結果に手術・分娩の件数を列として足し、並べ替えられる。"""
+    h = client.get("/search?pref=39&add=stot&add=birth&sort=surg_total").text
+    assert "手術の件数（様式2）" in h and "分娩件数" in h and "6,816" in h

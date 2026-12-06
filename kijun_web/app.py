@@ -234,7 +234,10 @@ H_ADD = [
     ("設備", "ct", "ct", "CT", "台"), ("設備", "mri", "mri", "MRI", "台"), ("設備", "pet", "pet", "PET（PET-CT等を含む）", "台"),
     ("設備", "angio", "angio", "血管連続撮影装置", "台"), ("設備", "robot", "robot", "手術支援ロボット", "台"),
     ("設備", "imrt", "imrt", "IMRT", "台"),
-    ("実績", "amb", "amb", "救急車の受入件数", "件"),
+    ("職員", "rt", "rt", "常勤診療放射線技師数", "人"), ("職員", "mt", "mt", "常勤臨床検査技師数", "人"),
+    ("実績", "amb", "amb", "救急車の受入件数", "件"), ("実績", "emerg", "emerg", "予定外の救急医療入院", "人"),
+    ("実績", "stot", "surg_total", "手術の件数（様式2）", "件"), ("実績", "sga", "surg_ga", "全身麻酔の手術", "件"),
+    ("実績", "srobot", "surg_robot", "ロボット支援手術", "件"), ("実績", "birth", "births", "分娩件数", "件"),
     ("実績", "dpc", "dpc_total", "DPC退院患者数", "件"), ("実績", "dsurg", "dpc_surg", "DPC手術あり", "件"),
     ("実績", "dga", "dpc_ga", "DPC全身麻酔", "件"), ("実績", "dchemo", "dpc_chemo", "DPC化学療法あり", "件"),
     ("実績", "drad", "dpc_rad", "DPC放射線療法あり", "件"), ("実績", "damb", "dpc_amb", "DPC救急車搬送あり", "件"),
@@ -1430,8 +1433,92 @@ EQUIP_DETAIL = {"CT台数": [("CT_64列以上", "64列以上"), ("CT_16〜64列"
                 "MRI台数": [("MRI_3T以上", "3T以上"), ("MRI_1.5〜3T", "1.5〜3T"), ("MRI_1.5T未満", "1.5T未満")]}
 
 
+# 様式2（手術）。(列, 表示名)
+SURG_MAIN = [("手術総数", "手術の件数（総数）"), ("全身麻酔手術数", "うち全身麻酔"), ("ロボット支援手術数", "ロボット支援手術"),
+             ("腹腔鏡下手術数", "腹腔鏡下手術"), ("胸腔鏡下手術数", "胸腔鏡下手術"), ("悪性腫瘍手術数", "悪性腫瘍手術"),
+             ("人工心肺手術数", "人工心肺を用いた手術"), ("脳血管内手術数", "脳血管内手術")]
+SURG_ORGANS = ["皮膚・皮下組織", "筋骨格系・四肢・体幹", "神経系・頭蓋", "眼", "耳鼻咽喉", "顔面・口腔・頸部", "胸部",
+               "心・脈管", "腹部", "尿路系・副腎", "性器", "歯科"]
+# 病棟から退院した患者の行き先（病床機能報告の病棟票の項目。施設は4種類の施設への入所の合計）
+DISCHARGE = [("家庭退院数", "家庭へ退院"), ("他院転院数", "他の病院・診療所へ転院"),
+             ("施設入所数", "介護施設・福祉施設などへ入所"), ("死亡退院数", "死亡退院など")]
+
+
 def reiwa(year: int) -> str:
     return f"令和{year - 2018}年度"
+
+
+def jperiod(year: int) -> str:
+    """病床機能報告（報告年度 year）の実績の期間＝前年度の4月〜3月。"""
+    return f"令和{year - 2019}年4月〜令和{year - 2018}年3月"
+
+
+def _col(r, c):
+    try:
+        return r[c]
+    except (IndexError, KeyError):
+        return None
+
+
+def _dec(v):
+    """非常勤（常勤換算）など小数のある人数。"""
+    try:
+        return None if v is None else round(float(v), 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def _masked(v):
+    """様式2・分娩件数の値。-1（年間10件以下で＊と公表）は "＊"、0・欠損は None。"""
+    n = _num(v)
+    if n is None or n == 0:
+        return None
+    return "＊" if n < 0 else n
+
+
+def _surg_ctx(con, code: str, year: int) -> dict | None:
+    try:
+        rows = con.execute("SELECT * FROM byosho_surg WHERE code = ? ORDER BY year", (code,)).fetchall()
+    except sqlite3.OperationalError:
+        return None
+    if not rows:
+        return None
+    r = next((x for x in rows if x["year"] == year), rows[-1])
+    main = [{"label": lab, "n": _masked(_col(r, c))} for c, lab in SURG_MAIN]
+    main = [x for x in main if x["n"] is not None]
+    organs = []
+    for o in SURG_ORGANS:
+        a, g = _masked(_col(r, f"手術_{o}")), _masked(_col(r, f"全麻_{o}"))
+        if a is not None or g is not None:
+            organs.append({"label": o, "n": a, "ga": g})
+    if not main and not organs:
+        return None
+    by_year = {x["year"]: _masked(x["手術総数"]) for x in rows}
+    return {"year": r["year"], "label": reiwa(r["year"]), "period": jperiod(r["year"]), "main": main, "organs": organs,
+            "by_year": by_year, "has_mask": any(x["n"] == "＊" for x in main) or any("＊" in (x["n"], x["ga"]) for x in organs)}
+
+
+def _flow_ctx(con, code: str, year: int) -> dict | None:
+    """病棟票の患者の出入りを病院単位で合計する（救急での入院・退院先・分娩件数）。"""
+    try:
+        r = con.execute("""SELECT SUM(救急入院患者数) AS emerg, SUM(家庭退院数) AS 家庭退院数, SUM(他院転院数) AS 他院転院数,
+                                  SUM(施設入所数) AS 施設入所数, SUM(死亡退院数) AS 死亡退院数,
+                                  SUM(CASE WHEN 分娩件数 > 0 THEN 分娩件数 ELSE 0 END) AS births,
+                                  MAX(CASE WHEN 分娩件数 < 0 THEN 1 ELSE 0 END) AS births_masked
+                           FROM byosho_ward WHERE code = ? AND year = ?""", (code, year)).fetchone()
+    except sqlite3.OperationalError:   # 患者の出入りの列が無い古いDB
+        return None
+    if not r or r["emerg"] is None:
+        return None
+    dis = [{"label": lab, "n": _num(r[c]) or 0} for c, lab in DISCHARGE]
+    tot = sum(x["n"] for x in dis)
+    for x in dis:
+        x["pct"] = round(x["n"] / tot * 100, 1) if tot else 0
+    births = _num(r["births"]) or 0
+    if not tot and not _num(r["emerg"]) and not births and not r["births_masked"]:
+        return None
+    return {"period": jperiod(year), "emerg": _num(r["emerg"]) or 0, "dis": dis, "dis_total": tot,
+            "births": births, "births_masked": bool(r["births_masked"])}
 
 
 def _num(v):
@@ -1479,8 +1566,10 @@ def _byosho_ctx(con, code: str | None) -> dict | None:
     # 病床機能報告は病院の自己申告で、半角カナ（ﾊｲｹｱﾕﾆｯﾄ）などが混じるので表示用にそろえる
     wards = [{"func": w["func"], "fee": unicodedata.normalize("NFKC", w["fee"]) if w["fee"] else w["fee"], "beds": w["beds"]}
              for w in wards_raw]
+    surg = _surg_ctx(con, code, r["year"])
     trend = [{
         "year": x["year"], "label": reiwa(x["year"]),
+        "surg": (surg or {}).get("by_year", {}).get(x["year"]),
         "beds": [_num(x[f"{n}_許可病床数"]) or 0 for n, _ in BED_FUNCS], "total": _num(x["合計_許可病床数"]) or 0,
         "occ": _occupancy(x), "doctors": _num(x["常勤医師数"]), "nurses": _num(x["常勤看護師数"]),
         "ambulance": _num(x["救急搬送件数"]),
@@ -1490,8 +1579,12 @@ def _byosho_ctx(con, code: str | None) -> dict | None:
         "occ": _occupancy(r), "doctors": _num(r["常勤医師数"]), "nurses": _num(r["常勤看護師数"]),
         "ambulance": _num(r["救急搬送件数"]), "equipment": equipment, "wards": wards, "trend": trend,
         "years": f"{reiwa(rows[0]['year'])}〜{reiwa(r['year'])}" if len(rows) > 1 else reiwa(r["year"]),
-        "staff": [(lab, _num(r[c])) for c, lab in [("常勤理学療法士数", "理学療法士"), ("常勤作業療法士数", "作業療法士"),
-                                                 ("常勤言語聴覚士数", "言語聴覚士"), ("常勤薬剤師数", "薬剤師")] if _num(r[c])],
+        "staff": [(lab, _num(_col(r, c))) for c, lab in [
+            ("常勤薬剤師数", "薬剤師"), ("常勤理学療法士数", "理学療法士"), ("常勤作業療法士数", "作業療法士"),
+            ("常勤言語聴覚士数", "言語聴覚士"), ("常勤診療放射線技師数", "診療放射線技師"),
+            ("常勤臨床検査技師数", "臨床検査技師")] if _num(_col(r, c))],
+        "doctors_p": _dec(_col(r, "非常勤医師数")), "nurses_p": _dec(_col(r, "非常勤看護師数")),
+        "surg": surg, "flow": _flow_ctx(con, code, r["year"]),
     }
 
 

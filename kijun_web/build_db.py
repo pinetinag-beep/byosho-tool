@@ -39,6 +39,7 @@ SRC = ROOT / "shisetsu_kijun_cache.parquet"
 BYOSHO = ROOT / "data_cache.parquet"
 WARDS = ROOT / "ward_cache.parquet"
 BYOSHO_PLAN = ROOT / "byosho_plan_cache.parquet"   # 病棟ごとの翌年の予定・休棟中・稼動0床の理由（build_byosho_plan.py）
+SURGERY = ROOT / "surgery_cache.parquet"   # 病床機能報告の様式2（手術）。報告年度は病床機能報告と同じラベル
 FETCHED = ROOT / "shisetsu_raw" / "fetched.json"
 GAIRAI = ROOT / "gairai_form1_annual.parquet"
 GAIRAI2 = ROOT / "gairai_form2.parquet"
@@ -502,11 +503,18 @@ BYOSHO_HOSP_COLS = [
     "合計_在棟延べ数",
     "常勤医師数", "非常勤医師数", "常勤看護師数", "非常勤看護師数",
     "常勤理学療法士数", "常勤作業療法士数", "常勤言語聴覚士数", "常勤薬剤師数",
+    "常勤診療放射線技師数", "常勤臨床検査技師数",
     "CT台数", "CT_64列以上", "CT_16〜64列", "CT_16列未満", "MRI台数", "MRI_3T以上", "MRI_1.5〜3T", "MRI_1.5T未満",
     "血管連続撮影装置台数", "SPECT台数", "マンモグラフィ台数", "PET台数", "PETCT台数", "PETMRI台数",
     "ガンマナイフ台数", "サイバーナイフ台数", "IMRT台数", "内視鏡手術支援機器台数", "救急搬送件数",
 ]
-BYOSHO_WARD_COLS = ["報告年度", "医療機関コード", "機能区分", "入院基本料", "許可病床数", "在棟延べ数"]
+BYOSHO_WARD_COLS = ["報告年度", "医療機関コード", "機能区分", "入院基本料", "許可病床数", "在棟延べ数",
+                    "救急入院患者数", "家庭退院数", "他院転院数", "施設入所数", "死亡退院数", "分娩件数"]
+# 様式2（手術）。-1 は年間10件以下で「＊」と公表されたもの
+SURG_COLS = ["手術総数", "全身麻酔手術数", "人工心肺手術数", "胸腔鏡下手術数", "腹腔鏡下手術数", "悪性腫瘍手術数",
+             "脳血管内手術数", "ロボット支援手術数"]
+SURG_ORGANS = ["皮膚・皮下組織", "筋骨格系・四肢・体幹", "神経系・頭蓋", "眼", "耳鼻咽喉", "顔面・口腔・頸部", "胸部",
+               "心・脈管", "腹部", "尿路系・副腎", "性器", "歯科"]
 
 
 def _build_byosho(con) -> int:
@@ -528,6 +536,15 @@ def _build_byosho(con) -> int:
         bp = pd.read_parquet(BYOSHO_PLAN)
         bp.to_sql("byosho_plan", con, index=False)
         con.execute("CREATE INDEX ix_bp ON byosho_plan(code)")
+    if SURGERY.exists():
+        names = pq.read_schema(SURGERY).names
+        cols = [c for c in SURG_COLS + [f"{k}_{o}" for o in SURG_ORGANS for k in ("手術", "全麻")] if c in names]
+        sg = pd.read_parquet(SURGERY, columns=["報告年度", "医療機関コード"] + cols)
+        sg["code"] = sg["医療機関コード"].astype(str).str.zfill(10)
+        sg = sg.drop(columns=["医療機関コード"]).rename(columns={"報告年度": "year"})
+        sg = sg.drop_duplicates(["code", "year"], keep=False)   # 同じ年度に同じコードが2行あるものは取り違えを避けて入れない
+        sg.to_sql("byosho_surg", con, index=False)
+        con.execute("CREATE INDEX ix_bs ON byosho_surg(code, year)")
     con.execute("CREATE INDEX ix_bh ON byosho_hosp(code, year)")
     return len(h)
 
@@ -581,6 +598,7 @@ def _build_hstats(con) -> int:
     by = con.execute("SELECT MAX(year) FROM byosho_hosp").fetchone()[0]
     dy = con.execute("SELECT MAX(year) FROM dpc_hosp").fetchone()[0] if "dpc_hosp" in have else None
     gy = con.execute("SELECT MAX(year) FROM gairai WHERE n_first > 0").fetchone()[0] if "gairai" in have else None
+    surg = "byosho_surg" if "byosho_surg" in have else "(SELECT NULL AS code, NULL AS year, NULL AS 手術総数, NULL AS 全身麻酔手術数, NULL AS ロボット支援手術数)"
     con.execute(f"""
         CREATE TABLE hstats AS
         SELECT f.id AS facility_id,
@@ -594,13 +612,22 @@ def _build_hstats(con) -> int:
                CASE WHEN b."合計_許可病床数" > 0 AND b."合計_在棟延べ数" > 0
                     THEN ROUND(b."合計_在棟延べ数" * 100.0 / (b."合計_許可病床数" * 365), 1) END AS occ,
                b."常勤医師数" AS doc, b."非常勤医師数" AS doc_p, b."常勤看護師数" AS nurse, b."非常勤看護師数" AS nurse_p,
+               b."常勤診療放射線技師数" AS rt, b."常勤臨床検査技師数" AS mt,
                b."常勤薬剤師数" AS pharm, b."常勤理学療法士数" AS pt, b."常勤作業療法士数" AS ot, b."常勤言語聴覚士数" AS st,
+               CASE WHEN s."手術総数" >= 0 THEN s."手術総数" END AS surg_total,
+               CASE WHEN s."全身麻酔手術数" >= 0 THEN s."全身麻酔手術数" END AS surg_ga,
+               CASE WHEN s."ロボット支援手術数" >= 0 THEN s."ロボット支援手術数" END AS surg_robot,
+               w.births AS births, w.emerg AS emerg,
                d."件数_総数" AS dpc_total, d."件数_手術有" AS dpc_surg,
                d."件数_化学療法有" AS dpc_chemo, d."件数_放射線療法有" AS dpc_rad,
                d."件数_救急車搬送有" AS dpc_amb, d."件数_全身麻酔" AS dpc_ga,
                g.referral_rate AS referral, g.back_rate AS back_ref
         FROM facilities f
         JOIN byosho_hosp b ON b.code = substr('0000000000' || f.byosho_code, -10) AND b.year = ?
+        LEFT JOIN {surg} s ON s.code = b.code AND s.year = b.year
+        LEFT JOIN (SELECT code, year, SUM(救急入院患者数) AS emerg,
+                          SUM(CASE WHEN 分娩件数 > 0 THEN 分娩件数 END) AS births
+                   FROM byosho_ward GROUP BY code, year) w ON w.code = b.code AND w.year = b.year
         LEFT JOIN dpc_hosp d ON d.code = b.code AND d.year = ?
         LEFT JOIN gairai g ON g.facility_id = f.id AND g.year = ? AND g.n_first > 0
         WHERE f.byosho_code IS NOT NULL""", (by, dy, gy))

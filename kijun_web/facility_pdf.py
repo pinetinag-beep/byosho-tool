@@ -204,10 +204,33 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
         if b["total"]:
             story.append(Spacer(1, 4))
             story.append(_p("病床機能の内訳：" + "　".join(f"{x['name']} {x['beds']:,}床（{x['pct']}%）" for x in b["funcs"]), S_P))
+        part = "、".join(f"非常勤{lab} {v}人" for lab, v in (("医師", b.get("doctors_p")), ("看護師", b.get("nurses_p"))) if v)
+        if part:
+            story.append(_p(f"{part}（常勤換算）", S_SMALL))
         if b["equipment"] or b["staff"]:
             items = [f"{e['label']} {e['n']}台" + (f"（{e['detail']}）" if e.get("detail") else "") for e in b["equipment"]]
             items += [f"常勤{lab} {n:,}人" for lab, n in b["staff"]]
             story.append(_p("主な医療設備・医療職：" + "、".join(items), S_P))
+        fmt = lambda v: "—" if v is None else ("＊" if v == "＊" else f"{v:,}")
+        sg = b.get("surg")
+        if sg:
+            story.append(_p(f"手術の実績（{sg['period']}）", S_H3))
+            story.append(_p("、".join(f"{x['label']} {fmt(x['n'])}" + ("" if x["n"] == "＊" else "件") for x in sg["main"]), S_P))
+            if sg["organs"]:
+                story.append(_table(["部位", "手術", "うち全身麻酔"],
+                                    [[o["label"], fmt(o["n"]), fmt(o["ga"])] for o in sg["organs"]], [5, 1.6, 1.6], 1))
+            if sg["has_mask"]:
+                story.append(_p("＊は年間10件以下で件数が公表されていないもの。", S_SMALL))
+        fl = b.get("flow")
+        if fl:
+            story.append(_p(f"入院と退院（{fl['period']}）", S_H3))
+            line = f"予定外の救急医療入院 {fl['emerg']:,}人"
+            if fl["births"] or fl["births_masked"]:
+                line += "、分娩件数 " + (f"{fl['births']:,}件" + ("＋" if fl["births_masked"] else "") if fl["births"] else "＊")
+            story.append(_p(line, S_P))
+            if fl["dis_total"]:
+                story.append(_p(f"病棟から退院した患者の行き先（{fl['dis_total']:,}人）：" + "　".join(
+                    f"{x['label']} {x['n']:,}人（{x['pct']}%）" for x in fl["dis"]), S_P))
         if b["wards"]:
             story.append(_p(f"病棟ごとの機能区分と入院基本料（{len(b['wards'])}病棟）", S_H3))
             story.append(_table(["機能区分", "入院基本料・特定入院料", "許可病床数"],
@@ -221,7 +244,7 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
                                   f"{t['occ']}%" if t["occ"] is not None else "—", _num(t["doctors"]), _num(t["nurses"]),
                                   _num(t["ambulance"])] for t in b["trend"]], [1.5, 1.2, 3.6, 1, 1, 1.1, 1.1], 1))
         story.append(_p("※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。病床機能報告の定義による。許可病床数は各年度の7月1日時点、"
-                        "在棟患者延べ数はその前年度1年間の実績のため、期間が1年ずれています。", S_SMALL))
+                        "在棟患者延べ数はその前年度1年間の実績のため、期間が1年ずれています。手術・入院と退院の件数は前年度4月〜3月の1年間の実績。", S_SMALL))
         story.append(_p(f"出典：「病床機能報告」（厚生労働省）（{src_urls['病床機能報告']}）の{b['years']}分を加工して作成", S_SMALL))
 
     d = c["dpc"]
