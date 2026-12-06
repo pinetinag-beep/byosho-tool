@@ -771,3 +771,19 @@ th a.sort.on .sort-i { color: var(--brand); }
 .feedback-link { text-align: right; font-size: 0.82rem; margin: 28px 0 8px; }
 .feedback-link a { color: var(--ink-muted); }
 .feedback-link a:hover { color: var(--brand); }
+
+/* 入院基本料の区分のページ（/kubun/…）の主な施設基準 */
+.kreq { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; }
+.kreq .summary { margin-top: 0; }
+.kreq h3 { font-size: 0.95rem; margin: 16px 0 6px; }
+.kreq ul { margin: 0; padding-left: 1.3em; line-height: 1.75; }
+.kreq-main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.kreq-main > div { background: var(--brand-soft); border-radius: 8px; padding: 8px 12px; }
+.kreq-main dt { font-size: 0.78rem; color: var(--ink-muted); }
+.kreq-main dd { margin: 2px 0 0; font-weight: 700; }
+@media (max-width: 600px) { .kreq { padding: 12px 14px; } .kreq-main { grid-template-columns: 1fr; } }
+.cof-t td:first-child a:first-child { font-weight: 700; }
+table.cof-t td a.cof-list { font-weight: 400; }
+.cof-t td.num { white-space: nowrap; vertical-align: top; }
+.cof-t th { white-space: normal; }
+.cof-t td:first-child { width: 70%; }

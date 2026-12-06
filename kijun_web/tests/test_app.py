@@ -900,3 +900,22 @@ def test_search_add_surgery_columns():
     """検索結果に手術・分娩の件数を列として足し、並べ替えられる。"""
     h = client.get("/search?pref=39&add=stot&add=birth&sort=surg_total").text
     assert "手術の件数（様式2）" in h and "分娩件数" in h and "6,816" in h
+
+
+def test_kubun_page_requirements_list_and_cofiled():
+    """入院基本料の区分のページ：主な施設基準（一次資料の要約）・届け出ている病院・一緒に届け出られていることが多い施設基準。
+    件数のリンク先（検索結果）の件数が表の数字と同じ。"""
+    kb = client.get("/kubun/" + quote("一般病棟入院基本料") + "/" + quote("急性期病院Ｂ一般入院料"))
+    assert kb.status_code == 200
+    h = kb.text
+    assert "1日1,643点" in h and "21日以内" in h and "001776040.pdf" in h and "要件のすべてではありません" in h
+    assert "/search?kb=18" in h and "急性期病院Ａ一般入院料" in h and "noindex" not in h
+    n_k = int(re.search(r"届け出ている医療機関（全国）</div><div class=\"v\">([\d,]+)", h).group(1).replace(",", ""))
+    assert client.get("/search?kb=18").text.count(f"{n_k:,} 件") >= 1
+    m = re.search(r'<a class="cof-list" href="(/search\?[^"]*kb=18[^"]*)">両方を届け出ている([\d,]+)件の一覧</a>', h)
+    assert m
+    assert f"{m.group(2)} 件" in client.get(m.group(1).replace("&amp;", "&")).text
+    # 施設基準のページの区分の内訳から区分のページへ
+    assert "/kubun/" in client.get("/kijun/" + quote("一般病棟入院基本料")).text
+    assert "/kubun/" in client.get("/sitemap-kijun.xml").text
+    assert client.get("/kubun/" + quote("一般病棟入院基本料") + "/" + quote("存在しない区分")).status_code == 404

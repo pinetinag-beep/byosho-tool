@@ -108,6 +108,20 @@ def kijun_url(name: str, pref_name: str | None = None) -> str:
     return url + "/" + quote(pref_name, safe="") if pref_name else url
 
 
+# 区分の名前は入院基本料の種類をまたいで重なる（７対１入院基本料など）ので、URLは /kubun/{入院基本料}/{区分}。
+def kubun_url(kijun: str, name: str) -> str:
+    return "/kubun/" + quote(kijun, safe="") + "/" + quote(name, safe="")
+
+
+def kubun_title(kijun: str, name: str) -> str:
+    """区分の名前だけで何の入院料か分かるもの（急性期病院Ａ一般入院料など）はそのまま、
+    「入院料１」「１０対１入院基本料」のように種類が分からないものは入院基本料の名前を前に付ける。"""
+    n = unicodedata.normalize("NFKC", name)
+    if any(w in n for w in ("急性期", "地域一般", "特定機能病院")):
+        return name
+    return f"{kijun} {name}"
+
+
 def facility_url(fid: str) -> str:
     return f"/facility/{fid}"
 
@@ -178,7 +192,7 @@ app.include_router(cmod.router)   # 新規届出・取り下げ（/changes・/sh
 app.include_router(ymod.router)   # 薬局・歯科を探す（/yakkyoku/…・/shika/…）
 templates.env.globals["css_version"] = int((HERE / "static" / "style.css").stat().st_mtime)
 templates.env.globals.update(
-    kijun_url=kijun_url, facility_url=facility_url, city_url=city_url, area_url=area_url, streamlit_url=streamlit_url, streamlit_home=STREAMLIT_URL,
+    kijun_url=kijun_url, kubun_url=kubun_url, facility_url=facility_url, city_url=city_url, area_url=area_url, streamlit_url=streamlit_url, streamlit_home=STREAMLIT_URL,
     site_url=SITE_URL, kouseikyoku_url=KOUSEIKYOKU_URL, pdl_url=PDL_URL,
     mhlw_terms_url=MHLW_TERMS_URL, ftypes=FTYPES, kubun_ref_note=kubun_ref_note,
     adsense_client=ADSENSE_CLIENT, adsense_slot=ADSENSE_SLOT, contact_email=CONTACT_EMAIL, operator_name=OPERATOR_NAME, ga_id=GA_MEASUREMENT_ID,
@@ -189,7 +203,7 @@ templates.env.globals.update(
 # Googleアナリティクスのコンテンツグループ（ページの種類）。経路データ探索で「トップ→検索結果→医療機関」のように見るため
 GA_PAGE = {
     "index.html": "トップ", "search.html": "検索結果", "facility.html": "医療機関",
-    "kijun_index.html": "施設基準の一覧", "kijun.html": "施設基準", "kijun_pref.html": "施設基準×都道府県",
+    "kijun_index.html": "施設基準の一覧", "kijun.html": "施設基準", "kubun.html": "入院基本料の区分", "kijun_pref.html": "施設基準×都道府県",
     "pref.html": "都道府県", "guide.html": "使い方", "guide_byosho.html": "解説", "guide_dpc.html": "解説",
     "guide_nyuin_kubun.html": "解説", "guide_changes.html": "解説", "about.html": "データについて",
     "city.html": "市区町村", "area.html": "二次医療圏", "specialty.html": "診療科から探す",
@@ -1733,8 +1747,10 @@ def kijun_detail(request: Request, name: str):
             """SELECT k.name, r.n, k.n_facilities FROM kijun_rel r JOIN kijun k ON k.id = r.rel_id
                WHERE r.kijun_id = ? ORDER BY r.rk""", (kj["id"],)).fetchall()
         kd = _kdiff_summary(con, kj["name"])
+        kubun_pages = {r[0] for r in con.execute("SELECT name FROM kubuns WHERE kijun_id = ?", (kj["id"],))}
     type_counts = {r["ftype"]: r["n"] for r in by_type}
     return render(request, "kijun.html", kj=kj, kd=kd, by_pref=by_pref, type_counts=type_counts, kubun=kubun,
+                  kubun_pages=kubun_pages,
                   hosp=hosp, rel=rel, desc=kijun_describe(kj["name"]), csv_url=_url("/search.csv", kx=name))
 
 
@@ -1773,6 +1789,84 @@ def kijun_pref(request: Request, name: str, pref_name: str, page: int = Query(1,
         csv_url=_url("/search.csv", kx=name, pref=pref["code"]),
         page_url=lambda p: kijun_url(name, pref_name) + (f"?page={p}" if p > 1 else ""),
     )
+
+
+# ── 入院基本料の区分（急性期病院Ａ一般入院料など）のページ ─────────────────────────
+_kubun_cofiled_cache: dict[tuple, list] = {}
+
+
+def _kubun_cofiled(con, kb, n_k: int) -> list[dict]:
+    """この区分を届け出ている医療機関（K）と、親の入院基本料を届け出ている医療機関全体（B）で、
+    それぞれ何割が届け出ているかを比べ、Kでの割合がBより高い施設基準を差の大きい順に。
+    差は並べ方にだけ使い、画面には両方の割合と件数を出す。"""
+    key = (_meta(con).get("built_at", ""), kb["id"])
+    if key in _kubun_cofiled_cache:
+        return _kubun_cofiled_cache[key]
+    n_b = con.execute("SELECT COUNT(DISTINCT facility_id) FROM filings WHERE kijun_id = ?",
+                      (kb["kijun_id"],)).fetchone()[0]
+    rows = con.execute(
+        """WITH b AS (SELECT DISTINCT facility_id FROM filings WHERE kijun_id = :pk),
+                k AS (SELECT DISTINCT facility_id FROM fac_kubun WHERE kubun_id = :kb),
+                fx AS (SELECT DISTINCT x.facility_id, x.kijun_id FROM filings x
+                       WHERE x.facility_id IN (SELECT facility_id FROM b))
+           SELECT fx.kijun_id, kj.name, COUNT(*) AS n_b,
+                  SUM(fx.facility_id IN (SELECT facility_id FROM k)) AS n_k
+           FROM fx JOIN kijun kj ON kj.id = fx.kijun_id
+           WHERE fx.kijun_id <> :pk GROUP BY fx.kijun_id""",
+        {"pk": kb["kijun_id"], "kb": kb["id"]}).fetchall()
+    out = []
+    for r in rows:
+        if r["n_k"] < 3 or _LOCAL_SKIP.search(r["name"]) or not n_b or not n_k:
+            continue
+        sk, sb = r["n_k"] / n_k, r["n_b"] / n_b
+        if sk - sb > 0:
+            out.append({"kijun_id": r["kijun_id"], "name": r["name"], "n_k": r["n_k"], "pk": sk * 100, "pb": sb * 100,
+                        "d": sk - sb})
+    out.sort(key=lambda d: -d["d"])
+    out = out[:15]
+    for d in out:
+        ids = [i for (i,) in con.execute("SELECT id FROM items WHERE kijun_id = ? ORDER BY sort_key, id", (d["kijun_id"],))]
+        d["href"] = "/search?" + Cond(kubuns=[kb["id"]], items=ids, groups=[ids]).query() if ids else ""
+    _kubun_cofiled_cache.clear()
+    _kubun_cofiled_cache[key] = out
+    return out
+
+
+@app.get("/kubun/{kijun_name}/{name}", response_class=HTMLResponse)
+def kubun_page(request: Request, kijun_name: str, name: str):
+    from .kubun_req import KUBUN_REQ, TRANSITION_NOTE
+    with db() as con:
+        kb = con.execute(
+            """SELECT b.*, kj.name AS kijun, kj.n_facilities AS kijun_n FROM kubuns b JOIN kijun kj ON kj.id = b.kijun_id
+               WHERE kj.name = ? AND b.name = ?""", (kijun_name, name)).fetchone()
+        if not kb:
+            raise HTTPException(404)
+        n_k = con.execute("SELECT COUNT(DISTINCT facility_id) FROM fac_kubun WHERE kubun_id = ?", (kb["id"],)).fetchone()[0]
+        by_pref = con.execute(
+            """SELECT p.code, p.name, COUNT(DISTINCT fk.facility_id) AS n FROM prefs p
+               LEFT JOIN facilities f ON f.pref_code = p.code
+               LEFT JOIN fac_kubun fk ON fk.facility_id = f.id AND fk.kubun_id = ?
+               GROUP BY p.code ORDER BY p.code""", (kb["id"],)).fetchall()
+        types = {r["ftype"]: r["n"] for r in con.execute(
+            """SELECT f.ftype, COUNT(*) AS n FROM facilities f
+               WHERE f.id IN (SELECT facility_id FROM fac_kubun WHERE kubun_id = ?) GROUP BY f.ftype""", (kb["id"],))}
+        hosp = con.execute(
+            """SELECT f.id, f.name, f.city, p.name AS pref_name, h.beds, h.amb, h.surg_ga, h.dpc_total,
+                      MAX(fk.ref) AS ref
+               FROM fac_kubun fk JOIN facilities f ON f.id = fk.facility_id JOIN prefs p ON p.code = f.pref_code
+               LEFT JOIN hstats h ON h.facility_id = f.id
+               WHERE fk.kubun_id = ? GROUP BY f.id
+               ORDER BY COALESCE(h.beds, 0) DESC, f.n_kijun DESC LIMIT 30""", (kb["id"],)).fetchall()
+        siblings = con.execute(
+            "SELECT name, n_facilities FROM kubuns WHERE kijun_id = ? AND n_facilities >= ? ORDER BY id",
+            (kb["kijun_id"], THIN_LIST_MIN)).fetchall()
+        cof = _kubun_cofiled(con, kb, n_k)
+    siblings = sorted(siblings, key=lambda r: kubun_sort_key(kb["kijun"], r["name"]))
+    req = KUBUN_REQ.get(kb["name"]) if kb["kijun"] == "一般病棟入院基本料" else None
+    return render(request, "kubun.html", kb=kb, title=kubun_title(kb["kijun"], kb["name"]), n_k=n_k, by_pref=by_pref,
+                  types=types, hosp=hosp, cof=cof, req=req, transition=TRANSITION_NOTE, siblings=siblings,
+                  thin=n_k < THIN_LIST_MIN, list_url=_url("/search", kb=kb["id"]),
+                  csv_url=_url("/search.csv", kb=kb["id"]))
 
 
 # ── 都道府県・その他 ─────────────────────────────────────────
@@ -2198,6 +2292,9 @@ def sitemap_part(part: str):
                        WHERE kp.n >= ?""", (THIN_LIST_MIN,)
                 )
             ]
+            paths += [kubun_url(r["kijun"], r["name"]) for r in con.execute(
+                """SELECT kj.name AS kijun, b.name FROM kubuns b JOIN kijun kj ON kj.id = b.kijun_id
+                   WHERE b.n_facilities >= ?""", (THIN_LIST_MIN,))]
         elif (K := _other_kind(part)) is not None:
             if part == K.base[1:]:
                 paths = [K.base]
