@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}を届け出ている病院一覧（全国{{ "{:,}".format(n_k) }}件）{% if req %}・施設基準の要件{% endif %}{% endblock %}
-{% block description %}{{ kb.kijun }}の区分「{{ kb.name }}」を届け出ている医療機関は全国で{{ "{:,}".format(n_k) }}件。{% if req %}{{ req.points }}・看護職員{{ req.nurse }}・平均在院日数{{ req.los }}などの主な施設基準と、{% endif %}都道府県別の数、届け出ている病院の一覧、一緒に届け出られていることが多い施設基準を確認できます。{% endblock %}
+{% block description %}{{ kb.kijun }}の区分「{{ kb.name }}」を届け出ている医療機関は全国で{{ "{:,}".format(n_k) }}件。{% if req %}{% for k, v in req.main[:3] %}{{ k }}{{ v }}・{% endfor %}など主な施設基準と、{% endif %}都道府県別の数、届け出ている病院の一覧、一緒に届け出られていることが多い施設基準を確認できます。{% endblock %}
 {% block robots %}{% if thin %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block ga_events %}
   gtag("event", "view_kubun", { kubun_name: {{ kb.name|tojson }}, kijun_name: {{ kb.kijun|tojson }} });
@@ -28,17 +28,15 @@
 <div class="kreq">
   <p class="summary">{{ req.lead }}</p>
   <dl class="kreq-main">
-    <div><dt>点数</dt><dd>{{ req.points }}</dd></div>
-    <div><dt>看護職員の配置</dt><dd>{{ req.nurse }}</dd></div>
-    <div><dt>平均在院日数</dt><dd>{{ req.los }}</dd></div>
+    {% for k, v in req.main %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}
   </dl>
   {% for h, xs in req.blocks %}
   <h3>{{ h }}</h3>
   <ul>{% for x in xs %}<li>{{ x }}</li>{% endfor %}</ul>
   {% endfor %}
   {% if req.extra %}<p class="small">{{ req.extra }}</p>{% endif %}
-  <p class="small muted">{{ transition }}</p>
-  <p class="small muted">MedilenZが一次資料から主なものをまとめたもので、要件のすべてではありません。届出の判断は通知の本文で確かめてください。<br>
+  {% if req.transition %}<p class="small muted">{{ req.transition }}</p>{% endif %}
+  <p class="small muted">MedilenZが一次資料から主なものをまとめたもので、要件のすべてではありません。届出の判断は告示・通知の本文で確かめてください。<br>
   出典：厚生労働省{% for t, u in req.sources %}「<a href="{{ u }}" rel="noopener">{{ t }}</a>」{% endfor %}（<a href="https://www.mhlw.go.jp/stf/newpage_67729.html" rel="noopener">令和８年度診療報酬改定について</a>）</p>
 </div>
 {% endif %}

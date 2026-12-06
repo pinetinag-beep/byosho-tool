@@ -919,3 +919,26 @@ def test_kubun_page_requirements_list_and_cofiled():
     assert "/kubun/" in client.get("/kijun/" + quote("一般病棟入院基本料")).text
     assert "/kubun/" in client.get("/sitemap-kijun.xml").text
     assert client.get("/kubun/" + quote("一般病棟入院基本料") + "/" + quote("存在しない区分")).status_code == 404
+
+
+def test_kubun_requirements_for_every_inpatient_type():
+    """急性期病院Ａ/Ｂ以外の入院基本料の区分にも、告示・点数表から確かめた主な施設基準を出す。
+    区分の名前は入院基本料をまたいで重なるので（７対１入院基本料など）、入院基本料ごとに別の内容になる。"""
+    def page(kj, name):
+        r = client.get("/kubun/" + quote(kj) + "/" + quote(name))
+        assert r.status_code == 200
+        return r.text
+    h = page("一般病棟入院基本料", "急性期一般入院料１")
+    assert "1日1,874点" in h and "16日以内" in h and "001675854.pdf" in h and "001686842.pdf" in h
+    assert "1日1,901" not in h and "001776040.pdf" not in h
+    assert "1日901〜2,035点" in page("療養病棟入院基本料", "入院料１")
+    assert "医療区分2・3の患者が8割以上" in page("療養病棟入院基本料", "入院料１")
+    assert "1日1,836点" in page("結核病棟入院基本料", "７対１入院基本料")
+    assert "1日1,749点" in page("障害者施設等入院基本料", "７対１入院基本料")
+    assert "1日1,904点" in page("専門病院入院基本料", "７対１入院基本料")
+    assert "1日1,519点" in page("精神病棟入院基本料", "急性期病院Ａ精神病棟１０対１入院基本料")
+    assert "一般病棟 2,146点" in page("特定機能病院入院基本料", "特定機能病院Ａ７対１入院基本料")
+    yu = page("有床診療所入院基本料", "入院基本料１")
+    assert "14日以内1,027点" in yu and "7人以上" in yu
+    # 意味を確かめられない区分（旧い書き方など）には要件を出さない
+    assert "主な施設基準" not in page("有床診療所療養病床入院基本料", "８割以上")

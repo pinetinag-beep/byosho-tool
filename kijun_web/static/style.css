@@ -777,7 +777,7 @@ th a.sort.on .sort-i { color: var(--brand); }
 .kreq .summary { margin-top: 0; }
 .kreq h3 { font-size: 0.95rem; margin: 16px 0 6px; }
 .kreq ul { margin: 0; padding-left: 1.3em; line-height: 1.75; }
-.kreq-main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.kreq-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 0; }
 .kreq-main > div { background: var(--brand-soft); border-radius: 8px; padding: 8px 12px; }
 .kreq-main dt { font-size: 0.78rem; color: var(--ink-muted); }
 .kreq-main dd { margin: 2px 0 0; font-weight: 700; }

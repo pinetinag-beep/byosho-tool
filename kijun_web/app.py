@@ -1834,7 +1834,7 @@ def _kubun_cofiled(con, kb, n_k: int) -> list[dict]:
 
 @app.get("/kubun/{kijun_name}/{name}", response_class=HTMLResponse)
 def kubun_page(request: Request, kijun_name: str, name: str):
-    from .kubun_req import KUBUN_REQ, TRANSITION_NOTE
+    from .kubun_req import KUBUN_REQ
     with db() as con:
         kb = con.execute(
             """SELECT b.*, kj.name AS kijun, kj.n_facilities AS kijun_n FROM kubuns b JOIN kijun kj ON kj.id = b.kijun_id
@@ -1862,9 +1862,9 @@ def kubun_page(request: Request, kijun_name: str, name: str):
             (kb["kijun_id"], THIN_LIST_MIN)).fetchall()
         cof = _kubun_cofiled(con, kb, n_k)
     siblings = sorted(siblings, key=lambda r: kubun_sort_key(kb["kijun"], r["name"]))
-    req = KUBUN_REQ.get(kb["name"]) if kb["kijun"] == "一般病棟入院基本料" else None
+    req = KUBUN_REQ.get((kb["kijun"], kb["name"]))
     return render(request, "kubun.html", kb=kb, title=kubun_title(kb["kijun"], kb["name"]), n_k=n_k, by_pref=by_pref,
-                  types=types, hosp=hosp, cof=cof, req=req, transition=TRANSITION_NOTE, siblings=siblings,
+                  types=types, hosp=hosp, cof=cof, req=req, siblings=siblings,
                   thin=n_k < THIN_LIST_MIN, list_url=_url("/search", kb=kb["id"]),
                   csv_url=_url("/search.csv", kb=kb["id"]))
 
