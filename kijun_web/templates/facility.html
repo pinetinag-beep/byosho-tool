@@ -39,6 +39,7 @@
   });
 {% endblock %}
 {% block content %}
+{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/pref/{{ f.pref_name }}">{{ f.pref_name }}</a>{% if f.city %} › <a href="{{ city_url(f.pref_name, f.city) }}">{{ f.city }}</a>{% endif %} › {{ f.name }}</p>
 <h1>{{ f.name }}</h1>
 <p class="lead"><span class="tag {% if f.ftype == '病院' %}hosp{% endif %}">{{ f.ftype }}</span>　{{ f.pref_name }}{{ f.address }}{% if f.area and f.area != '（二次医療圏不明）' %}<span class="muted small">（二次医療圏：{{ f.area }}）</span>{% endif %}</p>
@@ -47,13 +48,13 @@
 <div class="f-intro">
 <div class="f-about"><p class="f-about-h">この医療機関について</p>
 <p class="summary">{{ f.name }}は、{{ f.pref_name }}{{ f.city or "" }}にある{{ f.ftype }}です。
-{%- if byosho and byosho.total %}厚生労働省「病床機能報告」（{{ byosho.label }}）による許可病床数は{{ "{:,}".format(byosho.total) }}床
-{%- set fs = byosho.funcs|selectattr("beds")|list %}{% if fs %}（{% for x in fs %}{{ x.name }}{{ "{:,}".format(x.beds) }}床{% if not loop.last %}・{% endif %}{% endfor %}）{% endif %}です。{% endif -%}
+{%- if byosho and byosho.total %}許可病床数は{{ "{:,}".format(byosho.total) }}床
+{%- set fs = byosho.funcs|selectattr("beds")|list %}{% if fs %}（{% for x in fs %}{{ x.name }}{{ "{:,}".format(x.beds) }}床{% if not loop.last %}・{% endif %}{% endfor %}）{% endif %}です（{{ byosho.label }}）。{% endif -%}
 
 {%- if navi and navi.specs %}診療科は{{ navi.specs[:8]|join("・") }}{% if navi.specs|length > 8 %}など{{ navi.specs|length }}科{% endif %}です。{% endif %}
 {%- if navi and navi.closed %}休診日は{{ navi.closed }}です。{% endif -%}
 地方厚生局に{{ f.n_kijun }}種類の施設基準を届け出ています（{{ pref.as_of_label }}時点）。
-{%- if dpc and dpc.total %}DPC調査（{{ dpc.label }}）の退院患者数は年間{{ "{:,}".format(dpc.total) }}件です。{% endif %}</p></div>
+{%- if dpc and dpc.total %}退院患者数は年間{{ "{:,}".format(dpc.total) }}件です（DPC、{{ dpc.label }}）。{% endif %}</p></div>
 <div class="f-side">
 <dl class="f-meta">
   <div><dt>届け出ている施設基準</dt><dd>{{ f.n_kijun }}種類</dd></div>
@@ -94,7 +95,7 @@
     <li><a href="{{ kijun_url(r.kijun, f.pref_name) }}">{{ r.name }}</a>{% if r.details %}<span class="we-det">（{{ r.details|join("・") }}）</span>{% endif %}
       <span class="we-desc">{{ r.desc }}</span></li>{% endfor %}
   </ul>{% endfor %}
-  <p class="muted small">職員の負担軽減や賃上げに関わる届出を、この医療機関の届出から抜き出したものです。説明はMedilenZが厚生労働省の資料をもとにまとめたもので、届出の要件そのものではありません。届出名を押すと、{{ f.pref_name }}で同じ届出をしている医療機関の一覧を見られます。</p>
+  <p class="muted small">説明はMedilenZがまとめたもので、届出の要件そのものではありません。</p>
 </div>
 {% endif %}
 <div class="result-head">
@@ -109,7 +110,7 @@
     {% if loop.first or x.section != loop.previtem.section %}<tr class="sec-row"><th colspan="5">{{ x.section }}</th></tr>{% endif %}
     <tr>
       <td><a href="{{ kijun_url(x.kijun, f.pref_name) }}">{{ x.kijun }}</a> <span class="sym">{{ x.symbol }}</span></td>
-      <td>{% if x.kubun %}{{ x.kubun }}{% elif x.kubun_ref %}<span class="kubun-ref"><span class="tag ref">参考</span>{{ x.kubun_ref }}</span><br><span class="muted small">病床機能報告（{{ meta.kubun_ref_label }}）より{% set note = kubun_ref_note(x.kubun_ref, x.start_date, meta.kubun_ref_date) %}{% if note == "likely_changed" %}。この届出はその後に出し直されており、令和8年度改定で区分の体系が変わったため、現在は別の区分（急性期病院Ａ/Ｂ一般入院料など）の可能性が高い{% elif note == "changed" %}。この届出はその後に出し直されているため、区分が変わっている場合があります{% endif %}</span>{% endif %}{% if (x.kubun or x.kubun_ref) and x.other %}<br>{% endif %}<span class="muted small">{{ x.other }}</span></td>
+      <td>{% if x.kubun %}{{ x.kubun }}{% elif x.kubun_ref %}<span class="kubun-ref"><span class="tag ref">参考</span>{{ x.kubun_ref }}</span>{% set note = kubun_ref_note(x.kubun_ref, x.start_date, meta.kubun_ref_date) %}{% if note == "likely_changed" %}<br><span class="muted small">その後に出し直されており、令和8年度改定で別の区分（急性期病院Ａ/Ｂ一般入院料など）になっている可能性が高い</span>{% elif note == "changed" %}<br><span class="muted small">その後に出し直されており、区分が変わっている場合があります</span>{% endif %}{% endif %}{% if (x.kubun or x.kubun_ref) and x.other %}<br>{% endif %}<span class="muted small">{{ x.other }}</span></td>
       <td class="small">{{ x.byoto }}{% if x.byosho_kubun %} {{ x.byosho_kubun }}{% endif %}{% if x.n_byoto %} {{ x.n_byoto }}病棟{% endif %}{% if x.n_byosho %} {{ x.n_byosho }}床{% endif %}</td>
       <td class="nowrap">{{ x.start_date|jdate or x.start_raw }}</td>
       <td class="nowrap">{{ x.symbol }}{{ x.juri_no }}</td>
@@ -135,7 +136,7 @@
 {% if has_beds %}<section class="ftab-panel" data-panel="beds">{% endif %}
 {% if byosho %}{% set b = byosho %}
 <h2>病床・人員・設備（病床機能報告）</h2>
-<p class="muted small">{{ b.label }}（{{ b.year }}年7月1日時点）の病床機能報告による。{% if b.name != f.name %}病床機能報告での名称：{{ b.name }}{% endif %}　<a href="/guide/byosho">見方</a></p>
+<p class="muted small">{{ b.label }}（{{ b.year }}年7月1日時点）。{% if b.name != f.name %}報告での名称：{{ b.name }}　{% endif %}<a href="/guide/byosho">見方</a></p>
 <div class="facts">
   <div class="fact"><div class="k">許可病床数</div><div class="v">{{ "{:,}".format(b.total) }} <small>床</small></div></div>
   <div class="fact"><div class="k">病床稼働率 ※</div><div class="v">{% if b.occ is not none %}{{ b.occ }} <small>%</small>{% else %}—{% endif %}</div></div>
@@ -196,7 +197,7 @@
   </table></div>
 </details>
 {% endif %}
-<p class="muted small">病床機能報告の様式2（入院レセプトの集計）。{% if sg.has_mask %}＊は年間10件以下で件数が公表されていないもの。{% endif %}</p>
+{% if sg.has_mask %}<p class="muted small">＊は年間10件以下で公表されていない件数。</p>{% endif %}
 {% endif %}
 
 {% if b.flow %}{% set fl = b.flow %}
@@ -209,7 +210,7 @@
 <p class="small" style="margin:.6em 0 .2em">病棟から退院した患者の行き先（{{ "{:,}".format(fl.dis_total) }}人）</p>
 <ul class="bedlegend">{% for x in fl.dis %}<li class="{% if not x.n %}zero{% endif %}">{{ x.label }} <b>{{ "{:,}".format(x.n) }}</b>人<span class="muted">（{{ x.pct }}%）</span></li>{% endfor %}</ul>
 {% endif %}
-<p class="muted small">病床機能報告の病棟票の各病棟の数を病院ごとに合計したもの。院内のほかの病棟への転棟は含みません。</p>
+<p class="muted small">各病棟の数の合計（院内の転棟は含みません）。</p>
 {% endif %}
 
 {% if b.trend|length > 1 %}
@@ -226,14 +227,14 @@
   </tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
-<p class="note small">※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。病床機能報告の定義によります。許可病床数は各年度の7月1日時点、在棟患者延べ数はその前年度1年間の実績のため、期間が1年ずれています。医師・看護師数は常勤の人数です（非常勤は常勤換算の人数）。手術・入院と退院の件数は、各報告年度の前年度4月〜3月の1年間の実績です。</p>
-<p class="source">出典：「病床機能報告」（厚生労働省）（<a href="{{ mhlw_urls['病床機能報告'] }}" rel="noopener">{{ mhlw_urls['病床機能報告'] }}</a>）の{{ b.years }}分を加工して作成</p>
+<p class="note small">※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。許可病床数は7月1日時点、患者数・手術などの件数は前年度4月〜3月の実績です。</p>
+<p class="source">出典：{{ src.mhlw(["byosho"]) }}（{{ b.years }}）を加工して作成</p>
 {% endif %}
 
 
 {% if dpc %}{% set d = dpc %}
 <h2>入院患者の診療実績（DPC）</h2>
-<p class="muted small">{{ d.label }}（{{ d.year }}年4月〜{{ d.year + 1 }}年3月の退院患者）のDPC退院患者調査による。<span class="tag">{{ d.kind }}</span>{% if d.beds %}　DPC算定病床数 {{ "{:,}".format(d.beds) }}床{% endif %}　<a href="/guide/dpc">見方</a></p>
+<p class="muted small">{{ d.label }}（{{ d.year }}年4月〜{{ d.year + 1 }}年3月の退院患者）。<span class="tag">{{ d.kind }}</span>{% if d.beds %}　DPC算定病床数 {{ "{:,}".format(d.beds) }}床{% endif %}　<a href="/guide/dpc">見方</a></p>
 <div class="facts facts-3">
   <div class="fact"><div class="k">退院患者数（年間）</div><div class="v">{{ "{:,}".format(d.total) }} <small>件</small></div></div>
   {% for x in d.procs %}<div class="fact"><div class="k">{{ x.label }}</div><div class="v">{% if x.n is not none %}{{ "{:,}".format(x.n) }} <small>件（{{ x.pct }}%）</small>{% else %}—{% endif %}</div></div>{% endfor %}
@@ -262,14 +263,13 @@
     {% for col in ['件数_手術有','件数_全身麻酔','件数_化学療法有','件数_放射線療法有','件数_救急車搬送有'] %}<td class="num">{{ "{:,}".format(t[col]) if t[col] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
-<p class="note small">※ DPC退院患者調査の件数は、その年度の4月〜翌年3月に退院した患者の数です（病床機能報告とは期間が異なります）。</p>
-<p class="source">出典：{{ d.sources }}（厚生労働省）（<a href="{{ mhlw_urls['DPC'] }}" rel="noopener">{{ mhlw_urls['DPC'] }}</a>）を加工して作成</p>
+<p class="source">出典：厚生労働省「<a href="{{ mhlw_urls['DPC'] }}" rel="noopener">DPC調査（退院患者調査）</a>」（{{ d.years }}）を加工して作成</p>
 {% endif %}
 
 
 {% if gairai %}{% set g = gairai %}
 <h2>外来の状況（外来機能報告）</h2>
-<p class="muted small">{{ g.label }}の外来機能報告による。{% if g.owner %}設置主体：<span class="tag">{{ g.owner }}</span>{% endif %}</p>
+<p class="muted small">{{ g.label }}。{% if g.owner %}設置主体：<span class="tag">{{ g.owner }}</span>{% endif %}</p>
 <div class="facts facts-3">
   <div class="fact"><div class="k">初診患者数（年間）</div><div class="v">{% if g.n_first is not none %}{{ "{:,}".format(g.n_first) }} <small>人</small>{% else %}—{% endif %}</div></div>
   <div class="fact"><div class="k">紹介率 ※1</div><div class="v">{% if g.referral_rate is not none %}{{ g.referral_rate }} <small>%</small>{% else %}—{% endif %}</div></div>
@@ -286,10 +286,10 @@
     {% for k in ['referral_rate','back_rate','focus_first','focus_re'] %}<td class="num">{{ t[k] ~ '%' if t[k] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
-<p class="note small">※1 紹介率＝紹介患者数 ÷ 初診患者数、逆紹介率＝逆紹介患者数 ÷ 初診患者数（外来機能報告の定義。100%を超えることがあります）。初診患者数が報告されていない年度は「—」にしています。<br>
-※2 初診（再診）の外来の患者延べ数のうち、紹介受診重点外来（令和4年度は「医療資源を重点的に活用する外来」という名称）の患者延べ数の割合。<br>
-※3 紹介受診重点医療機関の基準の水準（初診40%以上かつ再診25%以上）に、報告された割合が達しているかどうかです。実際に紹介受診重点医療機関になっているかは、都道府県の協議の場での確認を経て公表されるため、ここでは分かりません。</p>
-<p class="source">出典：「外来機能報告」（厚生労働省）（<a href="{{ mhlw_urls['外来機能報告'] }}" rel="noopener">{{ mhlw_urls['外来機能報告'] }}</a>）の{{ g.years }}分を加工して作成</p>
+<p class="note small">※1 紹介率＝紹介患者数 ÷ 初診患者数、逆紹介率＝逆紹介患者数 ÷ 初診患者数（100%を超えることがあります）。<br>
+※2 初診（再診）の患者延べ数のうち、紹介受診重点外来の患者延べ数の割合。<br>
+※3 基準の水準（初診40%以上かつ再診25%以上）に達しているか。紹介受診重点医療機関かどうかは都道府県が公表します。</p>
+<p class="source">出典：{{ src.mhlw(["gairai"]) }}（{{ g.years }}）を加工して作成</p>
 {% endif %}
 
 {% if has_beds %}</section>{% endif %}
@@ -380,8 +380,8 @@
   <tbody>{% for r in near.area_rows %}<tr><td><a href="{{ facility_url(r.id) }}">{{ r.name }}</a></td><td class="num">{% if r.beds %}{{ "{:,}".format(r.beds) }}床{% else %}—{% endif %}</td><td class="num">{{ r.n_kijun }}種類</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
-<p class="muted small">病院を先に病床数の多い順。許可病床数は厚生労働省「病床機能報告」（{{ meta.hstats_byosho_year and reiwa(meta.hstats_byosho_year|int) }}）による。</p>
+<p class="muted small">病院を先に、病床数の多い順。</p>
 {% endif %}
 {% include "_ad.html" %}
-<p class="note small"><span class="tag ref">参考</span>の区分は、区分が公表されていない届出に厚生労働省「病床機能報告」（{{ meta.kubun_ref_label }}の病棟の入院基本料）を加工して補った値です。その後に届出を出し直した場合は変わっていることがあります。</p>
+<p class="note small"><span class="tag ref">参考</span>の区分は、区分が公表されていない届出に病床機能報告（{{ meta.kubun_ref_label }}）の値を補ったものです。</p>
 {% endblock %}

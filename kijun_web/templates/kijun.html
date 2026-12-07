@@ -5,6 +5,7 @@
   gtag("event", "view_kijun", { kijun_name: {{ kj.name|tojson }} });
 {% endblock %}
 {% block content %}
+{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/kijun">施設基準の一覧</a> › {{ kj.name }}</p>
 <h1>{{ kj.name }}</h1>
 {% if desc %}<p class="summary">{{ desc }}</p>
@@ -32,7 +33,7 @@
 
 {% if kubun %}
 <h2>区分の内訳</h2>
-<p class="small muted">厚生局が公表している区分による集計です（区分が公表されていない一部の届出と、病床機能報告から補った参考値は含めていません）。</p>
+<p class="small muted">厚生局の名簿に載っている区分の集計（参考値は含みません）。</p>
 <div class="table-wrap">
 <table>
   <thead><tr><th>区分</th><th class="num">医療機関数</th></tr></thead>
@@ -48,7 +49,7 @@
     <td class="nowrap"><a href="/pref/{{ r.pref_name }}">{{ r.pref_name }}</a>{% if r.city %} <a href="{{ city_url(r.pref_name, r.city) }}">{{ r.city }}</a>{% endif %}</td>
     <td class="num">{% if r.beds %}{{ "{:,}".format(r.beds) }}床{% else %}—{% endif %}</td><td class="num">{{ r.n_kijun }}種類</td></tr>{% endfor %}</tbody>
 </table></div>
-<p class="muted small">{% if type_counts.get('病院', 0) > hosp|length %}届け出ている病院{{ "{:,}".format(type_counts['病院']) }}件のうち、{% endif %}許可病床数（厚生労働省「病床機能報告」{{ reiwa(meta.hstats_byosho_year|int) if meta.hstats_byosho_year }}を加工して作成）の多い{{ hosp|length }}件。すべての医療機関は都道府県別の一覧か<a href="/search?k={{ kj.name|urlencode }}">検索</a>で見られます。</p>
+<p class="muted small">{% if type_counts.get('病院', 0) > hosp|length %}届け出ている病院{{ "{:,}".format(type_counts['病院']) }}件のうち、{% endif %}許可病床数の多い{{ hosp|length }}件。すべては<a href="/search?k={{ kj.name|urlencode }}">検索</a>で見られます。</p>
 {% endif %}
 
 {% if rel %}
@@ -57,6 +58,6 @@
 <ul class="chips" data-ga-sec="kijun_related">{% for r in rel %}<li><a href="{{ kijun_url(r.name) }}">{{ r.name }}<span class="n">{{ "{:,}".format(r.n) }}</span></a></li>{% endfor %}</ul>
 {% endif %}
 
-<p class="source">出典：各地方厚生局「施設基準の届出受理状況」を加工して作成（各厚生局のページと利用した日は<a href="/about#sources">データについて</a>）</p>
+{{ src.multi(["byosho"] if hosp else []) }}
 {% include "_ad.html" %}
 {% endblock %}

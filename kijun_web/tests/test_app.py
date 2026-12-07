@@ -32,7 +32,7 @@ def _first_facility_id(name_like: str) -> str:
 def test_pages_ok(path):
     r = client.get(path)
     assert r.status_code == 200
-    assert "出典：各地方厚生局" in r.text  # PDL1.0の出典表示が全ページに出ていること
+    assert "出典：地方厚生局・厚生労働省" in r.text  # PDL1.0の出典表示が全ページに出ていること
 
 
 def test_not_found():
@@ -304,7 +304,7 @@ def test_facility_page_shows_byosho():
     fid = con.execute("SELECT id FROM facilities WHERE byosho_code IS NOT NULL AND name LIKE '%近森病院%'").fetchone()[0]
     html = client.get(f"/facility/{fid}").text
     assert "病床・人員・設備（病床機能報告）" in html and "年度ごとの推移" in html
-    assert "厚生労働省「病床機能報告」" in html and "streamlit.app" not in html
+    assert "病床機能報告</a>」" in html and "streamlit.app" not in html
     assert "ﾊｲｹｱ" not in html
 
 
@@ -328,7 +328,7 @@ def test_facility_page_shows_gairai_for_clinic():
 def test_sources_follow_bureau_citation_example():
     # 厚生局の利用規約の記載例：「ページ名」（厚生局名）（URL）（利用した日）を加工して作成
     html = _get(f"/pref/{quote('高知県')}")
-    assert "（四国厚生支局）" in html and "kouseikyoku.mhlw.go.jp/shikoku/" in html and "に利用）を加工して作成" in html
+    assert "（四国厚生支局）" in html and "kouseikyoku.mhlw.go.jp/shikoku/" in html and "に利用、" in html and "を加工して作成" in html
     about = _get("/about")
     assert 'id="sources"' in about and about.count("kouseikyoku.mhlw.go.jp/") >= 8 and "www.mhlw.go.jp" in about
 

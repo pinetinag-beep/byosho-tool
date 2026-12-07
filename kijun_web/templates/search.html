@@ -10,6 +10,7 @@
   });
 {% endblock %}
 {% block content %}
+{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › 検索結果</p>
 <h1>検索結果</h1>
 
@@ -39,10 +40,7 @@
 
 {% if has_kubun %}
 <div class="callout small kubun-note">
-  <strong>区分について</strong>　区分は、厚生局が公表している届出受理医療機関名簿の「区分」欄によります。区分が公表されていない一部の届出は、
-  一般病棟・療養病棟・障害者施設等・特定機能病院・専門病院の入院基本料に限り、厚生労働省「病床機能報告」（{{ meta.kubun_ref_label }}の病棟の入院基本料）を加工して
-  <span class="tag ref">参考</span>として補っています（その後に届出を出し直した病院は、区分が変わっている場合があります）。
-  それ以外で区分が分からない届出は、結果に出ません。
+  <strong>区分について</strong>　区分は厚生局の名簿の「区分」欄によります。区分が公表されていない一部の入院基本料は、病床機能報告（{{ meta.kubun_ref_label }}）の値を<span class="tag ref">参考</span>として補っています。
 </div>
 {% endif %}
 
@@ -127,8 +125,8 @@
 {% else %}
 <p class="note">条件に合う医療機関は見つかりませんでした。届出項目を「いずれか」にする、地域を広げるなどして探してみてください。</p>
 {% endif %}
-{% if hosp_cols %}<p class="note small">病床・職員・設備・救急車の受入件数・手術・分娩・救急医療入院の件数は厚生労働省「病床機能報告」（{{ reiwa(meta.hstats_byosho_year|int) }}。手術・分娩・救急医療入院は前年度1年間の実績で、年間10件以下で公表されていない値は空欄）、DPCの件数は「{{ dpc_source(meta.hstats_dpc_year|int) }}」、紹介率・逆紹介率は「外来機能報告」（{{ reiwa(meta.hstats_gairai_year|int) }}）の値です（いずれも厚生労働省、加工して作成）。{% if has_occ %}病床稼働率は病床機能報告の定義どおり在棟延べ数÷（許可病床数×365）で、在棟延べ数は前年度1年間の実績、許可病床数は7月1日時点です。{% endif %}病床機能報告に載っていない医療機関（多くの診療所）は「—」になり、病床・設備・実績を条件にした場合は結果に出ません。「—」は報告されていない、または公表されていない値です。</p>{% endif %}
+{% if hosp_cols %}<p class="note small">病床・職員・実績は{{ reiwa(meta.hstats_byosho_year|int) }}（手術などの件数は前年度の実績）、DPCは{{ reiwa(meta.hstats_dpc_year|int) }}、紹介率は{{ reiwa(meta.hstats_gairai_year|int) }}の値。{% if has_occ %}病床稼働率＝在棟延べ数÷（許可病床数×365）。{% endif %}「—」は報告・公表されていない値で、病床・実績を条件にすると結果に出ません。</p>{% endif %}
 {% if total %}{% include "_survey_inline.html" %}{% endif %}
-<p class="source">出典：各地方厚生局「施設基準の届出受理状況」を加工して作成（各厚生局のページと利用した日は<a href="/about#sources">データについて</a>）</p>
+{{ src.multi(["byosho", "dpc", "gairai"] if hosp_cols else []) }}
 {% include "_ad.html" %}
 {% endblock %}

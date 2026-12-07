@@ -3,6 +3,7 @@
 {% block robots %}<meta name="robots" content="noindex">{% endblock %}
 {% block ga_events %}gtag("event", "search", { search_term: {{ (K.word ~ " " ~ (pref.name if pref else "全国") ~ " " ~ c.city ~ " " ~ (sel|map(attribute="name")|join("・")) ~ " " ~ c.q)|trim|tojson }}, results: {{ total }}, content_group: {{ (K.word ~ "の検索結果")|tojson }} });{% endblock %}
 {% block content %}
+{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="{{ K.base }}">{{ K.word }}を探す</a> › 検索結果</p>
 <h1>{{ K.word }}の検索結果</h1>
 <div class="cond-summary">
@@ -70,7 +71,7 @@
 {% else %}
 <p class="note">条件に合う{{ K.word }}はありませんでした。</p>
 {% endif %}
-<p class="source">出典：各地方厚生局「施設基準の届出受理状況（届出受理医療機関名簿・{{ K.roster }}）」を加工して作成（各ページのURLと利用した日は<a href="/about#sources">データの出典と利用条件</a>）</p>
+{{ src.multi(what="施設基準の届出名簿（" ~ K.roster ~ "）") }}
 {% if total %}{% include "_survey_inline.html" %}{% endif %}
 {% include "_ad.html" %}
 {% endblock %}

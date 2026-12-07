@@ -3,6 +3,7 @@
 {% block robots %}<meta name="robots" content="noindex,follow">{% endblock %}
 {% block ga_events %}gtag("event", "view_compare", { n_facilities: {{ facs|length }}, content_group: "比較" });{% endblock %}
 {% block content %}
+{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="{{ facility_url(facs[0].id) }}">{{ facs[0].name|short_name }}</a> › 比較</p>
 <h1>医療機関を比べる</h1>
 <p class="lead">届出 {{ rows|length }}種類のうち、{{ facs|length }}施設とも届け出ているのは{{ n_common }}種類、違いがあるのは{{ n_diff }}種類です。</p>
@@ -24,8 +25,8 @@
     {% endfor %}
   </tbody>
 </table></div>
-{% if stats %}<p class="note small">病床・職員・救急車の受入件数は厚生労働省「病床機能報告」（{{ reiwa(meta.hstats_byosho_year|int) }}）、DPCは「{{ dpc_source(meta.hstats_dpc_year|int) }}」、紹介率は「外来機能報告」（{{ reiwa(meta.hstats_gairai_year|int) }}）の値です（いずれも厚生労働省、加工して作成）。病床稼働率は在棟延べ数÷（許可病床数×365）で、在棟延べ数は前年度1年間の実績、許可病床数は7月1日時点です。「—」は報告されていない、または公表されていない値です。</p>{% endif %}
-<p class="source">出典：各地方厚生局「施設基準の届出受理状況」を加工して作成（各厚生局のページと利用した日は<a href="/about#sources">データについて</a>）</p>
+{% if stats %}<p class="note small">病床・職員などは{{ reiwa(meta.hstats_byosho_year|int) }}、DPCは{{ reiwa(meta.hstats_dpc_year|int) }}、紹介率は{{ reiwa(meta.hstats_gairai_year|int) }}の値。病床稼働率＝在棟延べ数÷（許可病床数×365）。「—」は公表されていない値です。</p>{% endif %}
+{{ src.multi(["byosho", "dpc", "gairai"]) }}
 <script>
 (() => {
   const t = document.getElementById("cmp"), cb = document.getElementById("cmp-diff");

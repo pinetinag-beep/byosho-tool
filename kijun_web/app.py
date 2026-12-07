@@ -1326,8 +1326,8 @@ def _work_env(filings) -> list[dict]:
 
 SIMILAR_BASES = [  # (basis, タブの名前, 何で比べたかの説明)
     ("kijun", "届出", "届け出ている施設基準の重なりが大きい順です。"),
-    ("beds", "病床の区分", "病床機能報告で病棟ごとに報告された入院料の区分（急性期一般入院料１・地域包括ケア病棟入院料１など）ごとの許可病床数が近い順です。"),
-    ("dpc", "診療実績", "DPC調査の疾患の分野（18分野）ごとの退院患者数が近い順です。"),
+    ("beds", "病床の区分", "病棟の入院料の区分（急性期一般入院料１・地域包括ケア病棟入院料１など）ごとの許可病床数が近い順です。"),
+    ("dpc", "診療実績", "疾患の分野（18分野）ごとの退院患者数が近い順です。"),
 ]
 
 
@@ -1653,7 +1653,7 @@ def dpc_source(year: int) -> str:
     return f"{reiwa(year)}{name}「退院患者調査」"
 
 
-templates.env.globals.update(reiwa=reiwa, dpc_source=dpc_source, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS)
+templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS)
 
 
 def _dpc_kind(t: str | None) -> str:
@@ -1701,6 +1701,7 @@ def _dpc_ctx(con, code: str | None) -> dict | None:
         "year": r["year"], "label": reiwa(r["year"]), "name": r["dpc_name"], "kind": _dpc_kind(r["dpc_type"]),
         "beds": _num(r["dpc_beds"]), "total": total, "procs": items, "mdc": mdc, "trend": trend,
         "sources": "、".join(dpc_source(x["year"]) for x in rows),
+        "years": f"{reiwa(rows[0]['year'])}〜{reiwa(r['year'])}" if len(rows) > 1 else reiwa(r["year"]),
     }
 
 

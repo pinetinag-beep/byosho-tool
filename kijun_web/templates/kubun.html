@@ -6,6 +6,7 @@
   gtag("event", "view_kubun", { kubun_name: {{ kb.name|tojson }}, kijun_name: {{ kb.kijun|tojson }} });
 {% endblock %}
 {% block content %}
+{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/kijun">施設基準の一覧</a> › <a href="{{ kijun_url(kb.kijun) }}">{{ kb.kijun }}</a> › {{ kb.name }}</p>
 <h1>{{ title }}</h1>
 <p class="muted small">入院基本料の区分（{{ kb.kijun }}）</p>
@@ -56,12 +57,12 @@
     <td class="num">{% if r.amb %}{{ "{:,}".format(r.amb|int) }}件{% else %}—{% endif %}</td>
     <td class="num">{% if r.surg_ga %}{{ "{:,}".format(r.surg_ga|int) }}件{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
 </table></div>
-<p class="muted small">{% if n_k > hosp|length %}届け出ている{{ "{:,}".format(n_k) }}件のうち、{% endif %}許可病床数の多い{{ hosp|length }}件。許可病床数・救急車の受入件数・全身麻酔の手術件数は厚生労働省「病床機能報告」（{{ reiwa(meta.hstats_byosho_year|int) if meta.hstats_byosho_year }}。救急車の受入と手術は前年度1年間の実績）を加工して作成したもので、施設基準の実績の要件とは数え方・期間が違います。すべての医療機関は<a href="{{ list_url }}">一覧</a>で見られます。</p>
+<p class="muted small">{% if n_k > hosp|length %}届け出ている{{ "{:,}".format(n_k) }}件のうち、{% endif %}許可病床数の多い{{ hosp|length }}件（{{ reiwa(meta.hstats_byosho_year|int) if meta.hstats_byosho_year }}。救急車・手術は前年度の実績で、施設基準の要件とは数え方が違います）。すべては<a href="{{ list_url }}">一覧</a>で見られます。</p>
 {% endif %}
 
 {% if cof %}
 <h2>一緒に届け出られていることが多い施設基準</h2>
-<p class="small muted">この区分を届け出ている医療機関と、{{ kb.kijun }}を届け出ている医療機関全体で、それぞれ何割が届け出ているかを比べ、差の大きいもの。</p>
+<p class="small muted">この区分の医療機関と{{ kb.kijun }}全体で、届け出ている割合の差が大きいもの。</p>
 <div class="table-wrap" data-ga-sec="kubun_cofiled"><table class="cof-t">
   <thead><tr><th>施設基準</th><th class="num">この区分の<br>医療機関</th><th class="num">{{ kb.kijun }}<br>全体</th></tr></thead>
   <tbody>{% for r in cof %}<tr><td><a href="{{ kijun_url(r.name) }}">{{ r.name }}</a>
@@ -75,6 +76,6 @@
 <ul class="chips" data-ga-sec="kubun_siblings">{% for r in siblings %}{% if r.name != kb.name %}<li><a href="{{ kubun_url(kb.kijun, r.name) }}">{{ r.name }}<span class="n">{{ "{:,}".format(r.n_facilities) }}</span></a></li>{% endif %}{% endfor %}</ul>
 {% endif %}
 
-<p class="source">出典：各地方厚生局「施設基準の届出受理状況」を加工して作成（各厚生局のページと利用した日は<a href="/about#sources">データについて</a>）</p>
+{{ src.multi(["byosho"] if hosp else []) }}
 {% include "_ad.html" %}
 {% endblock %}

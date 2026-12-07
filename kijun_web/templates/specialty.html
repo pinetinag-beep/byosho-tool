@@ -2,6 +2,7 @@
 {% block title %}診療科から探す（届出から病院・診療所のリストを作る）{% endblock %}
 {% block description %}循環器内科・消化器外科・眼科など33の診療科・分野ごとに、その診療科の特徴を示す施設基準の届出を、どんな手術・検査・治療かの説明つきで一覧にしました。チェックした届出を届け出ている病院・診療所のリストを作れます。{% endblock %}
 {% block content %}
+{% import "_src.html" as src %}
 {% with cur = "sp" %}{% include "_kind_tabs.html" %}{% endwith %}
 <h1>診療科から探す</h1>
 <p class="lead">診療科ごとに特徴を示す施設基準の届出を並べています。チェックした届出を届け出ている医療機関のリストを作れます。</p>
@@ -58,7 +59,8 @@
   </div>
 </form>
 <p class="muted small">診療科への分け方と説明はMedilenZが作ったもので、公式の分類や届出の要件ではありません。届出の要らない手術・治療は載っていません。</p>
-<p class="muted small">件数は全国の数です。出典：各地方厚生局「施設基準の届出受理状況（届出受理医療機関名簿）」を加工して作成（<a href="/about#sources">データの出典と利用条件</a>）。</p>
+<p class="muted small">件数は全国の数です。</p>
+{{ src.multi() }}
 
 <script>
 (() => {

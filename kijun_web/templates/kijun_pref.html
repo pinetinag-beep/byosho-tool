@@ -65,12 +65,12 @@
 {% if ex and ex.kubun %}
 <h2>区分ごとの届出医療機関数</h2>
 <ul class="chips">{% for k in ex.kubun %}<li>{% if k.kb %}<a href="/search?pref={{ pref.code }}&amp;kb={{ k.kb }}">{{ k.kubun }}<span class="n">{{ k.n }}</span></a>{% else %}<span class="chip-static">{{ k.kubun }}<span class="n">{{ k.n }}</span></span>{% endif %}</li>{% endfor %}</ul>
-<p class="muted small">地方厚生局の名簿に載っている区分（病床機能報告から補った参考値は含みません）。押すと{{ pref.name }}のその区分の医療機関の一覧へ。</p>
+<p class="muted small">名簿に載っている区分（参考値は含みません）。</p>
 {% endif %}
-{% with p = pref %}{% include "_kijun_source.html" %}{% endwith %}
+{% with p = pref, src_extra = (["byosho"] if rows|selectattr("kubun_ref")|list else []) %}{% include "_kijun_source.html" %}{% endwith %}
 {% include "_ad.html" %}
 {% if rows|selectattr("kubun_ref")|list %}
-<p class="note small"><span class="tag ref">参考</span>の区分は、区分が公表されていないため、厚生労働省「病床機能報告」（{{ meta.kubun_ref_label }}の病棟の入院基本料）を加工して補ったものです。算定開始日がそれより前の届出（出し直されていないもの）はほぼ一致します。※はその後に出し直された届出で、区分が変わっている場合があります。※※はその後に出し直されており、令和8年度改定で区分の体系が変わったため、現在は別の区分（急性期病院Ａ/Ｂ一般入院料など）の可能性が高いものです。</p>
+<p class="note small"><span class="tag ref">参考</span>の区分は、区分が公表されていない届出に病床機能報告（{{ meta.kubun_ref_label }}）の値を補ったものです。※はその後に出し直されて変わっている場合があるもの、※※は令和8年度改定で別の区分（急性期病院Ａ/Ｂ一般入院料など）になっている可能性が高いものです。</p>
 {% endif %}
 <p class="small"><a href="{{ kijun_url(kj.name) }}">← 他の都道府県の届出数を見る</a></p>
 {% endblock %}

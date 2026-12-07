@@ -8,7 +8,7 @@
   <thead><tr><th class="num">許可病床数の合計</th>{% for key, label, n in b.funcs %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
   <tbody><tr><td class="num">{{ "{:,}".format(b.total) }}床</td>{% for key, label, n in b.funcs %}<td class="num">{% if n %}<button type="button" class="flt" data-flt="fn:{{ key }}" data-flt-label="{{ label }}の病床がある病院">{{ "{:,}".format(n) }}床</button>{% else %}0床{% endif %}</td>{% endfor %}</tr></tbody>
 </table></div>
-<p class="muted small">病床機能報告（{{ reiwa(meta.hstats_byosho_year|int) if meta.hstats_byosho_year }}）のある病院{{ b.n_hosp }}件の合計。{% if b.funcs|map(attribute=2)|sum != b.total %}4つの機能の合計には休棟中などの病床を含みません。{% endif %}</p>
+<p class="muted small">{{ reiwa(meta.hstats_byosho_year|int) if meta.hstats_byosho_year }}、病院{{ b.n_hosp }}件の合計。{% if b.funcs|map(attribute=2)|sum != b.total %}4つの機能の合計には休棟中などの病床を含みません。{% endif %}</p>
 {% endif %}
 {% if ex.days %}
 <p class="loc-label">開いている曜日で絞り込む<span class="muted small">（{{ ex.unit }}の数）</span></p>
@@ -22,7 +22,7 @@
 <ul class="chips loc-specs">{% for name, n in ex.specs %}<li><button type="button" class="flt" data-flt="sp:{{ name }}" data-flt-label="{{ name }}">{{ name }}<span class="n">{{ "{:,}".format(n) }}</span></button></li>{% endfor %}</ul>
 {% endif %}
 {% if ex.specs or ex.days %}
-<p class="muted small">{% if ex.days and ex.n_navi < ex.n_total %}医療情報ネットに{{ "診療" if ex.unit != "薬局" else "営業" }}時間が載っている{{ "{:,}".format(ex.n_navi) }}件の数。{% endif %}出典：「医療情報ネットのオープンデータ」（厚生労働省）の{{ meta.navi_as_of[:4]|int }}年{{ meta.navi_as_of[5:7]|int }}月{{ meta.navi_as_of[8:10]|int }}日時点のデータを加工して作成。</p>
+<p class="muted small">{% if ex.days and ex.n_navi < ex.n_total %}医療情報ネットに{{ "診療" if ex.unit != "薬局" else "営業" }}時間が載っている{{ "{:,}".format(ex.n_navi) }}件の数。{% endif %}</p>
 {% endif %}
 <p class="flt-status" id="flt-status" hidden><span id="flt-text"></span> <button type="button" class="flt-clear" id="flt-clear">解除</button></p>
 </div>
@@ -68,6 +68,6 @@
     <td class="num nowrap">{{ "%.1f"|format(k.local) }}%／{{ "%.1f"|format(k.nation) }}%</td>
   </tr>{% endfor %}</tbody>
 </table></div>
-<p class="muted small">{{ place }}の{{ ex.unit or "医療機関" }}{{ "{:,}".format(ex.n_total) }}件のうち届け出ている割合が、全国の割合を上回る差の大きい順（3件以上のもの、10件まで。賃上げ・酸素の価格などの事務的な届出は除く）。「件の一覧」からリストとCSVへ。</p>
+<p class="muted small">{{ place }}の{{ ex.unit or "医療機関" }}{{ "{:,}".format(ex.n_total) }}件のうち届け出ている割合が、全国より高い順（3件以上、事務的な届出は除く）。</p>
 {% endif %}
 {%- endmacro %}

@@ -2,6 +2,7 @@
 {% block title %}{{ K.word }}を探す（全国{{ "{:,}".format(n_total) }}件の施設基準の届出）{% endblock %}
 {% block description %}全国{{ "{:,}".format(n_total) }}件の{{ K.word }}の施設基準の届出（{{ K.topics }}）を都道府県・市区町村・届出から無料で検索。条件に合う{{ K.word }}のリストはCSVでダウンロードできます。{% endblock %}
 {% block content %}
+{% import "_src.html" as src %}
 {% with cur = K.x %}{% include "_kind_tabs.html" %}{% endwith %}
 <h1>{{ K.word }}を探す</h1>
 <p class="lead">全国{{ "{:,}".format(n_total) }}件の{{ K.word }}が地方厚生局に届け出ている施設基準（{{ K.topics }}）から、条件に合う{{ K.word }}のリストを作れます。{% if kd_top and kd_top.month %}<a href="{{ K.base }}/changes" data-ga-sec="top_changes">{{ month_label(kd_top.month) }}の名簿で新たに届け出た{{ K.word }}（新規{{ "{:,}".format(kd_top.n_new) }}件）</a>も見られます。{% endif %}</p>
@@ -72,7 +73,7 @@
 
 <h2>都道府県から探す</h2>
 <ul class="pref-grid" data-ga-sec="{{ K.x }}_index_prefs">{% for p in prefs %}<li><a href="{{ K.pref_url(p.name) }}">{{ p.name }}<span class="muted small">（{{ "{:,}".format(p.n_facilities) }}）</span></a></li>{% endfor %}</ul>
-<p class="source">出典：各地方厚生局「施設基準の届出受理状況（届出受理医療機関名簿・{{ K.roster }}）」を加工して作成（{{ as_of[0] }}〜{{ as_of[1] }}時点。都道府県により異なります。各ページのURLと利用した日は<a href="/about#sources">データの出典と利用条件</a>）</p>
+{{ src.multi(what="施設基準の届出名簿（" ~ K.roster ~ "）") }}
 
 <script>
 (() => {

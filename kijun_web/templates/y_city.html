@@ -34,6 +34,6 @@
 <h2>同じ二次医療圏のほかの市区町村</h2>
 <ul class="chips" data-ga-sec="{{ K.x }}_city_others">{% for o in others %}<li><a href="{{ K.city_url(pref.name, o.city) }}">{{ o.city }}<span class="n">{{ o.n }}</span></a></li>{% endfor %}</ul>
 {% endif %}
-{% with p = pref %}{% include "_kijun_source.html" %}{% endwith %}
+{% with p = pref, src_extra = ["navi"] %}{% include "_kijun_source.html" %}{% endwith %}
 {% include "_ad.html" %}
 {% endblock %}
