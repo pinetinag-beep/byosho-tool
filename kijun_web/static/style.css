@@ -10,8 +10,12 @@
   --line: #E8E4DB;
   --field-line: #BDB6A6;   /* 入力欄の枠。背景と見分けがつく濃さ */
   --bg: #FAF8F4;
+  --surface: #F4F1EA;      /* 表の見出し行・押せない部品の地 */
   --card: #FFFFFF;
   --radius: 10px;
+  --ok: #1A7F4B;
+  --warn: #A8630A;
+  --danger: #B3362B;
 }
 
 * { box-sizing: border-box; }
@@ -78,10 +82,10 @@ h2 { font-size: 1.15rem; font-weight: 700; margin: 36px 0 12px; padding-left: 10
 .sx-box input { flex: 1 1 240px; min-width: 180px; border: 0; outline: 0; font: inherit; font-size: 1.02rem; padding: 6px 2px; background: transparent; color: var(--ink); }
 .chip {
   display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 4px 3px 12px; border-radius: 999px;
-  background: var(--brand); color: #fff; font-size: 0.85rem; font-weight: 700;
+  background: var(--brand); color: var(--card); font-size: 0.85rem; font-weight: 700;
 }
 .chip .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.chip button { border: 0; background: rgba(255,255,255,0.22); color: #fff; width: 20px; height: 20px; border-radius: 50%; cursor: pointer; font-size: 0.8rem; line-height: 1; flex: none; }
+.chip button { border: 0; background: rgba(255,255,255,0.22); color: var(--card); width: 20px; height: 20px; border-radius: 50%; cursor: pointer; font-size: 0.8rem; line-height: 1; flex: none; }
 .chip button:hover { background: rgba(255,255,255,0.4); }
 .sx-suggest {
   position: absolute; left: 0; right: 0; z-index: 20; margin: 4px 0 0; padding: 6px; list-style: none;
@@ -111,7 +115,7 @@ h2 { font-size: 1.15rem; font-weight: 700; margin: 36px 0 12px; padding-left: 10
 .sx-pop > summary::-webkit-details-marker { display: none; }
 .sx-pop > summary::after { content: "▾"; position: absolute; right: 12px; color: var(--ink-faint); }
 .sx-pop.set > summary { border-color: var(--brand); color: var(--brand-dark); font-weight: 700; background: var(--brand-soft); }
-.sx-pop.off > summary { color: var(--ink-faint); background: #F4F1EA; cursor: not-allowed; font-size: 0.8rem; }
+.sx-pop.off > summary { color: var(--ink-faint); background: var(--surface); cursor: not-allowed; font-size: 0.8rem; }
 .sx-pop-body {
   position: absolute; z-index: 15; top: 44px; left: 0; min-width: 240px; max-width: 360px; max-height: 320px; overflow-y: auto; padding: 8px;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(38,37,31,0.14);
@@ -124,7 +128,7 @@ h2 { font-size: 1.15rem; font-weight: 700; margin: 36px 0 12px; padding-left: 10
 .sx-seg input { position: absolute; opacity: 0; pointer-events: none; }
 .sx-seg span { display: flex; align-items: center; padding: 0 12px; font-size: 0.88rem; border-left: 1px solid var(--line); white-space: nowrap; }
 .sx-seg label:first-child span { border-left: 0; }
-.sx-seg input:checked + span { background: var(--brand); color: #fff; font-weight: 700; }
+.sx-seg input:checked + span { background: var(--brand); color: var(--card); font-weight: 700; }
 .sx-seg input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: -2px; }
 .sx-submit { height: 40px; padding: 0 26px; }
 
@@ -149,7 +153,7 @@ h2 { font-size: 1.15rem; font-weight: 700; margin: 36px 0 12px; padding-left: 10
 .cm-edit { margin: 12px 0 20px; }
 .cm-edit > summary { cursor: pointer; font-weight: 700; color: var(--brand-dark); padding: 8px 0; }
 .cond-summary { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.88rem; margin: 4px 0 8px; }
-.cond-summary .k { font-size: 0.75rem; font-weight: 700; color: #fff; background: var(--brand-dark); border-radius: 4px; padding: 1px 8px; }
+.cond-summary .k { font-size: 0.75rem; font-weight: 700; color: var(--card); background: var(--brand-dark); border-radius: 4px; padding: 1px 8px; }
 .cond-summary .v { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; }
 .cond-summary abbr { text-decoration: none; border-bottom: 1px dotted var(--ink-faint); cursor: help; }
 /* 検索結果: 選んだ届出項目ごとの○の列 */
@@ -161,9 +165,9 @@ h2 { font-size: 1.15rem; font-weight: 700; margin: 36px 0 12px; padding-left: 10
 .sym { color: var(--ink-faint); font-size: 0.75rem; margin-left: 4px; white-space: nowrap; }
 .btn {
   display: inline-block; font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
-  padding: 9px 22px; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand); color: #fff; text-decoration: none;
+  padding: 9px 22px; border-radius: 8px; border: 1px solid var(--brand); background: var(--brand); color: var(--card); text-decoration: none;
 }
-.btn:hover { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; }
+.btn:hover { background: var(--brand-dark); border-color: var(--brand-dark); color: var(--card); }
 .btn.secondary { background: var(--card); color: var(--brand-dark); }
 .btn.secondary:hover { background: var(--brand-soft); color: var(--brand-dark); }
 .hint { font-size: 0.78rem; color: var(--ink-muted); margin: 8px 0 0; }
@@ -183,7 +187,7 @@ h2 { font-size: 1.15rem; font-weight: 700; margin: 36px 0 12px; padding-left: 10
 .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { background: #F4F1EA; font-weight: 700; color: var(--ink-muted); font-size: 0.8rem; white-space: nowrap; }
+th { background: var(--surface); font-weight: 700; color: var(--ink-muted); font-size: 0.8rem; white-space: nowrap; }
 tr:last-child td { border-bottom: 0; }
 td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 td.nowrap, th.nowrap { white-space: nowrap; }
@@ -199,7 +203,7 @@ td.nowrap, th.nowrap { white-space: nowrap; }
 .count { font-weight: 700; }
 .pager { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 20px 0; }
 .pager a, .pager span { padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); text-decoration: none; font-size: 0.88rem; }
-.pager span.cur { background: var(--brand); border-color: var(--brand); color: #fff; }
+.pager span.cur { background: var(--brand); border-color: var(--brand); color: var(--card); }
 
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 16px 0; }
 .fact { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
@@ -255,7 +259,7 @@ td.nowrap, th.nowrap { white-space: nowrap; }
 .ct-actions .btn { min-width: 260px; padding: 12px 24px; font-size: 1.05rem; text-align: center; }
 .ct { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); font-size: 0.9rem; }
 .ct > tbody > tr > th {
-  width: 150px; background: var(--brand-dark); color: #fff; font-size: 0.88rem; font-weight: 700; text-align: center;
+  width: 150px; background: var(--brand-dark); color: var(--card); font-size: 0.88rem; font-weight: 700; text-align: center;
   vertical-align: middle; border-bottom: 1px solid rgba(255,255,255,0.18); white-space: normal; padding: 12px 10px;
 }
 .ct > tbody > tr > th small { display: block; font-weight: 400; font-size: 0.72rem; opacity: 0.8; margin-top: 2px; }
@@ -267,7 +271,7 @@ td.nowrap, th.nowrap { white-space: nowrap; }
 .ct-all { margin-bottom: 8px; color: var(--ink-muted); font-size: 0.85rem; }
 .ct-region { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--line); }
 .ct-rname { font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); padding-top: 2px; }
-.ct-wait { margin: 0; color: var(--warn); font-size: 0.82rem; }
+.ct-wait { margin: 0; color: var(--ink-muted); font-size: 0.82rem; }
 .ct-hint { margin: 6px 0 0; font-size: 0.78rem; color: var(--ink-faint); }
 .ct-name { position: relative; max-width: 560px; }
 .ct-name input { width: 100%; font: inherit; padding: 9px 12px; border: 1px solid var(--field-line); border-radius: 8px; }
@@ -340,7 +344,7 @@ h3 { font-size: 1rem; margin: 22px 0 6px; }
 .ct-acc[open] > summary { margin-bottom: 10px; }
 .ct-acc .ct-acc-close, .ct-acc[open] .ct-acc-open { display: none; }
 .ct-acc[open] .ct-acc-close { display: inline; color: var(--ink-muted); font-weight: 400; }
-.ct-acc-n { font-size: 0.75rem; font-weight: 700; color: #fff; background: var(--brand); border-radius: 999px; padding: 1px 9px; }
+.ct-acc-n { font-size: 0.75rem; font-weight: 700; color: var(--card); background: var(--brand); border-radius: 999px; padding: 1px 9px; }
 .ct-items > tbody > tr > td { vertical-align: middle; }
 /* 病院ページ：病床機能報告 */
 .fact .v small { font-size: 0.75rem; font-weight: 400; color: var(--ink-muted); }
@@ -440,7 +444,7 @@ table.mdc .hbar { display: block; height: 10px; border-radius: 0 4px 4px 0; back
 .kind-tab b { font-size: 1rem; }
 .kind-tab .kt-n { font-size: 0.78rem; color: var(--ink-muted); }
 a.kind-tab:hover { border-color: var(--brand); color: var(--brand); }
-.kind-tab.cur { background: var(--brand); border-color: var(--brand); color: #fff; }
+.kind-tab.cur { background: var(--brand); border-color: var(--brand); color: var(--card); }
 .kind-tab.cur .kt-n { color: rgba(255,255,255,.85); }
 @media (max-width: 640px) {
   .kind-tab { min-width: 0; flex: 1; padding: 10px 4px; margin-right: 4px; }
@@ -469,7 +473,7 @@ a.kind-tab:hover { border-color: var(--brand); color: var(--brand); }
 .kd-tabs a { flex: 0 1 auto; padding: 8px 18px; text-decoration: none; color: var(--ink-muted); border: 1px solid var(--line);
   border-bottom: none; border-radius: 8px 8px 0 0; margin-right: 4px; background: var(--card); font-size: .95rem; }
 .kd-tabs a:hover { border-color: var(--brand); color: var(--brand); }
-.kd-tabs a.cur, .kd-tabs a.cur:hover { background: var(--brand); color: #fff; border-color: var(--brand); font-weight: 600; }
+.kd-tabs a.cur, .kd-tabs a.cur:hover { background: var(--brand); color: var(--card); border-color: var(--brand); font-weight: 700; }
 @media (max-width: 640px) { .kd-tabs a { flex: 1 1 0; text-align: center; padding: 8px 4px; font-size: .85rem; margin-right: 2px; } }
 .kd-sum td:first-child { min-width: 9em; }
 .kd-sum th.num { white-space: nowrap; }
@@ -489,7 +493,7 @@ a.kind-tab:hover { border-color: var(--brand); color: var(--brand); }
 .yk-view button { font: inherit; font-size: 0.85rem; padding: 4px 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink-muted); cursor: pointer; margin-left: -1px; }
 .yk-view button:first-of-type { border-radius: 8px 0 0 8px; }
 .yk-view button:last-of-type { border-radius: 0 8px 8px 0; }
-.yk-view button.cur { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; position: relative; }
+.yk-view button.cur { background: var(--brand); border-color: var(--brand); color: var(--card); font-weight: 700; position: relative; }
 .yk-list .yk-grid { margin: 6px 0 4px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .yk-list .yk-desc { display: none; }
 .yk-list.view-d .yk-grid { display: none; }
@@ -516,7 +520,7 @@ a.kind-tab:hover { border-color: var(--brand); color: var(--brand); }
 .sp-acc[open] > summary { border-bottom: 1px solid var(--line); }
 .sp-acc > .sp-all { margin: 10px 16px 0; }
 .sp-acc > .table-wrap { margin: 8px 12px 12px; }
-.sp-acc-n, .sp-toc-n { font-size: 0.75rem; font-weight: 700; color: #fff; background: var(--brand); border-radius: 999px; padding: 1px 8px; }
+.sp-acc-n, .sp-toc-n { font-size: 0.75rem; font-weight: 700; color: var(--card); background: var(--brand); border-radius: 999px; padding: 1px 8px; }
 .sp-toc-n { margin-left: 5px; padding: 0 6px; }
 .sp-acc[hidden], .sp-toc a[hidden], .sp-acc tr[hidden] { display: none; }
 .sp-toc-head { display: flex; align-items: center; gap: 10px; }
@@ -531,7 +535,7 @@ a.kind-tab:hover { border-color: var(--brand); color: var(--brand); }
 }
 .more-rows { display: block; margin: 10px auto 0; }
 .cond-summary .cs-edit { font-size: 0.85rem; font-weight: 700; margin-left: 4px; white-space: nowrap; }
-.table-wrap td:first-child > a { font-weight: 600; }
+.table-wrap td:first-child > a { font-weight: 700; }
 @media (max-width: 640px) {
   .pref-t th { white-space: normal; }
   .pref-t th.nowrap { white-space: nowrap; }
@@ -600,7 +604,7 @@ details.navi-more > summary { cursor: pointer; color: var(--brand-dark); font-we
 
 /* 検索結果「列を追加する」 */
 .add-cols { margin: 0 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
-.add-cols > summary { cursor: pointer; padding: 10px 14px; font-weight: 600; color: var(--brand); }
+.add-cols > summary { cursor: pointer; padding: 10px 14px; font-weight: 700; color: var(--brand); }
 .add-cols > summary .n { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 10px; background: var(--brand); color: var(--card); font-size: .8em; }
 .add-cols form { padding: 0 14px 12px; }
 .add-cols fieldset { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
@@ -688,7 +692,7 @@ table.cmp thead th { vertical-align: bottom; white-space: normal; text-align: ce
 table.cmp thead th small { display: block; font-weight: 400; color: var(--ink-muted); font-size: 0.75rem; }
 table.cmp tbody th { font-weight: 400; text-align: left; white-space: normal; background: var(--card); color: var(--ink); font-size: 0.85rem; }
 table.cmp th:first-child { position: sticky; left: 0; z-index: 1; }
-table.cmp thead th:first-child { background: #F4F1EA; }
+table.cmp thead th:first-child { background: var(--surface); }
 table.cmp tbody th small { margin-left: 6px; }
 table.cmp tr.cmp-sec th { background: var(--bg); font-weight: 700; color: var(--brand-dark); font-size: 0.85rem; text-align: left; }
 table.cmp td, table.cmp td.num { text-align: center; }
@@ -700,6 +704,7 @@ table.cmp td, table.cmp td.num { text-align: center; }
 .cmp-toggle input { accent-color: var(--brand); }
 .sim-form .sim-act { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 0; }
 .sim-form td.sim-cb { width: 2.2em; text-align: center; }
+.sim-form td:nth-child(2) > a { font-weight: 700; }
 .sim-form input[type=checkbox] { accent-color: var(--brand); }
 
 /* 似ている医療機関：上部の1行と、届出・病床機能・診療実績のタブ */
@@ -707,8 +712,8 @@ table.cmp td, table.cmp td.num { text-align: center; }
 .sim-top a { font-weight: 700; margin: 0 2px; }
 .sim-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .sim-tabs button { font: inherit; font-size: 0.9rem; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--field-line);
-  background: #fff; color: var(--ink); cursor: pointer; }
-.sim-tabs button[aria-selected="true"] { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 700; }
+  background: var(--card); color: var(--ink); cursor: pointer; }
+.sim-tabs button[aria-selected="true"] { background: var(--brand); border-color: var(--brand); color: var(--card); font-weight: 700; }
 @media (max-width: 640px) {
   .sim-form table.near td.sim-cb { min-width: 0; width: 2.2em; }
   .sim-form table.near td:nth-child(2) { min-width: 9.5em; }
@@ -729,19 +734,19 @@ button.flt:hover { color: var(--brand); }
 .loc-specs button.flt { display: inline-block; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--card); font-size: 0.85rem; color: var(--ink); text-decoration: none; }
 .loc-specs button.flt:hover { border-color: var(--brand); color: var(--brand-dark); }
-button.flt[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; text-decoration: none; }
-button.flt[aria-pressed="true"] .n { color: #fff; }
+button.flt[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--card); text-decoration: none; }
+button.flt[aria-pressed="true"] .n { color: var(--card); }
 td button.flt[aria-pressed="true"] { padding: 1px 6px; border-radius: 6px; }
-.loc-label { margin: 14px 0 6px; font-weight: 700; font-size: 0.9rem; }
+.loc-label { margin: 14px 0 6px; font-weight: 700; font-size: 1rem; }
 .flt-status { margin: 10px 0; padding: 8px 12px; border-radius: var(--radius);
-  background: var(--brand-soft, #E7F3EF); color: var(--brand-dark); font-weight: 700; font-size: 0.9rem; }
+  background: var(--brand-soft); color: var(--brand-dark); font-weight: 700; font-size: 0.9rem; }
 .flt-clear { font: inherit; font-size: 0.85rem; margin-left: 8px; padding: 2px 10px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--brand); background: #fff; color: var(--brand-dark); }
+  border: 1px solid var(--brand); background: var(--card); color: var(--brand-dark); }
 table.loc-days th, table.loc-days td { text-align: center; }
 /* 検索結果の並べ替え（見出しを押す） */
 th a.sort { color: inherit; text-decoration: none; }
 th a.sort:hover { color: var(--brand); }
-th a.sort .sort-i { margin-left: 3px; font-size: .75em; color: var(--ink-faint, #A8A294); }
+th a.sort .sort-i { margin-left: 3px; font-size: .75em; color: var(--ink-faint); }
 th a.sort.on { color: var(--brand); }
 th a.sort.on .sort-i { color: var(--brand); }
 /* 医療機関ページの冒頭：左に説明（この医療機関について）、右に番号などを縦に小さく */
@@ -800,7 +805,7 @@ table.cof-t td a.cof-list { font-weight: 400; }
 .pref-count a, .pref-count .pc-0 { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 6px 10px; font-size: 0.88rem; background: var(--card); border: 1px solid var(--line); border-radius: 8px; text-decoration: none; color: var(--ink); }
 .pref-count a:hover { border-color: var(--brand); }
 .pref-count a:hover span { color: var(--brand-dark); }
-.pref-count b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.pref-count b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .pref-count .pc-0 { color: var(--ink-muted); background: transparent; }
 .pref-count .pc-0 b { font-weight: 400; }
 @media (max-width: 480px) { .pref-count { grid-template-columns: repeat(3, 1fr); } .pref-count a, .pref-count .pc-0 { padding: 6px 8px; font-size: 0.84rem; } }
@@ -810,3 +815,78 @@ table.folded tr.fx { display: none; }
 /* 見出しの横の短い補足（年度・時点・対象など）。説明の段落を見出しと中身の間に挟まない */
 h2 .h-sub { display: inline-block; margin-left: .6em; font-size: .78rem; font-weight: 400; color: var(--ink-muted); letter-spacing: 0; }
 h2 .h-sub a { font-weight: 400; }
+
+/* ══ 役割ごとに見た目をそろえる（2026年12月7日、「ページごとにフォントや色が違う。注意書きか、入力できる所か、押せる所かがセクションで違う」）══
+   ・注意書き …… 囲みなし・小さい灰色の文字（.note / .hint / .ct-hint / .sx-note / p.small.muted）
+   ・案内・説明 … 淡い緑の囲み（.callout / .kd-box / .flt-status / .f-about）
+   ・入力欄 …… 白地・濃い灰色の枠・角丸8px
+   ・押せるもの … 緑の文字（リンク・リンクのチップ・開閉の見出し）か緑の枠（ボタン・切り替え）。押せないチップは灰色
+   ・開閉 …… 「▸」と緑の太字で、どこでも同じ */
+
+/* 注意書き */
+.note, .hint, .ct-hint, .sx-note, p.small.muted, p.muted.small {
+  background: none; border: 0; border-radius: 0; padding: 0;
+  font-size: 0.82rem; line-height: 1.7; color: var(--ink-muted);
+}
+.note { margin: 10px 0; }
+.note ul, .note ol { margin: 4px 0; padding-left: 1.3em; }
+
+/* 案内・説明の囲み */
+.callout, .kd-box, .flt-status {
+  background: var(--brand-soft); border: 1px solid var(--brand-line); border-radius: var(--radius);
+  padding: 10px 16px; font-size: 0.9rem; color: var(--ink);
+}
+.flt-status { font-weight: 700; color: var(--brand-dark); }
+
+/* 入力欄（クラスで個別に決めた所が優先されるよう :where で弱く指定） */
+:where(input[type=text], input[type=search], input[type=number], input[type=email], select, textarea) {
+  border: 1px solid var(--field-line); border-radius: 8px; padding: 0 12px;
+}
+:where(textarea) { padding: 8px 12px; }
+.sx-list-filter, .sx-field select, .sx-field input[type=text], .sx-pop > summary, .sp-select { border-color: var(--field-line); border-radius: 8px; }
+
+/* 押せるチップ（緑の文字・緑系の枠）と、押せないチップ（灰色） */
+.chips a, .sp-toc a, .loc-specs button.flt {
+  color: var(--brand-dark); border-color: var(--brand-line); background: var(--card);
+}
+.chips a:hover, .sp-toc a:hover, .loc-specs button.flt:hover { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-dark); }
+.chip-static { background: var(--surface); border-color: transparent; color: var(--ink); }
+.pref-grid a, .pref-count a { color: var(--brand-dark); border-color: var(--brand-line); }
+.pref-grid a:hover, .pref-count a:hover { background: var(--brand-soft); border-color: var(--brand); }
+.pref-count a b { color: var(--ink); }
+
+/* 小さいボタン（副ボタンと同じ見た目で小さく） */
+.flt-clear, .more-rows, .sp-openall, .fold-more button {
+  font: inherit; font-size: 0.85rem; font-weight: 700; padding: 4px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--brand); background: var(--card); color: var(--brand-dark); text-decoration: none;
+}
+.flt-clear:hover, .more-rows:hover, .sp-openall:hover, .fold-more button:hover { background: var(--brand-soft); }
+
+/* 切り替え（表示のしかた・似ている医療機関の切り口など）：緑の枠のボタンが並び、選んだものが緑の塗り */
+.sim-tabs button, .yk-view button, .sx-seg span {
+  font-size: 0.88rem; border-color: var(--field-line); color: var(--ink); background: var(--card);
+}
+.sim-tabs button { border-radius: 8px; }
+.sim-tabs button:hover, .yk-view button:hover { border-color: var(--brand); color: var(--brand-dark); }
+.sim-tabs button[aria-selected="true"], .yk-view button.cur { background: var(--brand); border-color: var(--brand); color: var(--card); }
+.sx-seg { border-color: var(--field-line); border-radius: 8px; }
+
+/* 開閉の見出し（はじめ閉じている所）：どこでも「▸」＋緑の太字 */
+.wardlist > summary, .sx-list > summary, .cm-edit > summary, details.navi-more > summary, .add-cols > summary, .ct-acc > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  color: var(--brand-dark); font-weight: 700; font-size: 0.9rem;
+}
+.wardlist > summary::-webkit-details-marker, .sx-list > summary::-webkit-details-marker, .cm-edit > summary::-webkit-details-marker,
+details.navi-more > summary::-webkit-details-marker, .add-cols > summary::-webkit-details-marker { display: none; }
+.wardlist > summary::before, .sx-list > summary::before, .cm-edit > summary::before, details.navi-more > summary::before, .add-cols > summary::before {
+  content: "▸"; color: var(--brand); transition: transform .15s;
+}
+.wardlist[open] > summary::before, .sx-list[open] > summary::before, .cm-edit[open] > summary::before,
+details.navi-more[open] > summary::before, .add-cols[open] > summary::before { transform: rotate(90deg); }
+.wardlist > summary:hover, .sx-list > summary:hover, .cm-edit > summary:hover, details.navi-more > summary:hover, .add-cols > summary:hover, .ct-acc > summary:hover { color: var(--brand); }
+.sp-acc > summary h2::before { content: "▸"; display: inline-block; transition: transform .15s; }
+.sp-acc[open] > summary h2::before { content: "▸"; transform: rotate(90deg); }
+
+/* ページの上の切り替えタブ（探す対象・新規届出の種類）は同じ形 */
+.kd-tabs a { color: var(--ink); }
+.kd-tabs a.cur, .kind-tab.cur { font-weight: 700; }
