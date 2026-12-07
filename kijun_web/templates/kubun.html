@@ -6,7 +6,6 @@
   gtag("event", "view_kubun", { kubun_name: {{ kb.name|tojson }}, kijun_name: {{ kb.kijun|tojson }} });
 {% endblock %}
 {% block content %}
-{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/kijun">施設基準の一覧</a> › <a href="{{ kijun_url(kb.kijun) }}">{{ kb.kijun }}</a> › {{ kb.name }}</p>
 <h1>{{ title }}</h1>
 <p class="muted small">入院基本料の区分（{{ kb.kijun }}）</p>
@@ -76,6 +75,5 @@
 <ul class="chips" data-ga-sec="kubun_siblings">{% for r in siblings %}{% if r.name != kb.name %}<li><a href="{{ kubun_url(kb.kijun, r.name) }}">{{ r.name }}<span class="n">{{ "{:,}".format(r.n_facilities) }}</span></a></li>{% endif %}{% endfor %}</ul>
 {% endif %}
 
-{{ src.multi(["byosho"] if hosp else []) }}
 {% include "_ad.html" %}
 {% endblock %}

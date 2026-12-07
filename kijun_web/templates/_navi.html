@@ -18,6 +18,5 @@
 </div>
 {% if loop.last and loop.index > navi_max %}</details>{% endif %}
 {% endfor %}
-<p class="note small">{{ '薬局' if kind_word == '薬局' else '医療機関' }}が都道府県に報告した内容で、変わっていることがあります。{{ '行く' if kind_word == '薬局' else '受診の' }}前に{{ '薬局' if kind_word == '薬局' else '医療機関' }}に確かめてください。</p>
-{% from "_src.html" import mhlw %}<p class="source">出典：{{ mhlw(["navi"]) }}（{{ navi.as_of_label }}時点）を加工して作成</p>
+<p class="note small">{{ navi.as_of_label }}時点で{{ '薬局' if kind_word == '薬局' else '医療機関' }}が都道府県に報告した内容で、変わっていることがあります。{{ '行く' if kind_word == '薬局' else '受診の' }}前に{{ '薬局' if kind_word == '薬局' else '医療機関' }}に確かめてください。</p>
 {% endif %}

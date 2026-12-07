@@ -304,7 +304,7 @@ def test_facility_page_shows_byosho():
     fid = con.execute("SELECT id FROM facilities WHERE byosho_code IS NOT NULL AND name LIKE '%近森病院%'").fetchone()[0]
     html = client.get(f"/facility/{fid}").text
     assert "病床・人員・設備（病床機能報告）" in html and "年度ごとの推移" in html
-    assert "病床機能報告</a>」" in html and "streamlit.app" not in html
+    assert "年度ごとの推移" in html and "streamlit.app" not in html
     assert "ﾊｲｹｱ" not in html
 
 
@@ -313,7 +313,7 @@ def test_facility_page_shows_dpc():
         fid = con.execute(
             "SELECT f.id FROM facilities f JOIN dpc_hosp d ON d.code = f.byosho_code LIMIT 1").fetchone()[0]
     html = _get(f"/facility/{fid}")
-    assert "入院患者の診療実績（DPC）" in html and "退院患者調査" in html and "主要診断群" in html
+    assert "入院患者の診療実績（DPC）" in html and "主要診断群" in html
 
 
 def test_facility_page_shows_gairai_for_clinic():
@@ -327,9 +327,11 @@ def test_facility_page_shows_gairai_for_clinic():
 
 def test_sources_follow_bureau_citation_example():
     # 厚生局の利用規約の記載例：「ページ名」（厚生局名）（URL）（利用した日）を加工して作成
+    # 各ページにはフッターの出典（データについてへのリンク）だけを出し、厚生局ごとのページ名・URL・利用した日は /about にまとめる
     html = _get(f"/pref/{quote('高知県')}")
-    assert "（四国厚生支局）" in html and "kouseikyoku.mhlw.go.jp/shikoku/" in html and "に利用、" in html and "を加工して作成" in html
+    assert "出典：地方厚生局・厚生労働省" in html and 'href="/about#sources"' in html
     about = _get("/about")
+    assert "（四国厚生支局）" in about and "kouseikyoku.mhlw.go.jp/shikoku/" in about
     assert 'id="sources"' in about and about.count("kouseikyoku.mhlw.go.jp/") >= 8 and "www.mhlw.go.jp" in about
 
 
@@ -599,7 +601,7 @@ def test_facility_pages_show_navi_hours():
         pharm = con.execute("SELECT f.id FROM y_fac f JOIN navi n ON n.facility_id = f.id WHERE n.sched != '' LIMIT 1").fetchone()[0]
     html = _get(f"/facility/{clinic}")
     assert 'id="hours"' in html and "休診日" in html and 'class="hours"' in html
-    assert "医療情報ネットのオープンデータ" in html and "の診療時間・診療科・施設基準" in html
+    assert "時点で医療機関が都道府県に報告した内容" in html and "の診療時間・診療科・施設基準" in html
     assert "http://https" not in html
     # 診療時間と施設基準はタブで分ける（パネルは両方HTMLに入っている）
     assert 'data-tab="hours"' in html and 'data-panel="hours"' in html and 'data-panel="kijun"' in html

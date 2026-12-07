@@ -67,7 +67,6 @@
 <ul class="chips">{% for k in ex.kubun %}<li>{% if k.kb %}<a href="/search?pref={{ pref.code }}&amp;kb={{ k.kb }}">{{ k.kubun }}<span class="n">{{ k.n }}</span></a>{% else %}<span class="chip-static">{{ k.kubun }}<span class="n">{{ k.n }}</span></span>{% endif %}</li>{% endfor %}</ul>
 <p class="muted small">名簿に載っている区分（参考値は含みません）。</p>
 {% endif %}
-{% with p = pref, src_extra = (["byosho"] if rows|selectattr("kubun_ref")|list else []) %}{% include "_kijun_source.html" %}{% endwith %}
 {% include "_ad.html" %}
 {% if rows|selectattr("kubun_ref")|list %}
 <p class="note small"><span class="tag ref">参考</span>の区分は、区分が公表されていない届出に病床機能報告（{{ meta.kubun_ref_label }}）の値を補ったものです。※はその後に出し直されて変わっている場合があるもの、※※は令和8年度改定で別の区分（急性期病院Ａ/Ｂ一般入院料など）になっている可能性が高いものです。</p>

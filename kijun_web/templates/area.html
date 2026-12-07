@@ -13,7 +13,6 @@
 }|tojson }}</script>
 {% endblock %}
 {% block content %}
-{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/pref/{{ pref.name }}">{{ pref.name }}</a> › {{ area }}医療圏</p>
 <h1>{{ area }}医療圏（{{ pref.name }}）の病院</h1>
 {% set beds = hosp|selectattr("beds")|map(attribute="beds")|sum %}
@@ -36,6 +35,5 @@
   <tbody>{% for c in cities %}<tr><td><a href="{{ city_url(pref.name, c.city) }}">{{ c.city }}</a></td><td class="num">{{ c.n_hosp }}件</td><td class="num">{{ "{:,}".format(c.n) }}件</td></tr>{% endfor %}</tbody>
 </table></div>
 {{ local_kijun(ex, area ~ "医療圏", "&area=" ~ (area|urlencode)) }}
-{% with p = pref, src_extra = ["byosho", "dpc", "navi"] %}{% include "_kijun_source.html" %}{% endwith %}
 {% include "_ad.html" %}
 {% endblock %}

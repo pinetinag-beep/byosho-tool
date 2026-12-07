@@ -10,7 +10,6 @@
   });
 {% endblock %}
 {% block content %}
-{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › 検索結果</p>
 <h1>検索結果</h1>
 
@@ -127,6 +126,5 @@
 {% endif %}
 {% if hosp_cols %}<p class="note small">病床・職員・実績は{{ reiwa(meta.hstats_byosho_year|int) }}（手術などの件数は前年度の実績）、DPCは{{ reiwa(meta.hstats_dpc_year|int) }}、紹介率は{{ reiwa(meta.hstats_gairai_year|int) }}の値。{% if has_occ %}病床稼働率＝在棟延べ数÷（許可病床数×365）。{% endif %}「—」は報告・公表されていない値で、病床・実績を条件にすると結果に出ません。</p>{% endif %}
 {% if total %}{% include "_survey_inline.html" %}{% endif %}
-{{ src.multi(["byosho", "dpc", "gairai"] if hosp_cols else []) }}
 {% include "_ad.html" %}
 {% endblock %}

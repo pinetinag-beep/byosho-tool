@@ -1,9 +1,0 @@
-{#- 出典の短い書き方（ページ名にURLのリンク。PDL1.0の出典・加工の旨は各ページの出典の行とフッターで満たす） -#}
-{%- macro mhlw(keys) -%}
-{%- set names = {"byosho": ("病床機能報告", "病床機能報告"), "dpc": ("DPC調査", "DPC"), "gairai": ("外来機能報告", "外来機能報告"), "navi": ("医療情報ネットのオープンデータ", "医療情報ネット")} -%}
-厚生労働省{% for k in keys %}「<a href="{{ mhlw_urls[names[k][1]] }}" rel="noopener">{{ names[k][0] }}</a>」{% endfor %}
-{%- endmacro -%}
-{#- 複数の都道府県にまたがるページの出典（厚生局ごとのページと利用した日は /about#sources） -#}
-{%- macro multi(keys=[], what="施設基準の届出名簿") -%}
-<p class="source">出典：地方厚生局「{{ what }}」{% if keys %}、{{ mhlw(keys) }}{% endif %}を加工して作成（<a href="/about#sources">出典の詳細</a>）</p>
-{%- endmacro -%}

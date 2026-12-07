@@ -1,3 +1,0 @@
-{#- 1つの都道府県の届出データの出典（厚生局の利用規約の記載例：ページ名（厚生局）（URL）（利用した日）を加工して作成。URLはページ名のリンクで示す）。src_extra に厚生労働省のデータ（byosho/dpc/gairai/navi）を足せる -#}
-{%- from "_src.html" import mhlw -%}
-<p class="source">出典：{% if p.bureau %}「<a href="{{ p.bureau_url }}" rel="noopener">{{ p.bureau_page }}</a>」（{{ p.bureau }}）{% if p.used_on_label %}（{{ p.used_on_label }}に利用、{{ p.as_of_label }}時点）{% endif %}{% else %}地方厚生局「施設基準の届出受理状況」（{{ p.as_of_label }}時点）{% endif %}{% if src_extra %}、{{ mhlw(src_extra) }}{% endif %}を加工して作成</p>

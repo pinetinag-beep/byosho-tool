@@ -39,7 +39,6 @@
   });
 {% endblock %}
 {% block content %}
-{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/pref/{{ f.pref_name }}">{{ f.pref_name }}</a>{% if f.city %} › <a href="{{ city_url(f.pref_name, f.city) }}">{{ f.city }}</a>{% endif %} › {{ f.name }}</p>
 <h1>{{ f.name }}</h1>
 <p class="lead"><span class="tag {% if f.ftype == '病院' %}hosp{% endif %}">{{ f.ftype }}</span>　{{ f.pref_name }}{{ f.address }}{% if f.area and f.area != '（二次医療圏不明）' %}<span class="muted small">（二次医療圏：{{ f.area }}）</span>{% endif %}</p>
@@ -119,7 +118,6 @@
   </tbody>
 </table>
 </div>
-{% with p = pref %}{% include "_kijun_source.html" %}{% endwith %}
 
 {% if kd %}
 <h2>届出の動き（毎月の名簿の比較）</h2>
@@ -228,7 +226,6 @@
 </table></div>
 {% endif %}
 <p class="note small">※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。許可病床数は7月1日時点、患者数・手術などの件数は前年度4月〜3月の実績です。</p>
-<p class="source">出典：{{ src.mhlw(["byosho"]) }}（{{ b.years }}）を加工して作成</p>
 {% endif %}
 
 
@@ -263,7 +260,6 @@
     {% for col in ['件数_手術有','件数_全身麻酔','件数_化学療法有','件数_放射線療法有','件数_救急車搬送有'] %}<td class="num">{{ "{:,}".format(t[col]) if t[col] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}
-<p class="source">出典：厚生労働省「<a href="{{ mhlw_urls['DPC'] }}" rel="noopener">DPC調査（退院患者調査）</a>」（{{ d.years }}）を加工して作成</p>
 {% endif %}
 
 
@@ -289,7 +285,6 @@
 <p class="note small">※1 紹介率＝紹介患者数 ÷ 初診患者数、逆紹介率＝逆紹介患者数 ÷ 初診患者数（100%を超えることがあります）。<br>
 ※2 初診（再診）の患者延べ数のうち、紹介受診重点外来の患者延べ数の割合。<br>
 ※3 基準の水準（初診40%以上かつ再診25%以上）に達しているか。紹介受診重点医療機関かどうかは都道府県が公表します。</p>
-<p class="source">出典：{{ src.mhlw(["gairai"]) }}（{{ g.years }}）を加工して作成</p>
 {% endif %}
 
 {% if has_beds %}</section>{% endif %}

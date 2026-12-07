@@ -5,7 +5,6 @@
   gtag("event", "view_kijun", { kijun_name: {{ kj.name|tojson }} });
 {% endblock %}
 {% block content %}
-{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/kijun">施設基準の一覧</a> › {{ kj.name }}</p>
 <h1>{{ kj.name }}</h1>
 {% if desc %}<p class="summary">{{ desc }}</p>
@@ -58,6 +57,5 @@
 <ul class="chips" data-ga-sec="kijun_related">{% for r in rel %}<li><a href="{{ kijun_url(r.name) }}">{{ r.name }}<span class="n">{{ "{:,}".format(r.n) }}</span></a></li>{% endfor %}</ul>
 {% endif %}
 
-{{ src.multi(["byosho"] if hosp else []) }}
 {% include "_ad.html" %}
 {% endblock %}

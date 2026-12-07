@@ -7,7 +7,6 @@
 {% block robots %}{% if c.filtered %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block ga_events %}gtag("event", "view_changes", { month: {{ c.month|tojson }}, prefecture: {{ (pref.pref_name if pref else "全国")|tojson }}, kind: {{ c.kind|tojson }}, facility_type: {{ C.word|tojson }}, search_term: {{ (c.kijun or c.q)|tojson }}, content_group: "新規届出・取り下げ" });{% endblock %}
 {% block content %}
-{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › {% if pref or c.filtered %}<a href="{{ C.base }}?month={{ c.month }}">{% if not C.med %}{{ C.word }}の{% endif %}新規届出・取り下げ</a> › {{ pref.pref_name if pref else "絞り込み" }}{% else %}{% if not C.med %}{{ C.word }}の{% endif %}新規届出・取り下げ{% endif %}</p>
 <h1>{{ T }}新規届出・取り下げ{% if pref %}（{{ pref.pref_name }}）{% endif %}</h1>
 <nav class="kd-tabs" data-ga-sec="changes_tabs">{% for t in tabs %}<a href="{{ t.C.base }}"{% if t.cur %} class="cur" aria-current="page"{% endif %}>{{ t.C.short }}</a>{% endfor %}</nav>
@@ -99,7 +98,6 @@
   <li>名簿の時点が前回から変わった都道府県だけを比べています。改定で名前が変わった届出は数えていません。</li>
   <li>取り下げ等の理由（辞退・失効・廃止など）は名簿からは分かりません。比較はMedilenZが行ったもので、厚生局の公表資料ではありません。</li>
 </ul>
-{{ src.multi(what="施設基準の届出名簿" ~ ("" if C.med else ("（歯科）" if C.key == "d" else "（薬局）"))) }}
 {% endif %}
 {% include "_ad.html" %}
 {% endblock %}

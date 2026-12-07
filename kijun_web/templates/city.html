@@ -15,7 +15,6 @@
 }|tojson }}</script>
 {% endblock %}
 {% block content %}
-{% import "_src.html" as src %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/pref/{{ pref.name }}">{{ pref.name }}</a>{% for a in areas %} › <a href="{{ area_url(pref.name, a) }}">{{ a }}医療圏</a>{% endfor %} › {{ city }}</p>
 <h1>{{ pref.name }}{{ city }}の病院・診療所</h1>
 <div class="facts">
@@ -46,6 +45,5 @@
 <h2>{% for a in areas %}{{ a }}{% if not loop.last %}・{% endif %}{% endfor %}医療圏のほかの市区町村</h2>
 <ul class="chips" data-ga-sec="city_other_cities">{% for o in others %}<li><a href="{{ city_url(pref.name, o.city) }}">{{ o.city }}<span class="n">{{ "{:,}".format(o.n) }}</span></a></li>{% endfor %}</ul>
 {% endif %}
-{% with p = pref, src_extra = ["byosho", "dpc", "navi"] %}{% include "_kijun_source.html" %}{% endwith %}
 {% include "_ad.html" %}
 {% endblock %}
