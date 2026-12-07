@@ -11,12 +11,13 @@ from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 
 router = APIRouter()
 PAGE_SIZE = 50
 KINDS = ("新規", "変更", "取り下げ")
+FTYPES = ("病院", "有床診療所", "無床診療所")
 
 
 def _a():
@@ -72,6 +73,7 @@ class DCond:
         self.kind = qp.get("kind", "") if qp.get("kind", "") in KINDS else ""
         self.q = qp.get("q", "").strip()
         self.kijun = qp.get("kijun", "").strip()   # 届出名の完全一致（施設基準ページからのリンク用）
+        self.ft = qp.get("ft", "") if qp.get("ft", "") in FTYPES else ""   # 施設の種類（病院・診療所のみ。月ごとのまとめからのリンク用）
 
     def where(self, search_key) -> tuple[str, list]:
         w, p = ["k.month = ?"], [self.month]
@@ -81,6 +83,9 @@ class DCond:
         if self.kind:
             w.append("k.kind = ?")
             p.append(self.kind)
+        if self.ft:
+            w.append("k.ftype = ?")
+            p.append(self.ft)
         if self.kijun:
             w.append("(k.kijun_name = ? OR k.prev_name = ?)")
             p += [self.kijun, self.kijun]
@@ -90,13 +95,13 @@ class DCond:
         return " WHERE " + " AND ".join(w), p
 
     def query(self, **extra) -> str:
-        pairs = [("month", self.month), ("pref", self.pref), ("kind", self.kind), ("kijun", self.kijun), ("q", self.q)]
+        pairs = [("month", self.month), ("pref", self.pref), ("kind", self.kind), ("ft", self.ft), ("kijun", self.kijun), ("q", self.q)]
         pairs += list(extra.items())
         return urlencode([(k, v) for k, v in pairs if v not in ("", None)])
 
     @property
     def filtered(self) -> bool:
-        return bool(self.kind or self.q or self.kijun)
+        return bool(self.kind or self.q or self.kijun or self.ft)
 
 
 def _pref_months(con, C: Cat) -> dict:
@@ -196,3 +201,56 @@ def _register(base: str, key: str) -> None:
 
 for _b, _k in (("/changes", "med"), ("/shika/changes", "d"), ("/yakkyoku/changes", "y")):
     _register(_b, _k)
+
+
+# ---------- 月ごとのまとめ（病院・診療所） /changes/report/{YYYY-MM} ----------
+def report(request: Request, month: str):
+    A = _a()
+    C = next(x for x in cats() if x.key == "med")
+    with A.db() as con:
+        months = _months(con, C)
+        if month not in months:
+            raise HTTPException(404)
+        p = (month,)
+        by_type = {}
+        for r in con.execute(f"SELECT ftype, kind, COUNT(*) FROM {C.table} WHERE month = ? GROUP BY ftype, kind", p):
+            by_type.setdefault(r[0], {})[r[1]] = r[2]
+
+        def top(kind, ftypes, n):
+            ph = ",".join("?" * len(ftypes))
+            return con.execute(f"""SELECT kijun_name AS name, MAX(kijun_id) AS kijun_id, COUNT(*) AS n FROM {C.table}
+                WHERE month = ? AND kind = ? AND ftype IN ({ph})
+                GROUP BY kijun_name ORDER BY n DESC, kijun_name LIMIT ?""", (month, kind, *ftypes, n)).fetchall()
+
+        hosp_new, hosp_drop = top("新規", ["病院"], 15), top("取り下げ", ["病院"], 10)
+        clinic_new = top("新規", ["有床診療所", "無床診療所"], 10)
+        hosp_chg = con.execute(f"""SELECT prev_name, kijun_name AS name, MAX(kijun_id) AS kijun_id, COUNT(*) AS n FROM {C.table}
+            WHERE month = ? AND kind = '変更' AND ftype = '病院' GROUP BY prev_name, kijun_name
+            ORDER BY n DESC, kijun_name LIMIT 10""", p).fetchall()
+        hosp_most = con.execute(f"""SELECT k.facility_id, k.fac_name, k.pref_name, f.id AS live_id, f.city, COUNT(*) AS n
+            FROM {C.table} k LEFT JOIN {C.fac} f ON f.id = k.facility_id
+            WHERE k.month = ? AND k.kind = '新規' AND k.ftype = '病院' AND k.fac_event = ''
+            GROUP BY k.facility_id ORDER BY n DESC, k.pref_code, k.fac_name LIMIT 10""", p).fetchall()
+        fac_events = con.execute(f"""SELECT fac_event, ftype, COUNT(DISTINCT facility_id) AS n FROM {C.table}
+            WHERE month = ? AND fac_event <> '' GROUP BY fac_event, ftype""", p).fetchall()
+        hosp_events = con.execute(f"""SELECT DISTINCT k.facility_id, k.fac_name, k.pref_name, k.fac_event, f.id AS live_id
+            FROM {C.table} k LEFT JOIN {C.fac} f ON f.id = k.facility_id
+            WHERE k.month = ? AND k.fac_event <> '' AND k.ftype = '病院' ORDER BY k.fac_event, k.pref_code, k.fac_name""", p).fetchall()
+        by_pref = con.execute(f"""SELECT pref_code, pref_name, prev_month,
+                SUM(ftype = '病院' AND kind = '新規') AS h_new, SUM(ftype = '病院' AND kind = '変更') AS h_chg,
+                SUM(ftype = '病院' AND kind = '取り下げ') AS h_drop, COUNT(*) AS n_all
+            FROM {C.table} WHERE month = ? GROUP BY pref_code ORDER BY pref_code""", p).fetchall()
+    ev = {}
+    for r in fac_events:
+        ev.setdefault(r["fac_event"], {})[r["ftype"]] = r["n"]
+    i = months.index(month)
+    nav = {"newer": months[i - 1] if i > 0 else None, "older": months[i + 1] if i + 1 < len(months) else None}
+    return A.render(request, "changes_report.html", C=C, month=month, months=months, nav=nav, month_label=month_label,
+                    by_type=by_type, ftypes=FTYPES, kinds=KINDS, hosp_new=hosp_new, hosp_drop=hosp_drop, hosp_chg=hosp_chg,
+                    clinic_new=clinic_new, hosp_most=hosp_most, ev=ev, hosp_events=hosp_events, by_pref=by_pref,
+                    link=lambda **kw: "/changes?" + urlencode([("month", month)] + [(k, v) for k, v in kw.items() if v]))
+
+
+@router.get("/changes/report/{month}", response_class=HTMLResponse)
+def report_(request: Request, month: str):
+    return report(request, month)

@@ -207,7 +207,7 @@ GA_PAGE = {
     "pref.html": "都道府県", "guide.html": "使い方", "guide_byosho.html": "解説", "guide_dpc.html": "解説",
     "guide_nyuin_kubun.html": "解説", "guide_changes.html": "解説", "about.html": "データについて", "method.html": "データについて",
     "city.html": "市区町村", "area.html": "二次医療圏", "specialty.html": "診療科から探す",
-    "404.html": "ページが見つかりません", "compare.html": "比較", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
+    "404.html": "ページが見つかりません", "compare.html": "比較", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "changes_report.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
     "y_kijun.html": "薬局の施設基準", "y_pref.html": "薬局×都道府県", "y_city.html": "薬局×市区町村",
     # 歯科（/shika）も同じ y_*.html を使い、render() で「薬局」を「歯科」に置き換える
 }
@@ -2117,6 +2117,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-07", "新規届出・取り下げの月ごとのまとめ（病院で新規が多かった届出・区分の変更・新規の届出が多かった病院など）を追加しました。"),
     ("2026-12-07", "検索結果に出すページを、病院・施設基準・地域のページに絞りました。診療所・歯科・薬局の個別ページは、これまでどおりサイト内の検索から使えます。"),
     ("2026-12-06", "病院のページに手術の実績・入院と退院の内訳を、入院基本料の区分ごとのページ（主な施設基準と届け出ている医療機関）を追加しました。"),
     ("2026-12-05", "病院のページに休棟中の病棟・翌年の予定と、働く環境に関係する届出を追加しました。"),
@@ -2331,6 +2332,9 @@ def sitemap_part(part: str):
                     continue
                 if base != "/changes":
                     urls.append((base, lm_max))
+                else:   # 月ごとのまとめ（その月に比べた県の名簿の日付のうち最も新しいもの）
+                    for m, codes in con.execute(f"SELECT month, GROUP_CONCAT(DISTINCT pref_code) FROM {t} GROUP BY month"):
+                        urls.append((f"/changes/report/{m}", max((lm.get(c) or "" for c in codes.split(",")), default="") or None))
                 for r in con.execute(f"SELECT DISTINCT pref_code FROM {t} ORDER BY pref_code"):
                     urls.append((f"{base}?pref={r[0]}", lm.get(r[0])))
             urls += [(f"/pref/{quote(p['name'])}", lm.get(p["code"])) for p in _prefs(con)]

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% set ml = month_label(month) %}
+{% set nh = by_type.get("病院", {}) %}
+{% block title %}{{ ml }}の施設基準の届出の動き（病院・診療所のまとめ）{% endblock %}
+{% block description %}{{ ml }}時点の地方厚生局の施設基準の届出名簿を前回と比べ、{{ by_pref|length }}都道府県で病院の新規届出{{ "{:,}".format(nh.get("新規", 0)) }}件・区分の変更{{ "{:,}".format(nh.get("変更", 0)) }}件・取り下げ等{{ "{:,}".format(nh.get("取り下げ", 0)) }}件。新規が多かった届出、区分の変更、新規届出の多い病院をまとめました。{% endblock %}
+{% block ga_events %}gtag("event", "view_changes_report", { month: {{ month|tojson }}, content_group: "新規届出・取り下げ" });{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">トップ</a> › <a href="/changes?month={{ month }}">新規届出・取り下げ</a> › {{ ml }}のまとめ</p>
+<h1>{{ ml }}の施設基準の届出の動き</h1>
+<p class="lead">{{ ml }}時点の名簿を前回の名簿と比べた、病院・診療所の届出の動きのまとめです。<a href="/guide/changes" class="small">見方</a></p>
+<p class="small">{% if nav.older %}<a href="/changes/report/{{ nav.older }}">← {{ month_label(nav.older) }}</a>{% endif %}
+  {% if nav.newer %}{% if nav.older %}　{% endif %}<a href="/changes/report/{{ nav.newer }}">{{ month_label(nav.newer) }} →</a>{% endif %}</p>
+
+<h2>施設の種類ごとの件数<small class="h-sub">{{ by_pref|length }}都道府県</small></h2>
+<div class="table-wrap" data-ga-sec="report_types"><table class="kd-sum">
+  <thead><tr><th>施設の種類</th><th class="num">新規</th><th class="num">区分の変更</th><th class="num">取り下げ等</th></tr></thead>
+  <tbody>{% for ft in ftypes %}{% set d = by_type.get(ft, {}) %}<tr><td>{{ ft }}</td>
+    {% for k in kinds %}<td class="num">{% if d.get(k) %}<a href="{{ link(ft=ft, kind=k) }}">{{ "{:,}".format(d.get(k)) }}</a>{% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+<p class="small muted">名簿に加わった医療機関（開設など）：{% for ft in ftypes %}{{ ft }} {{ ev.get("名簿に追加（開設など）", {}).get(ft, 0) }}件{% if not loop.last %}・{% endif %}{% endfor %}。外れた医療機関（廃止・休止など）：{% for ft in ftypes %}{{ ft }} {{ ev.get("名簿から削除（廃止・休止など）", {}).get(ft, 0) }}件{% if not loop.last %}・{% endif %}{% endfor %}。</p>
+
+{% macro ktable(rows, ft, kind, sec) %}
+<div class="table-wrap" data-ga-sec="{{ sec }}"><table class="kd-sum" data-fold="10">
+  <thead><tr><th>届出</th><th class="num">件数</th></tr></thead>
+  <tbody>{% for k in rows %}<tr><td>{% if k.kijun_id %}<a href="{{ C.kijun_url(k.name) }}">{{ k.name }}</a>{% else %}{{ k.name }}{% endif %}</td>
+    <td class="num"><a href="{{ link(ft=ft, kind=kind, kijun=k.name) }}">{{ "{:,}".format(k.n) }}</a></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endmacro %}
+
+{% if hosp_new %}
+<h2>病院で新規の届出が多かった施設基準</h2>
+{{ ktable(hosp_new, "病院", "新規", "report_hosp_new") }}
+{% endif %}
+
+{% if hosp_chg %}
+<h2>病院の区分の変更</h2>
+<div class="table-wrap" data-ga-sec="report_hosp_chg"><table class="kd-sum">
+  <thead><tr><th>前の届出</th><th>変更後の届出</th><th class="num">件数</th></tr></thead>
+  <tbody>{% for k in hosp_chg %}<tr><td class="small">{{ k.prev_name }}</td>
+    <td class="small">{% if k.kijun_id %}<a href="{{ C.kijun_url(k.name) }}">{{ k.name }}</a>{% else %}{{ k.name }}{% endif %}</td>
+    <td class="num">{{ "{:,}".format(k.n) }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+{% if hosp_drop %}
+<h2>病院で取り下げ等が多かった施設基準</h2>
+{{ ktable(hosp_drop, "病院", "取り下げ", "report_hosp_drop") }}
+{% endif %}
+
+{% if hosp_most %}
+<h2>新規の届出が多かった病院</h2>
+<div class="table-wrap" data-ga-sec="report_hosp_most"><table class="near">
+  <thead><tr><th>病院</th><th>所在地</th><th class="num">新規の届出</th></tr></thead>
+  <tbody>{% for r in hosp_most %}<tr>
+    <td>{% if r.live_id %}<a href="{{ C.facility_url(r.live_id) }}#kijun">{{ r.fac_name }}</a>{% else %}{{ r.fac_name }}{% endif %}</td>
+    <td class="small nowrap">{{ r.pref_name }}{% if r.city %} {{ r.city }}{% endif %}</td>
+    <td class="num">{{ r.n }}件</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+{% if hosp_events %}
+<h2>名簿に加わった・外れた病院</h2>
+<ul class="small">{% for r in hosp_events %}<li>{% if r.live_id %}<a href="{{ C.facility_url(r.live_id) }}">{{ r.fac_name }}</a>{% else %}{{ r.fac_name }}{% endif %}（{{ r.pref_name }}）：{{ r.fac_event }}</li>{% endfor %}</ul>
+{% endif %}
+
+{% if clinic_new %}
+<h2>診療所で新規の届出が多かった施設基準<small class="h-sub">有床・無床の合計</small></h2>
+<div class="table-wrap" data-ga-sec="report_clinic_new"><table class="kd-sum" data-fold="10">
+  <thead><tr><th>届出</th><th class="num">件数</th></tr></thead>
+  <tbody>{% for k in clinic_new %}<tr><td>{% if k.kijun_id %}<a href="{{ C.kijun_url(k.name) }}">{{ k.name }}</a>{% else %}{{ k.name }}{% endif %}</td>
+    <td class="num">{{ "{:,}".format(k.n) }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+{% set prevs = by_pref|map(attribute="prev_month")|unique|list %}
+<h2>都道府県ごと<small class="h-sub">新規〜取り下げ等は病院、合計は診療所を含む{% if prevs|length == 1 %}・{{ month_label(prevs[0]) }}の名簿と比較{% endif %}</small></h2>
+<div class="table-wrap" data-ga-sec="report_pref"><table class="pref-t">
+  <thead><tr><th>都道府県</th>{% if prevs|length > 1 %}<th>名簿の時点</th>{% endif %}<th class="num nowrap">新規</th><th class="num nowrap">変更</th><th class="num nowrap">取り下げ等</th><th class="num nowrap">合計</th></tr></thead>
+  <tbody>{% for p in by_pref %}<tr><td><a href="/changes?month={{ month }}&amp;pref={{ p.pref_code }}">{{ p.pref_name }}</a></td>
+    {% if prevs|length > 1 %}<td class="small nowrap">{{ month_label(p.prev_month) }}→{{ ml }}</td>{% endif %}
+    <td class="num">{{ "{:,}".format(p.h_new) }}</td><td class="num">{{ "{:,}".format(p.h_chg) }}</td><td class="num">{{ "{:,}".format(p.h_drop) }}</td>
+    <td class="num">{{ "{:,}".format(p.n_all) }}</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<ul class="small muted">
+  <li>名簿の時点が前回から変わった都道府県だけを比べています。改定で名前が変わった届出は数えていません。取り下げ等の理由（辞退・失効・廃止など）は名簿からは分かりません。</li>
+  <li>比較・集計はMedilenZが行ったもので、厚生局の公表資料ではありません。</li>
+</ul>
+{% include "_ad.html" %}
+{% endblock %}

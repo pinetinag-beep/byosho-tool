@@ -560,6 +560,28 @@ def test_changes_pages():
     assert 'href="/changes"' in client.get("/").text
 
 
+def test_changes_report():
+    """月ごとのまとめ（/changes/report/{月}）：施設の種類ごとの件数が一覧（ft=で絞り込み）と一致し、サイトマップに載る。"""
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'kdiff'").fetchone() or \
+            not con.execute("SELECT COUNT(*) FROM kdiff").fetchone()[0]:
+        pytest.skip("名簿の比較のデータがありません")
+    month = con.execute("SELECT MAX(month) FROM kdiff").fetchone()[0]
+    r = client.get(f"/changes/report/{month}")
+    assert r.status_code == 200 and "noindex" not in r.text
+    links = re.findall(r'<a href="(/changes\?month=[^"]+)">([\d,]+)</a>', r.text)
+    assert links
+    for href, num in links[:6]:
+        t = client.get(href.replace("&amp;", "&")).text
+        assert re.search(r'class="count">([\d,]+) 件', t).group(1) == num
+    n_h = con.execute("SELECT COUNT(*) FROM kdiff WHERE month = ? AND ftype = '病院' AND kind = '新規'", (month,)).fetchone()[0]
+    assert f"ft=%E7%97%85%E9%99%A2&amp;kind=%E6%96%B0%E8%A6%8F\">{n_h:,}<" in r.text
+    assert client.get("/changes/report/1999-01").status_code == 404
+    assert f"/changes/report/{month}</loc>" in client.get("/sitemap-static.xml").text
+    assert f"/changes/report/{month}" in client.get("/changes").text
+
+
 def test_changes_shika_yakkyoku():
     """歯科・薬局の新規届出・取り下げ（/shika/changes・/yakkyoku/changes）：件数・CSV・施設ページの「動き」・/shika/{id}と衝突しない。"""
     import sqlite3

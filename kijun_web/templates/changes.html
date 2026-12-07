@@ -14,6 +14,8 @@
 <p class="lead">まだ比べられる名簿がありません。毎月の名簿の更新（15日ごろ）から、前回の名簿との比較を載せていきます。</p>
 {% else %}
 <p class="lead">地方厚生局の名簿を前回と比べた、新規届出・区分の変更・取り下げの一覧です。<a href="/guide/changes" class="small">見方</a></p>
+{% if C.med %}<p class="small">月ごとのまとめ：{% for m in months %}<a href="/changes/report/{{ m }}">{{ month_label(m) }}</a>{% if not loop.last %}・{% endif %}{% endfor %}</p>{% endif %}
+{% if c.ft %}<p class="small">施設の種類「{{ c.ft }}」で絞り込み中　<a href="{{ C.base }}?{{ c.query(ft='') }}">解除</a></p>{% endif %}
 {% if not C.med and months|length == 1 %}<p class="note">{{ C.word }}は{{ ml }}から比較を始めたため、今は{{ by_pref|length }}都道府県分だけです。</p>{% endif %}
 
 <form class="sp-opts" action="{{ C.base }}" method="get">

@@ -186,7 +186,7 @@ th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--lin
 th { background: #F4F1EA; font-weight: 700; color: var(--ink-muted); font-size: 0.8rem; white-space: nowrap; }
 tr:last-child td { border-bottom: 0; }
 td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-td.nowrap { white-space: nowrap; }
+td.nowrap, th.nowrap { white-space: nowrap; }
 .tag { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-muted); white-space: nowrap; }
 .tag.hosp { border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand-dark); }
 /* 厚生局の届出ではなく病床機能報告から補った区分（参考値）。公式の区分と見分けがつくよう薄く、点線で囲む */
@@ -534,6 +534,7 @@ a.kind-tab:hover { border-color: var(--brand); color: var(--brand); }
 .table-wrap td:first-child > a { font-weight: 600; }
 @media (max-width: 640px) {
   .pref-t th { white-space: normal; }
+  .pref-t th.nowrap { white-space: nowrap; }
   table.trend { min-width: 600px; }   /* 年度ごとの推移は列が多いので、詰めずに横にスクロール */
   table.trend td { white-space: nowrap; }
 }
