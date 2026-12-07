@@ -176,7 +176,7 @@ def test_kubun_search_official_and_reference():
         """SELECT f.pref_code, k.name, x.kubun_ref FROM filings x JOIN facilities f ON f.id = x.facility_id
            JOIN kijun k ON k.id = x.kijun_id WHERE x.kubun_ref != '' LIMIT 1""").fetchone()
     html = client.get("/search", params={"pref": row[0], "kb": _kubun_id(row[1], row[2])}).text
-    assert _count(html) > 0 and 'class="ok ref"' in html and "区分について" in html
+    assert _count(html) > 0 and 'class="ok ref"' in html and "値を補ったもの" in html
 
 
 def test_kubun_free_text_falls_back_to_kubun():
@@ -339,7 +339,7 @@ def test_hospital_conditions_filter_and_show_values():
     # 病床・設備・実績（病床機能報告・DPC・外来機能報告）で絞り込み、使った値を結果とCSVに出す
     html = _get("/search?pref=39&bmin=200&eq=robot&amb=1000")
     assert "許可病床数 200床以上" in html and "手術支援ロボット（ダビンチ等）あり" in html and "高知赤十字病院" in html
-    assert "病床機能報告" in html
+    assert "病床・職員・実績は" in html
     csv_text = client.get("/search.csv?pref=39&bmin=200&eq=robot&amb=1000").text
     assert "許可病床数（床）" in csv_text and "救急車の受入件数（件）" in csv_text
     # トップに条件を入れた状態で戻れる

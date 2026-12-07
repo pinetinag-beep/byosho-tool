@@ -31,8 +31,7 @@
 </ul>
 
 {% if kubun %}
-<h2>区分の内訳</h2>
-<p class="small muted">厚生局の名簿に載っている区分の集計（参考値は含みません）。</p>
+<h2>区分の内訳<small class="h-sub">参考値を除く</small></h2>
 <div class="table-wrap">
 <table>
   <thead><tr><th>区分</th><th class="num">医療機関数</th></tr></thead>
@@ -52,8 +51,7 @@
 {% endif %}
 
 {% if rel %}
-<h2>一緒に届け出られていることが多い施設基準</h2>
-<p class="small muted">（ ）内は両方を届け出ている医療機関の数。</p>
+<h2>一緒に届け出られていることが多い施設基準<small class="h-sub">数字は両方を届け出ている医療機関の数</small></h2>
 <ul class="chips" data-ga-sec="kijun_related">{% for r in rel %}<li><a href="{{ kijun_url(r.name) }}">{{ r.name }}<span class="n">{{ "{:,}".format(r.n) }}</span></a></li>{% endfor %}</ul>
 {% endif %}
 

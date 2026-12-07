@@ -37,11 +37,6 @@
 </div>
 {% endif %}
 
-{% if has_kubun %}
-<div class="callout small kubun-note">
-  <strong>区分について</strong>　区分は厚生局の名簿の「区分」欄によります。区分が公表されていない一部の入院基本料は、病床機能報告（{{ meta.kubun_ref_label }}）の値を<span class="tag ref">参考</span>として補っています。
-</div>
-{% endif %}
 
 {% if matched_kijun %}
 <div class="callout small">
@@ -70,7 +65,7 @@
     </fieldset>
     {% endfor %}
     <p class="add-cols-foot"><button type="submit" class="btn">列を表示する</button>
-      <span class="muted small">CSVにも同じ列が入ります。値は病院の最新の公表データ（病床機能報告・DPC・外来機能報告）です。</span></p>
+      <span class="muted small">CSVにも同じ列が入ります。</span></p>
   </form>
 </details>
 {% endif %}
@@ -120,7 +115,7 @@
   {% if page < pages %}<a href="{{ page_url(page + 1) }}">次へ →</a>{% endif %}
 </nav>
 {% endif %}
-{% if has_kubun %}<p class="note small"><span class="tag ref">参考</span>※ はその後に届出が出し直されており区分が変わっている場合があるもの、※※ は令和8年度改定で別の区分（急性期病院Ａ/Ｂ一般入院料など）に移った可能性が高いものです。</p>{% endif %}
+{% if has_kubun %}<p class="note small"><span class="tag ref">参考</span>は、区分が公表されていない届出に病床機能報告（{{ meta.kubun_ref_label }}）の値を補ったもの。※ はその後に届出が出し直されており区分が変わっている場合があるもの、※※ は令和8年度改定で別の区分（急性期病院Ａ/Ｂ一般入院料など）に移った可能性が高いものです。</p>{% endif %}
 {% else %}
 <p class="note">条件に合う医療機関は見つかりませんでした。届出項目を「いずれか」にする、地域を広げるなどして探してみてください。</p>
 {% endif %}

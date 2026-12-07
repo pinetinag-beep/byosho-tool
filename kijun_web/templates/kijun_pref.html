@@ -63,9 +63,8 @@
 </table></div>
 {% endif %}
 {% if ex and ex.kubun %}
-<h2>区分ごとの届出医療機関数</h2>
+<h2>区分ごとの届出医療機関数<small class="h-sub">参考値を除く</small></h2>
 <ul class="chips">{% for k in ex.kubun %}<li>{% if k.kb %}<a href="/search?pref={{ pref.code }}&amp;kb={{ k.kb }}">{{ k.kubun }}<span class="n">{{ k.n }}</span></a>{% else %}<span class="chip-static">{{ k.kubun }}<span class="n">{{ k.n }}</span></span>{% endif %}</li>{% endfor %}</ul>
-<p class="muted small">名簿に載っている区分（参考値は含みません）。</p>
 {% endif %}
 {% include "_ad.html" %}
 {% if rows|selectattr("kubun_ref")|list %}

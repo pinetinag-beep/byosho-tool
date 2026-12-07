@@ -60,8 +60,7 @@
 {% endif %}
 
 {% if cof %}
-<h2>一緒に届け出られていることが多い施設基準</h2>
-<p class="small muted">この区分の医療機関と{{ kb.kijun }}全体で、届け出ている割合の差が大きいもの。</p>
+<h2>一緒に届け出られていることが多い施設基準<small class="h-sub">届け出ている割合の差が大きい順</small></h2>
 <div class="table-wrap" data-ga-sec="kubun_cofiled"><table class="cof-t">
   <thead><tr><th>施設基準</th><th class="num">この区分の<br>医療機関</th><th class="num">{{ kb.kijun }}<br>全体</th></tr></thead>
   <tbody>{% for r in cof %}<tr><td><a href="{{ kijun_url(r.name) }}">{{ r.name }}</a>

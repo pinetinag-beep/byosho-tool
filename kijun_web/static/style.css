@@ -799,3 +799,7 @@ table.cof-t td a.cof-list { font-weight: 400; }
 @media (max-width: 480px) { .pref-count { grid-template-columns: repeat(3, 1fr); } .pref-count a, .pref-count .pc-0 { padding: 6px 8px; font-size: 0.84rem; } }
 table.folded tr.fx { display: none; }
 .fold-more { margin: 4px 0 12px; }
+
+/* 見出しの横の短い補足（年度・時点・対象など）。説明の段落を見出しと中身の間に挟まない */
+h2 .h-sub { display: inline-block; margin-left: .6em; font-size: .78rem; font-weight: 400; color: var(--ink-muted); letter-spacing: 0; }
+h2 .h-sub a { font-weight: 400; }

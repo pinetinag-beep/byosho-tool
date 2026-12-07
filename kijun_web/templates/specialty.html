@@ -22,7 +22,7 @@
     <label class="sx-field sx-grow"><span class="sx-flabel">届出を探す（名前・説明）</span>
       <input type="search" id="sp-filter" class="sp-select" placeholder="例：ロボット、心臓リハビリ、緩和ケア、内視鏡"></label>
   </div>
-  <p class="sp-toc-head small"><span class="muted">診療科の名前を押すと届出が開きます。</span><button type="button" class="sp-openall" id="sp-openall">すべて開く</button></p>
+  <p class="sp-toc-head small"><button type="button" class="sp-openall" id="sp-openall">すべて開く</button></p>
   <p class="yk-none note small" id="sp-none" hidden>その名前の届出は見つかりませんでした。</p>
 
   {% for s in specs %}
@@ -58,7 +58,6 @@
   </div>
 </form>
 <p class="muted small">診療科への分け方と説明はMedilenZが作ったもので、公式の分類や届出の要件ではありません。届出の要らない手術・治療は載っていません。</p>
-<p class="muted small">件数は全国の数です。</p>
 
 <script>
 (() => {

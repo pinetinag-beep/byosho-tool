@@ -29,11 +29,11 @@
     </tr>
     <tr>
       <th scope="row">二次医療圏</th>
-      <td><p class="ct-wait" id="area-wait">※都道府県を1つだけ選ぶと選択肢が表示されます。</p><div class="ct-checks" id="area-box"></div></td>
+      <td><p class="ct-wait" id="area-wait">都道府県を1つ選ぶと表示されます</p><div class="ct-checks" id="area-box"></div></td>
     </tr>
     <tr>
       <th scope="row">市区町村</th>
-      <td><p class="ct-wait" id="city-wait">※二次医療圏を1つだけ選ぶと選択肢が表示されます。</p><div class="ct-checks" id="city-box"></div></td>
+      <td><p class="ct-wait" id="city-wait">二次医療圏を1つ選ぶと表示されます</p><div class="ct-checks" id="city-box"></div></td>
     </tr>
     <tr>
       <th scope="row">施設の種類</th>
@@ -54,11 +54,7 @@
 
 
   {% if hosp_counts %}
-  <h2 class="ct-h">病床・設備・実績（病院）</h2>
-  <ul class="db-notes">
-    <li>病床の数・医療機器・救急や手術の件数で病院を絞り込めます。厚生労働省「病床機能報告」（{{ reiwa(meta.hstats_byosho_year|int) }}）・「DPC退院患者調査」（{{ reiwa(meta.hstats_dpc_year|int) }}）・「外来機能報告」（{{ reiwa(meta.hstats_gairai_year|int) }}）の値を使います。</li>
-    <li>指定した条件はすべて満たす病院を探します。病床機能報告に載っていない医療機関（多くの診療所）は、これらの条件を使うと結果に出ません（対象 {{ "{:,}".format(hosp_counts.n) }} 施設）。</li>
-  </ul>
+  <h2 class="ct-h">病床・設備・実績<small class="h-sub">病院のみ・{{ reiwa(meta.hstats_byosho_year|int) }}</small></h2>
   <table class="ct ct-items ct-hosp" id="ct-hosp">
     <tr>
       <th scope="row">許可病床数</th>
@@ -84,16 +80,12 @@
       <td><div class="ct-nums">
         {% for k, col, name, unit in h_nums %}<label><span>{{ name }}</span><input type="number" name="{{ k }}" min="0" step="{{ '0.1' if unit == '%' else '1' }}" inputmode="decimal" value="{{ fmt_num(cond.nums[k]) if k in cond.nums else '' }}"><em>{{ unit }}以上</em></label>{% endfor %}
       </div>
-      <p class="ct-hint">DPCはその年度の退院患者数。紹介率＝紹介患者数÷初診患者数（外来機能報告の定義）。</p></td>
+      <p class="ct-hint">紹介率＝紹介患者数÷初診患者数</p></td>
     </tr>
   </table>
   {% endif %}
 
-  <h2 class="ct-h">届出項目</h2>
-  <ul class="db-notes">
-    <li>地方厚生局への届出項目（受理記号）を指定して絞り込めます（複数選択可）。記号にカーソルを当てると正式名称が出ます。</li>
-    <li>何も指定しない場合は、届出項目で絞り込みません。<a href="/kijun">正式名称の一覧はこちら</a></li>
-  </ul>
+  <h2 class="ct-h">届出項目<small class="h-sub">複数選択可</small></h2>
   <div class="ct-tools">
     <label class="ct-flabel" for="ct-filter">届出を探す（記号・正式名称）</label>
     <input type="search" id="ct-filter" placeholder="例：地域包括、がん、緩和ケア">
@@ -125,7 +117,7 @@
           </div>
         </div>
         {% endfor %}
-        <p class="ct-hint">区分が公表されていない一部の届出は、病床機能報告の病棟の入院基本料から補った参考値も含みます。</p>
+        <p class="ct-hint">区分が公表されていない届出は参考値を含みます。</p>
       </details></td>
     </tr>
     {% endif %}
