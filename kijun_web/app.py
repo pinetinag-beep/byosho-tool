@@ -205,7 +205,7 @@ GA_PAGE = {
     "index.html": "トップ", "search.html": "検索結果", "facility.html": "医療機関",
     "kijun_index.html": "施設基準の一覧", "kijun.html": "施設基準", "kubun.html": "入院基本料の区分", "kijun_pref.html": "施設基準×都道府県",
     "pref.html": "都道府県", "guide.html": "使い方", "guide_byosho.html": "解説", "guide_dpc.html": "解説",
-    "guide_nyuin_kubun.html": "解説", "guide_changes.html": "解説", "about.html": "データについて",
+    "guide_nyuin_kubun.html": "解説", "guide_changes.html": "解説", "about.html": "データについて", "method.html": "データについて",
     "city.html": "市区町村", "area.html": "二次医療圏", "specialty.html": "診療科から探す",
     "404.html": "ページが見つかりません", "compare.html": "比較", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
     "y_kijun.html": "薬局の施設基準", "y_pref.html": "薬局×都道府県", "y_city.html": "薬局×市区町村",
@@ -2115,6 +2115,42 @@ def about(request: Request):
     return render(request, "about.html", prefs=prefs, bureaus=bureaus)
 
 
+# 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
+UPDATES = [
+    ("2026-12-07", "検索結果に出すページを、病院・施設基準・地域のページに絞りました。診療所・歯科・薬局の個別ページは、これまでどおりサイト内の検索から使えます。"),
+    ("2026-12-06", "病院のページに手術の実績・入院と退院の内訳を、入院基本料の区分ごとのページ（主な施設基準と届け出ている医療機関）を追加しました。"),
+    ("2026-12-05", "病院のページに休棟中の病棟・翌年の予定と、働く環境に関係する届出を追加しました。"),
+    ("2026-12-01", "【訂正】「似ている医療機関」の同じ二次医療圏に、他の県の同じ名前の医療圏（西部・中部など）の医療機関が含まれていた誤りを直しました（10,342件）。"),
+    ("2026-11-28", "【訂正】病院と病床機能報告のつなぎ方で、名前の後ろの部分の一致により、1つの病床機能報告に2つの医療機関がつながっていた16件を直しました（確かめられないものはつながない形にしました）。"),
+    ("2026-11-23", "医療情報ネット（2026年6月1日時点）の診療科・診療時間・休診日を追加しました。"),
+    ("2026-11-21", "歯科診療所・薬局の届出と、毎月の新規届出・取り下げを追加しました。全国の名簿を取り直し、届出の件数が元のファイルと一致することを確かめました。"),
+    ("2026-11-16", "全国47都道府県の名簿を最新の時点（2026年10月1日〜11月1日）に更新しました。北海道の届出項目別の名簿を取り込み、入院基本料の区分をほぼすべて公式の値にしました。"),
+    ("2026-11-12", "サイトを公開しました。"),
+]
+
+
+@app.get("/method", response_class=HTMLResponse)
+def method(request: Request):
+    """データの作り方と精度・既知の限界・誤りの訂正方針・更新履歴。"""
+    with db() as con:
+        prefs = _prefs(con)
+        st = {"by_type": con.execute(
+            """SELECT ftype, COUNT(*) AS n, SUM(id IN (SELECT facility_id FROM navi)) AS n_navi
+               FROM facilities GROUP BY ftype ORDER BY CASE ftype WHEN '病院' THEN 0 WHEN '有床診療所' THEN 1 ELSE 2 END""").fetchall(),
+              "n_hosp": con.execute("SELECT COUNT(*) FROM facilities WHERE ftype = '病院'").fetchone()[0],
+              "n_byosho": con.execute("SELECT COUNT(*) FROM facilities WHERE ftype = '病院' AND COALESCE(byosho_code, '') <> ''").fetchone()[0],
+              "n_dpc": con.execute("""SELECT COUNT(*) FROM facilities WHERE ftype = '病院'
+                                      AND byosho_code IN (SELECT code FROM dpc_hosp)""").fetchone()[0]
+              if cmod.has_table(con, "dpc_hosp") else 0,
+              "n_gairai": con.execute("SELECT COUNT(DISTINCT facility_id) FROM gairai").fetchone()[0]
+              if cmod.has_table(con, "gairai") else 0,
+              "other": [(K.word, ymod._count(con, K), con.execute(
+                  f"SELECT COUNT(*) FROM {K.t('fac')} WHERE id IN (SELECT facility_id FROM navi)").fetchone()[0])
+                  for K in ymod.KINDS if ymod._count(con, K)]}
+    n_bureaus = len(BUREAUS)
+    return render(request, "method.html", prefs=prefs, st=st, n_bureaus=n_bureaus, updates=UPDATES)
+
+
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy(request: Request):
     return render(request, "privacy.html")
@@ -2188,6 +2224,16 @@ def webmanifest():
                         media_type="application/manifest+json")
 
 
+# IndexNow（Bing・Yandexなどに更新したURLを知らせる仕組み）の鍵。公開して使う値で秘密ではない
+# （サイトに置いた鍵のファイルで、このサイトの持ち主が送ったことを確かめる）。送るのは indexnow.py
+INDEXNOW_KEY = "57746887bc24f9b2f1042efd59bef0bf"
+
+
+@app.get(f"/{INDEXNOW_KEY}.txt", response_class=PlainTextResponse, include_in_schema=False)
+def indexnow_key():
+    return INDEXNOW_KEY
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 def robots():
     return (
@@ -2225,36 +2271,50 @@ def _kdiff_summary(con, name: str):
     return r if r and r["month"] else None
 
 
-def _loc(path: str) -> str:
-    return f"<url><loc>{SITE_URL}{path}</loc></url>"
+def _loc(path: str, lastmod: str | None = None) -> str:
+    lm = f"<lastmod>{lastmod}</lastmod>" if lastmod else ""
+    return f"<url><loc>{SITE_URL}{path}</loc>{lm}</url>"
 
 
-# 載っている医療機関が1〜2件だけの一覧ページ（施設基準×都道府県・市区町村・歯科の届出）は、同じ形の薄いページとして
+# 載っている医療機関が1〜2件だけの一覧ページ（市区町村・歯科の届出・区分）は、同じ形の薄いページとして
 # noindex にしてサイトマップからも外す（2026年11月のコアアップデートの後、検索の表示がほぼ0になったため）
 THIN_LIST_MIN = 3
+# 施設基準×都道府県のページは、載っている医療機関が10件以上のものだけを検索に出す（2026年12月7日。
+# ひな形から大量に作ったページを減らし、ここにしかない情報のあるページに評価を集めるため）
+INDEX_KIJUN_PREF_MIN = 10
 
 # 中身の薄い医療機関ページ（届出3種類以下で、病床機能報告・診療時間も無い）。noindex にしてサイトマップからも外す
 THIN_SQL = ("f.n_kijun <= 3 AND {byosho} NOT EXISTS (SELECT 1 FROM navi n WHERE n.facility_id = f.id)")
+# 検索に出す医療機関ページは病院だけ（2026年12月7日、ユーザー判断）。診療所・歯科・薬局の個別ページは、
+# 名簿と医療情報ネットの内容で他のサイトにもある情報のため noindex（ページは残し、サイト内からは使える）
+INDEX_FAC_SQL = ("f.ftype = '病院' AND NOT (" + THIN_SQL.format(byosho="COALESCE(f.byosho_code, '') = '' AND") + ")")
+
+templates.env.globals.update(index_kijun_pref_min=INDEX_KIJUN_PREF_MIN)
+
+
+def _lastmods(con, table: str = "prefs") -> tuple[dict, str]:
+    """サイトマップの lastmod：都道府県ごとに名簿を取り込んだ日（prefs.used_on）と、その最も新しい日。"""
+    try:
+        m = {r[0]: r[1] for r in con.execute(f"SELECT code, used_on FROM {table}") if r[1]}
+    except sqlite3.Error:
+        m = {}
+    return m, max(m.values(), default="")
 
 
 @app.get("/sitemap.xml")
 def sitemap_index():
     with db() as con:
-        n_fac = con.execute("SELECT COUNT(*) FROM facilities").fetchone()[0]
-        n_other = {K.base[1:]: ymod._count(con, K) for K in ymod.KINDS}
-    names = ["static", "kijun"] + [f"facilities-{i}" for i in range(math.ceil(n_fac / SITEMAP_CHUNK))]
-    for key, n in n_other.items():   # 薬局（yakkyoku）・歯科（shika）
-        if n:
-            names += [key] + [f"{key}-{i}" for i in range(math.ceil(n / SITEMAP_CHUNK))]
+        n_fac = con.execute(f"SELECT COUNT(*) FROM facilities f WHERE {INDEX_FAC_SQL}").fetchone()[0]
+        others = [K.base[1:] for K in ymod.KINDS if ymod._count(con, K)]
+    names = ["static", "kijun"] + [f"facilities-{i}" for i in range(math.ceil(n_fac / SITEMAP_CHUNK))] + others
     items = "".join(f"<sitemap><loc>{SITE_URL}/sitemap-{n}.xml</loc></sitemap>" for n in names)
     return _xml(f'<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{items}</sitemapindex>')
 
 
 def _other_kind(part: str):
-    """サイトマップの名前（yakkyoku・yakkyoku-0・shika・shika-0 …）から薬局・歯科の Kind を返す。"""
+    """サイトマップの名前（yakkyoku・shika）から薬局・歯科の Kind を返す。個別のページは検索に出さないので載せない。"""
     for K in ymod.KINDS:
-        key = K.base[1:]
-        if part == key or (part.startswith(key + "-") and part[len(key) + 1:].isdigit()):
+        if part == K.base[1:]:
             return K
     return None
 
@@ -2262,73 +2322,66 @@ def _other_kind(part: str):
 @app.get("/sitemap-{part}.xml")
 def sitemap_part(part: str):
     with db() as con:
+        lm, lm_max = _lastmods(con)
         if part == "static":
-            paths = ["/", "/guide"] + [f"/guide/{k}" for k in GUIDES] + ["/kijun", "/specialty", "/changes", "/about", "/operator", "/contact", "/privacy"]
+            urls = [(p, None) for p in ["/guide"] + [f"/guide/{k}" for k in GUIDES] + ["/method", "/about", "/operator", "/contact", "/privacy"]]
+            urls += [(p, lm_max) for p in ["/", "/kijun", "/specialty", "/changes"]]
             for base, t in (("/changes", "kdiff"), ("/shika/changes", "d_kdiff"), ("/yakkyoku/changes", "y_kdiff")):
                 if not cmod.has_table(con, t):
                     continue
                 if base != "/changes":
-                    paths.append(base)
+                    urls.append((base, lm_max))
                 for r in con.execute(f"SELECT DISTINCT pref_code FROM {t} ORDER BY pref_code"):
-                    paths.append(f"{base}?pref={r[0]}")
-            paths += [f"/pref/{quote(p['name'])}" for p in _prefs(con)]
+                    urls.append((f"{base}?pref={r[0]}", lm.get(r[0])))
+            urls += [(f"/pref/{quote(p['name'])}", lm.get(p["code"])) for p in _prefs(con)]
             for r in con.execute(
-                """SELECT p.name AS pref, f.city FROM facilities f JOIN prefs p ON p.code = f.pref_code
+                """SELECT p.code, p.name AS pref, f.city FROM facilities f JOIN prefs p ON p.code = f.pref_code
                    WHERE f.city IS NOT NULL GROUP BY f.pref_code, f.city HAVING COUNT(*) >= ?
                    ORDER BY f.pref_code, f.city""", (THIN_LIST_MIN,)):
                 if r["city"]:
-                    paths.append(city_url(r["pref"], r["city"]))
+                    urls.append((city_url(r["pref"], r["city"]), lm.get(r["code"])))
             for r in con.execute(
-                """SELECT DISTINCT p.name AS pref, f.area FROM facilities f
+                """SELECT DISTINCT p.code, p.name AS pref, f.area FROM facilities f
                    JOIN prefs p ON p.code = f.pref_code ORDER BY f.pref_code, f.area"""):
                 if _valid_area(r["area"]):
-                    paths.append(area_url(r["pref"], r["area"]))
+                    urls.append((area_url(r["pref"], r["area"]), lm.get(r["code"])))
         elif part == "kijun":
-            paths = [kijun_url(r["name"]) for r in con.execute("SELECT name FROM kijun")]
-            paths += [
-                kijun_url(r["kname"], r["pname"])
+            urls = [(kijun_url(r["name"]), lm_max) for r in con.execute("SELECT name FROM kijun")]
+            urls += [
+                (kijun_url(r["kname"], r["pname"]), lm.get(r["code"]))
                 for r in con.execute(
-                    """SELECT kj.name AS kname, p.name AS pname FROM kijun_pref kp
+                    """SELECT kj.name AS kname, p.name AS pname, p.code FROM kijun_pref kp
                        JOIN kijun kj ON kj.id = kp.kijun_id JOIN prefs p ON p.code = kp.pref_code
-                       WHERE kp.n >= ?""", (THIN_LIST_MIN,)
+                       WHERE kp.n >= ?""", (INDEX_KIJUN_PREF_MIN,)
                 )
             ]
-            paths += [kubun_url(r["kijun"], r["name"]) for r in con.execute(
+            urls += [(kubun_url(r["kijun"], r["name"]), lm_max) for r in con.execute(
                 """SELECT kj.name AS kijun, b.name FROM kubuns b JOIN kijun kj ON kj.id = b.kijun_id
                    WHERE b.n_facilities >= ?""", (THIN_LIST_MIN,))]
         elif (K := _other_kind(part)) is not None:
-            if part == K.base[1:]:
-                paths = [K.base]
-                paths += [K.pref_url(r["name"]) for r in con.execute(f"SELECT name FROM {K.t('prefs')} ORDER BY code")]
-                paths += [K.city_url(r["pref"], r["city"]) for r in con.execute(
-                    f"""SELECT p.name AS pref, f.city FROM {K.t('fac')} f JOIN {K.t('prefs')} p ON p.code = f.pref_code
-                       WHERE f.city IS NOT NULL GROUP BY f.pref_code, f.city HAVING COUNT(*) >= ?
-                       ORDER BY f.pref_code, f.city""", (THIN_LIST_MIN,))]
-                kmin = THIN_LIST_MIN if K.x == "d" else 0   # 歯科の名簿にまばらに載る医科の届出
-                paths += [K.kijun_url(r["name"]) for r in con.execute(
-                    f"SELECT name FROM {K.t('kijun')} WHERE n_facilities >= ?", (kmin,))]
-            else:
-                i = int(part.rsplit("-", 1)[1])
-                thin = THIN_SQL.format(byosho="")
-                paths = [K.url(r["id"]) for r in con.execute(
-                    f"""SELECT id FROM (SELECT id, n_kijun FROM {K.t('fac')} ORDER BY id LIMIT ? OFFSET ?) f
-                        WHERE NOT ({thin})""", (SITEMAP_CHUNK, i * SITEMAP_CHUNK))]
-                if not paths:
-                    raise HTTPException(404)
+            klm, klm_max = _lastmods(con, K.t("prefs"))
+            urls = [(K.base, klm_max)]
+            urls += [(K.pref_url(r["name"]), klm.get(r["code"])) for r in con.execute(f"SELECT code, name FROM {K.t('prefs')} ORDER BY code")]
+            urls += [(K.city_url(r["pref"], r["city"]), klm.get(r["code"])) for r in con.execute(
+                f"""SELECT p.code, p.name AS pref, f.city FROM {K.t('fac')} f JOIN {K.t('prefs')} p ON p.code = f.pref_code
+                   WHERE f.city IS NOT NULL GROUP BY f.pref_code, f.city HAVING COUNT(*) >= ?
+                   ORDER BY f.pref_code, f.city""", (THIN_LIST_MIN,))]
+            kmin = THIN_LIST_MIN if K.x == "d" else 0   # 歯科の名簿にまばらに載る医科の届出
+            urls += [(K.kijun_url(r["name"]), klm_max) for r in con.execute(
+                f"SELECT name FROM {K.t('kijun')} WHERE n_facilities >= ?", (kmin,))]
         elif part.startswith("facilities-") and part[11:].isdigit():
             i = int(part[11:])
-            paths = [
-                facility_url(r["id"])
+            urls = [
+                (facility_url(r["id"]), lm.get(r["pref_code"]))
                 for r in con.execute(
-                    f"""SELECT id FROM (SELECT id, n_kijun, byosho_code FROM facilities ORDER BY id LIMIT ? OFFSET ?) f
-                        WHERE NOT ({THIN_SQL.format(byosho="COALESCE(f.byosho_code, '') = '' AND")})""",
-                    (SITEMAP_CHUNK, i * SITEMAP_CHUNK))
+                    f"""SELECT f.id, f.pref_code FROM facilities f WHERE {INDEX_FAC_SQL}
+                        ORDER BY f.id LIMIT ? OFFSET ?""", (SITEMAP_CHUNK, i * SITEMAP_CHUNK))
             ]
-            if not paths:
+            if not urls:
                 raise HTTPException(404)
         else:
             raise HTTPException(404)
-    body = "".join(_loc(p) for p in paths)
+    body = "".join(_loc(p, d) for p, d in urls)
     return _xml(f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>')
 
 

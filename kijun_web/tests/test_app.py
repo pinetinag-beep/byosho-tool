@@ -489,8 +489,11 @@ def test_yakkyoku_pages():
     rows = list(_csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
     assert rows[0][-1] == f"届出：{k2['name']}" and rows[1][0] == "高知県" and rows[1][-1] == "○"
     # サイトマップとヘッダーのメニュー
-    assert "/sitemap-yakkyoku-0.xml" in client.get("/sitemap.xml").text
-    assert f"/yakkyoku/{f['id']}<" in client.get("/sitemap-yakkyoku-0.xml").text
+    # 薬局の個別ページは検索に出さない（2026年12月〜）。都道府県などの一覧はサイトマップに載せる
+    assert "/sitemap-yakkyoku.xml" in client.get("/sitemap.xml").text
+    sm = client.get("/sitemap-yakkyoku.xml").text
+    assert f"/yakkyoku/{f['id']}<" not in sm and "/yakkyoku/pref/" in sm
+    assert 'content="noindex,follow"' in client.get(f"/yakkyoku/{f['id']}").text
     assert 'href="/yakkyoku"' in client.get("/").text
 
 
@@ -521,7 +524,8 @@ def test_shika_pages():
     assert rows[0][3] == "歯科診療所名" and rows[0][-1] == f"届出：{k['name']}" and rows[1][-1] == "○"
     # 薬局のページが歯科の設定に引きずられていない（同じ関数・テンプレートを使うので）
     assert '"@type": "Pharmacy"' in client.get(f"/yakkyoku/{con.execute('SELECT id FROM y_fac LIMIT 1').fetchone()[0]}").text
-    assert "/sitemap-shika-0.xml" in client.get("/sitemap.xml").text
+    assert "/sitemap-shika.xml" in client.get("/sitemap.xml").text
+    assert f"/shika/{f['id']}<" not in client.get("/sitemap-shika.xml").text
     assert 'href="/shika"' in client.get("/").text
 
 
@@ -788,18 +792,32 @@ def test_thin_facility_pages_noindex_and_out_of_sitemap():
     rich = con.execute("SELECT id FROM facilities WHERE n_kijun > 20 ORDER BY id LIMIT 1").fetchone()[0]
     assert 'content="noindex' in client.get(f"/facility/{thin}").text
     assert 'content="noindex' not in client.get(f"/facility/{rich}").text
-    i = con.execute("SELECT COUNT(*) FROM facilities WHERE id < ?", (thin,)).fetchone()[0] // appmod.SITEMAP_CHUNK
-    sm = client.get(f"/sitemap-facilities-{i}.xml").text
-    assert "<url>" in sm and f"/facility/{thin}<" not in sm
+    sm = client.get("/sitemap-facilities-0.xml").text
+    assert "<url>" in sm and f"/facility/{thin}<" not in sm and f"/facility/{rich}<" in sm
+    assert "<lastmod>" in sm
+
+
+def test_only_hospital_pages_indexed():
+    """検索に出す医療機関ページは病院だけ（2026年12月〜）。診療所は noindex でサイトマップにも無い。"""
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    sm = "".join(client.get(f"/sitemap-{p}.xml").text
+                 for p in re.findall(r"/sitemap-(facilities-\d+)\.xml", client.get("/sitemap.xml").text))
+    for ft in ("有床診療所", "無床診療所"):
+        fid = con.execute("SELECT id FROM facilities WHERE ftype = ? AND n_kijun > 10 LIMIT 1", (ft,)).fetchone()[0]
+        assert 'content="noindex,follow"' in client.get(f"/facility/{fid}").text
+        assert f"/facility/{fid}<" not in sm
+    n_hosp = con.execute(f"SELECT COUNT(*) FROM facilities f WHERE {appmod.INDEX_FAC_SQL}").fetchone()[0]
+    assert sm.count("<url>") == n_hosp
 
 
 def test_thin_list_pages_noindex_and_out_of_sitemap():
-    """1〜2件しか載らない一覧（施設基準×都道府県・市区町村・歯科の届出）は noindex で、サイトマップに無い。"""
+    """少ししか載らない一覧（施設基準×都道府県は10件未満、市区町村は1〜2件）は noindex で、サイトマップに無い。"""
     import sqlite3
     from urllib.parse import quote
     con = sqlite3.connect(appmod.DB_PATH)
     k, p = con.execute("""SELECT kj.name, pr.name FROM kijun_pref kp JOIN kijun kj ON kj.id = kp.kijun_id
-                          JOIN prefs pr ON pr.code = kp.pref_code WHERE kp.n = 1 LIMIT 1""").fetchone()
+                          JOIN prefs pr ON pr.code = kp.pref_code WHERE kp.n = 5 LIMIT 1""").fetchone()
     k2, p2 = con.execute("""SELECT kj.name, pr.name FROM kijun_pref kp JOIN kijun kj ON kj.id = kp.kijun_id
                             JOIN prefs pr ON pr.code = kp.pref_code WHERE kp.n >= 10 LIMIT 1""").fetchone()
     assert 'content="noindex' in client.get(appmod.kijun_url(k, p)).text
@@ -944,3 +962,19 @@ def test_kubun_requirements_for_every_inpatient_type():
     assert "14日以内1,027点" in yu and "7人以上" in yu
     # 意味を確かめられない区分（旧い書き方など）には要件を出さない
     assert "主な施設基準" not in page("有床診療所療養病床入院基本料", "８割以上")
+
+
+def test_indexnow_key_file():
+    """IndexNow の鍵のファイルがサイト直下にあり、中身が鍵そのもの。"""
+    r = client.get(f"/{appmod.INDEXNOW_KEY}.txt")
+    assert r.status_code == 200 and r.text == appmod.INDEXNOW_KEY
+
+
+def test_method_page():
+    """データの作り方と精度：つなぎ方の件数・訂正の方針・更新履歴があり、サイトマップとフッターから辿れる。"""
+    r = client.get("/method")
+    assert r.status_code == 200
+    for s in ("ほかのデータとのつなぎ方", "誤りの訂正", "更新履歴", "【訂正】", "外来機能報告", "医療情報ネット"):
+        assert s in r.text
+    assert "/method<" in client.get("/sitemap-static.xml").text
+    assert 'href="/method"' in client.get("/").text

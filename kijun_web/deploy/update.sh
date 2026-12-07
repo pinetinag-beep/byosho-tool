@@ -24,6 +24,10 @@ if [ "$(sudo -u kijun git rev-parse HEAD)" != "$(sudo -u kijun git rev-parse FET
     echo "DBの作り直しに失敗（古いDBのまま再起動）" >&2
   fi
   systemctl restart kijun-web
+  # 新しく載ったURL・更新日が変わったURLを IndexNow（Bing など）に知らせる。失敗してもサイトには影響しない
+  sleep 5
+  sudo -u kijun "$APP/venv/bin/python" kijun_web/indexnow.py \
+    || echo "IndexNow の送信に失敗" >&2
 else
   echo "更新なし"
 fi

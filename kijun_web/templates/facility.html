@@ -5,8 +5,9 @@
 {#- タイトルには市区町村まで入れる（「〇〇クリニック 姫路」のように名前＋市で探されているため。2026年11月、Search Consoleで5〜9位でもクリックされていなかった） -#}
 {% block title %}{% if byosho %}{{ f.name|short_name }}（{{ place }}）の病床数・施設基準{% if dpc %}・DPC実績{% endif %}{% elif navi and navi.groups %}{{ f.name|short_name }}（{{ place }}）の診療時間・診療科・施設基準{% else %}{{ f.name|short_name }}（{{ place }}）の施設基準届出一覧{% endif %}{% endblock %}
 {% block description %}{% if byosho %}{{ place }}の{{ f.ftype }}「{{ f.name }}」の許可病床数{{ "{:,}".format(byosho.total) }}床と病床機能の内訳、届け出ている施設基準{{ f.n_kijun }}種類（区分・算定開始日）{% if dpc and dpc.total %}、DPCの退院患者数（年間{{ "{:,}".format(dpc.total) }}件）{% endif %}。医療機関コード{{ code10 }}。厚生労働省・地方厚生局の公表データから無料で調べられます。{% else %}{{ f.name }}（{{ f.ftype }}）の所在地は{{ (f.address if (f.address or "").startswith(f.pref_name) else f.pref_name ~ f.address) if f.address else place }}。地方厚生局に届け出ている施設基準{{ f.n_kijun }}種類の一覧（受理番号・算定開始日・区分）。{% if navi and navi.specs %}診療科は{{ navi.specs[:5]|join("・") }}{% if navi.specs|length > 5 %}ほか{% endif %}。{% endif %}{% if navi and navi.closed %}休診日は{{ navi.closed }}。{% endif %}医療機関コード{{ code10 }}。{% endif %}{% endblock %}
-{#- 届出が3種類以下で、病床機能報告・診療時間も無いページは中身が薄いので検索結果に出さない（サイトマップからも外す。app.THIN_SQL） -#}
-{% block robots %}{% if f.n_kijun <= 3 and not byosho and not navi %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
+{#- 検索結果に出すのは病院だけ（2026年12月7日〜。診療所は他のサイトにもある情報のため）。病院でも届出が3種類以下で、
+    病床機能報告・診療時間も無いページは出さない（サイトマップからも外す。app.INDEX_FAC_SQL） -#}
+{% block robots %}{% if f.ftype != "病院" or (f.n_kijun <= 3 and not byosho and not navi) %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
 {% block head_extra %}
 <script type="application/ld+json">{{ {
   "@context": "https://schema.org",
