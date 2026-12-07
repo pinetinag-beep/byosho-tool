@@ -25,20 +25,7 @@
 
 {% if req %}
 <h2>主な施設基準</h2>
-<div class="kreq">
-  <p class="summary">{{ req.lead }}</p>
-  <dl class="kreq-main">
-    {% for k, v in req.main %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}
-  </dl>
-  {% for h, xs in req.blocks %}
-  <h3>{{ h }}</h3>
-  <ul>{% for x in xs %}<li>{{ x }}</li>{% endfor %}</ul>
-  {% endfor %}
-  {% if req.extra %}<p class="small">{{ req.extra }}</p>{% endif %}
-  {% if req.transition %}<p class="small muted">{{ req.transition }}</p>{% endif %}
-  <p class="small muted">MedilenZが一次資料から主なものをまとめたもので、要件のすべてではありません。届出の判断は告示・通知の本文で確かめてください。<br>
-  出典：厚生労働省{% for t, u in req.sources %}「<a href="{{ u }}" rel="noopener">{{ t }}</a>」{% endfor %}（<a href="https://www.mhlw.go.jp/stf/newpage_67729.html" rel="noopener">令和８年度診療報酬改定について</a>）</p>
-</div>
+{% include "_kreq.html" %}
 {% endif %}
 
 <h2>都道府県別の届出医療機関数</h2>

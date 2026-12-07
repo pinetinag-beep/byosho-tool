@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ kj.name }}を届け出ている病院・診療所一覧（全国{{ "{:,}".format(kj.n_facilities) }}件・都道府県別）{% endblock %}
+{% block title %}{{ kj.name }}を届け出ている病院・診療所一覧（全国{{ "{:,}".format(kj.n_facilities) }}件・都道府県別）{% if req %}・施設基準の要件{% endif %}{% endblock %}
 {% block description %}施設基準「{{ kj.name }}」を届け出ている医療機関は全国で{{ "{:,}".format(kj.n_facilities) }}件。{{ desc }}都道府県別の届出数と医療機関の一覧を無料で確認・CSVダウンロードできます。{% endblock %}
 {% block ga_events %}
   gtag("event", "view_kijun", { kijun_name: {{ kj.name|tojson }} });
@@ -24,6 +24,10 @@
 {% if kd and (kd.n_new or kd.n_chg or kd.n_drop) %}
 <p class="kd-box">{{ month_label(kd.month) }}の名簿で、新たに届け出た医療機関 <b>{{ kd.n_new or 0 }}</b> 件・区分の変更 {{ kd.n_chg or 0 }} 件・取り下げ等 {{ kd.n_drop or 0 }} 件
   <a href="/changes?kijun={{ kj.name|urlencode }}" data-ga-sec="kijun_changes">医療機関の一覧を見る</a></p>
+{% endif %}
+{% if req %}
+<h2 id="req">主な施設基準<small class="h-sub">令和８年度改定後</small></h2>
+{% with sib_url = kijun_url %}{% include "_kreq.html" %}{% endwith %}
 {% endif %}
 <h2>都道府県別の届出医療機関数</h2>
 <ul class="pref-count" data-ga-sec="kijun_pref">

@@ -12,6 +12,7 @@
 <h1>{{ kj.name }}<br><span style="font-size:0.75em">{{ pref.name }}の届出医療機関</span></h1>
 <p class="lead">{{ pref.name }}で「{{ kj.name }}」を届け出ている医療機関は <b>{{ "{:,}".format(total) }} 件</b> です（{{ pref.as_of_label }}時点）。</p>
 {% if desc %}<p class="summary">{{ desc }}<span class="muted small">（説明はMedilenZがまとめたもので、届出の要件そのものではありません）</span></p>{% endif %}
+{% if req %}<p class="small"><a href="{{ kijun_url(kj.name) }}#req" data-ga-sec="kijun_pref_req">「{{ kj.name }}」の主な施設基準を見る</a></p>{% endif %}
 {% if ex %}{% set nh = ex.types.get("病院", 0) %}{% set nc = ex.types.get("有床診療所", 0) + ex.types.get("無床診療所", 0) %}
 <div class="facts facts-3">
   <div class="fact"><div class="k">うち病院／診療所</div><div class="v">{{ "{:,}".format(nh) }}／{{ "{:,}".format(nc) }} <small>件</small></div></div>

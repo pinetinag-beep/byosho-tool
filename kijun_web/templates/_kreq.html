@@ -1,0 +1,16 @@
+{# 主な施設基準の要約（kubun_req.py・kijun_req.py）。req と、任意で sib_url（同じまとまりのほかの届出へのURLを返す関数） #}
+<div class="kreq">
+  {% if req.lead %}<p class="summary">{{ req.lead }}</p>{% endif %}
+  {% if req.main %}<dl class="kreq-main">
+    {% for k, v in req.main %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}
+  </dl>{% endif %}
+  {% for h, xs in req.blocks %}
+  <h3>{{ h }}</h3>
+  <ul>{% for x in xs %}<li>{{ x }}</li>{% endfor %}</ul>
+  {% endfor %}
+  {% if req.extra %}<p class="small">{{ req.extra }}</p>{% endif %}
+  {% if req.transition %}<p class="small muted">{{ req.transition }}</p>{% endif %}
+  {% if req.siblings and sib_url %}<p class="small" data-ga-sec="kijun_req_sib">ほかの区分：{% for s in req.siblings %}<a href="{{ sib_url(s) }}">{{ s }}</a>{% if not loop.last %}・{% endif %}{% endfor %}</p>{% endif %}
+  <p class="small muted">MedilenZが一次資料から主なものをまとめたもので、要件のすべてではありません。届出の判断は告示・通知の本文で確かめてください。<br>
+  出典：厚生労働省{% for t, u in req.sources %}「<a href="{{ u }}" rel="noopener">{{ t }}</a>」{% endfor %}（<a href="https://www.mhlw.go.jp/stf/newpage_67729.html" rel="noopener">令和８年度診療報酬改定について</a>）</p>
+</div>

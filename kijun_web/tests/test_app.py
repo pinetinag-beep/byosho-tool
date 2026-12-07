@@ -582,6 +582,27 @@ def test_changes_report():
     assert f"/changes/report/{month}" in client.get("/changes").text
 
 
+def test_kijun_requirements():
+    """主な施設基準ページの要件の要約（kijun_req.py）：名簿の届出名称と一致し、全国のページに出て、都道府県のページからリンクされる。"""
+    import sqlite3
+    from kijun_web.kijun_req import KIJUN_REQ
+    con = sqlite3.connect(appmod.DB_PATH)
+    names = {r[0] for r in con.execute("SELECT name FROM kijun")}
+    missing = [n for n in KIJUN_REQ if n not in names]
+    assert not missing, missing   # 届出名称が名簿と食い違うと、ページに出なくなる
+    for n, req in KIJUN_REQ.items():
+        assert req["sources"] and all(u.startswith("https://www.mhlw.go.jp/") for _, u in req["sources"])
+        assert all(s in KIJUN_REQ for s in req["siblings"])
+    n = "回復期リハビリテーション病棟入院料１"
+    r = client.get(f"/kijun/{n}")
+    assert r.status_code == 200 and 'id="req"' in r.text and "実績指数" in r.text and "施設基準の要件" in r.text
+    pref = con.execute("""SELECT p.name FROM kijun_pref kp JOIN kijun k ON k.id = kp.kijun_id JOIN prefs p ON p.code = kp.pref_code
+                          WHERE k.name = ? LIMIT 1""", (n,)).fetchone()[0]
+    assert "#req" in client.get(f"/kijun/{n}/{pref}").text
+    assert 'id="req"' not in client.get("/kijun/" + con.execute(
+        "SELECT name FROM kijun WHERE name NOT IN (%s) LIMIT 1" % ",".join("?" * len(KIJUN_REQ)), list(KIJUN_REQ)).fetchone()[0]).text
+
+
 def test_changes_shika_yakkyoku():
     """歯科・薬局の新規届出・取り下げ（/shika/changes・/yakkyoku/changes）：件数・CSV・施設ページの「動き」・/shika/{id}と衝突しない。"""
     import sqlite3

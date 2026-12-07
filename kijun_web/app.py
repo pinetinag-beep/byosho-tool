@@ -32,6 +32,7 @@ from .sources import BASE as KOUSEIKYOKU_BASE, BUREAUS, MHLW_URLS
 from .specialties import build as build_specialties
 from . import yakkyoku as ymod
 from . import changes as cmod
+from .kijun_req import KIJUN_REQ
 from .kijun_desc import describe as kijun_describe
 
 HERE = Path(__file__).resolve().parent
@@ -1752,7 +1753,8 @@ def kijun_detail(request: Request, name: str):
     type_counts = {r["ftype"]: r["n"] for r in by_type}
     return render(request, "kijun.html", kj=kj, kd=kd, by_pref=by_pref, type_counts=type_counts, kubun=kubun,
                   kubun_pages=kubun_pages,
-                  hosp=hosp, rel=rel, desc=kijun_describe(kj["name"]), csv_url=_url("/search.csv", kx=name))
+                  hosp=hosp, rel=rel, desc=kijun_describe(kj["name"]), csv_url=_url("/search.csv", kx=name),
+                  req=KIJUN_REQ.get(kj["name"]))
 
 
 
@@ -1786,7 +1788,7 @@ def kijun_pref(request: Request, name: str, pref_name: str, page: int = Query(1,
         ex = _kijun_pref_extra(con, kj, pref) if page == 1 else None
     return render(
         request, "kijun_pref.html", kj=kj, pref=pref, rows=rows, total=total, page=page, pages=pages,
-        desc=kijun_describe(kj["name"]), ex=ex,
+        desc=kijun_describe(kj["name"]), ex=ex, req=KIJUN_REQ.get(kj["name"]),
         csv_url=_url("/search.csv", kx=name, pref=pref["code"]),
         page_url=lambda p: kijun_url(name, pref_name) + (f"?page={p}" if p > 1 else ""),
     )
@@ -2117,6 +2119,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-07", "主な施設基準（地域包括ケア病棟・回復期リハビリテーション病棟・地域包括医療病棟・緩和ケア病棟の入院料、急性期看護補助体制・医師事務作業補助体制・地域医療体制確保・感染対策向上の加算）のページに、告示・通知から主な要件をまとめて載せました。"),
     ("2026-12-07", "新規届出・取り下げの月ごとのまとめ（病院で新規が多かった届出・区分の変更・新規の届出が多かった病院など）を追加しました。"),
     ("2026-12-07", "検索結果に出すページを、病院・施設基準・地域のページに絞りました。診療所・歯科・薬局の個別ページは、これまでどおりサイト内の検索から使えます。"),
     ("2026-12-06", "病院のページに手術の実績・入院と退院の内訳を、入院基本料の区分ごとのページ（主な施設基準と届け出ている医療機関）を追加しました。"),
