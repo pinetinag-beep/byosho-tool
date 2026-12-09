@@ -153,26 +153,36 @@
 </ul>
 {% endif %}
 
+{% if b.staff %}
+<h3>医療職<small class="h-sub">病院全体・常勤</small></h3>
+<ul class="equip">{% for lab, n in b.staff %}<li><span>{{ lab }}</span><b>{{ "{:,}".format(n) }}人</b></li>{% endfor %}</ul>
+{% endif %}
+
 {% if b.wd %}{% set wd = b.wd %}
 <h3>病棟の職員<small class="h-sub">{{ wd.year }}年7月1日時点・常勤換算</small></h3>
 <ul class="equip">{% for t in wd.totals %}<li><span>{{ t.label }}</span><b>{{ t.n|num1 }}人</b>{% if t.per100 is not none %}<small>100床あたり {{ t.per100 }}人</small>{% endif %}</li>{% endfor %}</ul>
-<p class="muted small">その病棟で勤務時間の概ね8割以上働く職員（外来・手術室・複数の病棟を兼ねる職員は含まない）。常勤の人数＋非常勤の常勤換算。100床あたり＝人数÷許可病床数（{{ "{:,}".format(wd.beds) }}床）×100。</p>
+<p class="muted small">その病棟で勤務時間の概ね8割以上働く職員（外来・手術室・複数の病棟を兼ねる職員は含まない）。</p>
 
+{% if wd.cols %}
 <details class="wardlist" open>
   <summary>病棟ごとの職員・診療科（{{ wd.wards|length }}病棟）</summary>
-  <div class="table-wrap"><table class="wards" data-fold="8">
-    <thead><tr><th>病棟</th><th class="num">許可病床</th><th>主な診療科</th>{% for k, lab in wd.cols %}<th class="num">{{ lab }}</th>{% endfor %}<th class="num">1日平均の<br>入院患者数</th><th>建物</th></tr></thead>
+  <div class="yk-view wmode" role="group" aria-label="表示する数">
+    <button type="button" class="cur" data-wm="n" aria-pressed="true">人数</button><button type="button" data-wm="p" aria-pressed="false">100床あたり</button><button type="button" data-wm="z" aria-pressed="false">偏差値</button>
+  </div>
+  <div class="table-wrap"><table class="wards wtable" data-fold="8" data-mode="n">
+    <thead><tr><th>病棟</th><th class="num">許可病床</th>{% for k, lab in wd.cols %}<th class="num">{{ lab }}</th>{% endfor %}<th class="num">1日平均の<br>入院患者数</th><th>主な診療科</th><th>建物</th></tr></thead>
     <tbody>{% for w in wd.wards %}<tr>
-      <td><b>{{ w.ward }}</b><br><span class="muted small">{{ w.func or '—' }}・{{ w.fee or '—' }}</span>{% if w.n_cmp %}<br><a class="zcmp" href="{{ WARD_SCORE_URL }}">全国{{ "{:,}".format(w.n_cmp) }}病棟と比較</a>{% endif %}</td>
+      <td><b>{{ w.ward }}</b><br><span class="muted small">{{ w.fee or w.func or '—' }}</span>{% if w.n_cmp %}<span data-m="z" class="zcmp"><br>全国{{ "{:,}".format(w.n_cmp) }}病棟と比較</span>{% endif %}</td>
       <td class="num">{{ w.beds }}</td>
-      <td class="small">{{ w.dept or '—' }}</td>
-      {% for k, lab in wd.cols %}<td class="num">{% if w.staff[k] is not none %}{{ w.staff[k]|num1 }}人{% set p = w.per[k] %}{% if p is not none and w.staff[k] %}<br><small class="muted">100床 {{ p }}</small>{% endif %}{% if w.z[k] %}<br><a class="zval" href="{{ WARD_SCORE_URL }}">偏差値 {{ w.z[k] }}</a>{% endif %}{% else %}—{% endif %}</td>{% endfor %}
+      {% for k, lab in wd.cols %}<td class="num">{% if w.staff[k] is none %}—{% else %}<span data-m="n">{{ w.staff[k]|num1 }}</span><span data-m="p">{{ w.per[k] if w.per[k] is not none and w.staff[k] else 0 }}</span><span data-m="z">{% if w.z[k] %}<a class="zval" href="{{ WARD_SCORE_URL }}">{{ w.z[k] }}</a>{% else %}<span class="muted">—</span>{% endif %}</span>{% endif %}</td>{% endfor %}
       <td class="num">{{ w.daily if w.daily is not none else '—' }}</td>
-      <td class="small">{% if w.built %}{{ w.built }}年{% endif %}{% if w.built and w.structure %}<br>{% endif %}{{ w.structure }}</td>
+      <td class="small dept">{{ w.dept or '—' }}</td>
+      <td class="small bld">{% if w.built %}{{ w.built }}年{% endif %}{% if w.built and w.structure %}・{% endif %}{{ w.structure }}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  <p class="muted small">人数は常勤＋非常勤の常勤換算、「100床」は許可病床100床あたり。偏差値は同じ入院料の全国の病棟の中での位置で、50が真ん中です（<a href="{{ WARD_SCORE_URL }}">偏差値の計算方法</a>）。主な診療科は、病棟の5割を超える患者を診る診療科（無ければ患者の多い順に上位3つ）。1日平均の入院患者数＝在棟患者延べ数÷365（{{ wd.period }}）。建物は建築時期（増改築は面積の大きい方）と構造。</p>
+  <p class="muted small"><span data-wn="n">人数は常勤の人数＋非常勤の常勤換算。</span><span data-wn="p" hidden>許可病床100床あたりの人数（人数÷許可病床×100）。</span><span data-wn="z" hidden>同じ入院料の全国の病棟と比べた100床あたりの人数の位置で、50が真ん中（報告された人数の比較で、医療の質の評価ではありません）。「—」は比べる病棟が少ないなどで出していないもの。</span><a href="{{ WARD_SCORE_URL }}">計算方法</a>　1日平均の入院患者数＝在棟患者延べ数÷365（{{ wd.period }}）。</p>
 </details>
+{% endif %}
 
 {% if wd.rh %}
 <h3>リハビリテーション<small class="h-sub">{{ wd.period }}</small></h3>
@@ -214,7 +224,7 @@
 
 {% if plan %}
 <h3>休棟中の病棟・{{ plan.plan_year }}年の予定</h3>
-<p class="muted small">{% if plan.n_idle %}{{ plan.n_idle }}病棟が休棟中です。{% endif %}{% if plan.n_change %}{{ plan.n_change }}病棟が{{ plan.plan_year }}年7月1日に機能を変える予定です。{% endif %}矢印の左が{{ plan.year }}年7月1日の機能、右が{{ plan.plan_year }}年7月1日の予定です。病床機能報告で病院が報告した内容で、「稼動病床が0床の理由」は病院の記入のままです。</p>
+<p class="muted small">{% if plan.n_idle %}{{ plan.n_idle }}病棟が休棟中です。{% endif %}{% if plan.n_change %}{{ plan.n_change }}病棟が{{ plan.plan_year }}年7月1日に機能を変える予定です。{% endif %}矢印の左が{{ plan.year }}年7月1日の機能、右が{{ plan.plan_year }}年7月1日の予定（病院の報告のまま）。</p>
 <ul class="plan-list" data-ga-sec="facility_plan">{% for r in plan.rows %}
   <li><div class="pl-head"><b>{{ r.ward or '病棟' }}</b><span class="muted small">{{ r.beds }}床{% if r.kihon %}・{{ r.kihon }}{% endif %}</span></div>
     <div>{{ r.now }} → {% if r.plan != r.now %}<b>{{ r.plan }}</b>{% else %}{{ r.plan }}{% endif %}{% if r.kaigo %}（{{ r.kaigo }}）{% endif %}</div>
@@ -222,12 +232,9 @@
 </ul>
 {% endif %}
 
-{% if b.equipment or b.staff %}
-<h3>主な医療設備・医療職</h3>
-<ul class="equip">
-  {% for e in b.equipment %}<li><span>{{ e.label }}</span><b>{{ e.n }}台</b>{% if e.detail %}<small>{{ e.detail }}</small>{% endif %}</li>{% endfor %}
-  {% for lab, n in b.staff %}<li><span>常勤{{ lab }}</span><b>{{ "{:,}".format(n) }}人</b></li>{% endfor %}
-</ul>
+{% if b.equipment %}
+<h3>主な医療設備</h3>
+<ul class="equip">{% for e in b.equipment %}<li><span>{{ e.label }}</span><b>{{ e.n }}台</b>{% if e.detail %}<small>{{ e.detail }}</small>{% endif %}</li>{% endfor %}</ul>
 {% endif %}
 
 {% if b.surg %}{% set sg = b.surg %}
@@ -253,14 +260,22 @@
   <li><span>予定外の救急医療入院</span><b>{{ "{:,}".format(fl.emerg) }}人</b></li>
   {% if fl.births or fl.births_masked %}<li><span>分娩件数</span><b>{% if fl.births %}{{ "{:,}".format(fl.births) }}件{% if fl.births_masked %}＋{% endif %}{% else %}＊{% endif %}</b>{% if fl.births_masked %}<small>{% if fl.births %}＋は10件以下で公表されていない病棟があるもの{% else %}年間10件以下{% endif %}</small>{% endif %}</li>{% endif %}
 </ul>
+<div class="flow-tables">
 {% if fl.dis_total %}
-<p class="small" style="margin:.6em 0 .2em">病棟から退院した患者の行き先（{{ "{:,}".format(fl.dis_total) }}人）</p>
-<ul class="bedlegend">{% for x in fl.dis %}<li class="{% if not x.n %}zero{% endif %}">{{ x.label }} <b>{{ "{:,}".format(x.n) }}</b>人<span class="muted">（{{ x.pct }}%）</span></li>{% endfor %}</ul>
+<div class="table-wrap"><table class="near">
+  <thead><tr><th>退院した患者の行き先</th><th class="num">人数</th><th class="num">割合</th></tr></thead>
+  <tbody>{% for x in fl.dis %}<tr><td>{{ x.label }}</td><td class="num">{{ "{:,}".format(x.n) }}</td><td class="num">{{ x.pct }}%</td></tr>{% endfor %}
+  <tr class="sum"><td>計</td><td class="num">{{ "{:,}".format(fl.dis_total) }}</td><td></td></tr></tbody>
+</table></div>
 {% endif %}
 {% if b.wd and b.wd.home %}
-<p class="small" style="margin:.6em 0 .2em">退院した患者の退院後1か月以内の在宅医療の予定（{{ "{:,}".format(b.wd.home_total) }}人）</p>
-<ul class="bedlegend">{% for x in b.wd.home %}<li class="{% if not x.n %}zero{% endif %}">{{ x.label }} <b>{{ "{:,}".format(x.n) }}</b>人<span class="muted">（{{ x.pct }}%）</span></li>{% endfor %}</ul>
+<div class="table-wrap"><table class="near">
+  <thead><tr><th>退院後1か月以内の在宅医療の予定</th><th class="num">人数</th><th class="num">割合</th></tr></thead>
+  <tbody>{% for x in b.wd.home %}<tr><td>{{ x.label }}</td><td class="num">{{ "{:,}".format(x.n) }}</td><td class="num">{{ x.pct }}%</td></tr>{% endfor %}
+  <tr class="sum"><td>計</td><td class="num">{{ "{:,}".format(b.wd.home_total) }}</td><td></td></tr></tbody>
+</table></div>
 {% endif %}
+</div>
 <p class="muted small">各病棟の数の合計（院内の転棟は含みません）。</p>
 {% endif %}
 

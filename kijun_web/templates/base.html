@@ -181,6 +181,19 @@ if (/(^|\.)medilenz\.jp$/.test(location.hostname)) {
     document.querySelectorAll(".fold-more").forEach(function (b) { b.remove(); });
   };
 })();
+/* 病棟ごとの職員の表：人数／100床あたり／偏差値の切り替え（セルに3つとも入れておき、選んだものだけ見せる） */
+document.querySelectorAll(".wmode").forEach(function (g) {
+  var wrap = g.parentElement, t = wrap.querySelector("table[data-mode]");
+  if (!t) return;
+  g.querySelectorAll("button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      t.dataset.mode = b.dataset.wm;
+      g.querySelectorAll("button").forEach(function (x) { x.classList.toggle("cur", x === b); x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      wrap.querySelectorAll("[data-wn]").forEach(function (x) { x.hidden = x.dataset.wn !== b.dataset.wm; });
+      if (window.gtag) gtag("event", "ward_metric", { metric: b.dataset.wm });
+    });
+  });
+});
 /* 医療機関ページのPDF（押された数を数える） */
 document.querySelectorAll("[data-pdf]").forEach(function (a) {
   a.addEventListener("click", function () { if (window.gtag) gtag("event", "pdf_download", { link_url: a.getAttribute("href") }); });

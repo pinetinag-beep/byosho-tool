@@ -897,3 +897,19 @@ table.wards td.small { min-width: 9em; }
 table.wards a.zval, table.wards a.zcmp { font-size: 0.78rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
 table.wards a.zcmp { font-weight: 400; }
 table.wards a.zval:hover, table.wards a.zcmp:hover { text-decoration: underline; }
+
+/* 病棟ごとの職員の表：人数／100床あたり／偏差値のどれか1つだけ見せる */
+.wmode { margin: 10px 0 8px; }
+table.wtable[data-mode="n"] [data-m]:not([data-m="n"]),
+table.wtable[data-mode="p"] [data-m]:not([data-m="p"]),
+table.wtable[data-mode="z"] [data-m]:not([data-m="z"]) { display: none; }
+table.wtable td.dept { min-width: 16em; }
+table.wtable td.bld { min-width: 0; white-space: nowrap; }
+table.wtable td:first-child, table.wtable th:first-child { min-width: 9em; }
+table.wtable a.zval { font-size: inherit; font-weight: 700; }
+table.wtable .zcmp { font-size: 0.78rem; color: var(--ink-muted); }
+/* 入院と退院：退院先と在宅医療の予定の表を横に並べる */
+.flow-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 10px; }
+.flow-tables .table-wrap { margin: 0; }
+.flow-tables tr.sum td { font-weight: 700; }
+@media (max-width: 768px) { .flow-tables { grid-template-columns: 1fr; } }

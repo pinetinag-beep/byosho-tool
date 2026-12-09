@@ -955,7 +955,7 @@ def test_facility_surgery_and_patient_flow():
     h = client.get("/facility/390110406").text   # 近森病院（高知）
     assert "手術の実績（令和6年4月〜令和7年3月）" in h and "6,816件" in h and "部位ごとの手術の件数" in h
     assert "入院と退院（令和6年4月〜令和7年3月）" in h and "家庭へ退院" in h and "予定外の救急医療入院" in h
-    assert "非常勤 8.6人（常勤換算）" in h and "常勤診療放射線技師" in h
+    assert "非常勤 8.6人（常勤換算）" in h and "医療職<small class=\"h-sub\">病院全体・常勤" in h and "診療放射線技師" in h
     assert client.get("/facility/390110406.pdf").status_code == 200
 
 
@@ -1040,7 +1040,8 @@ def test_facility_ward_detail():
 def test_ward_score():
     """病棟の職員の偏差値：同じ入院料の全国の病棟と比べた位置。数字から計算方法（/method#ward-score）へリンク。"""
     h = client.get("/facility/390113756").text
-    assert 'href="/method#ward-score">偏差値 ' in h and "病棟と比較" in h and "偏差値の計算方法" in h
+    assert 'class="zval" href="/method#ward-score">' in h and "病棟と比較" in h and 'data-wm="z"' in h
+    assert 'data-mode="n"' in h and '<span data-m="p">' in h   # 人数／100床あたり／偏差値を切り替え、1セル1つの数字
     m = client.get("/method").text
     assert 'id="ward-score"' in m and "四分位範囲÷1.349" in m and "急性期一般入院料1" in m
     assert "医療の内容や質を評価するものではありません" in m

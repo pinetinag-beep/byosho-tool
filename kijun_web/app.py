@@ -1673,8 +1673,8 @@ def _ward_detail_ctx(con, code: str, year: int) -> dict | None:
         x["pct"] = round(x["n"] / home_tot * 100, 1) if home_tot else 0
     totals = [{"label": lab, "n": round(tot[k], 1), "per100": _per100(tot[k], beds_all)}
               for k, lab in WARD_STAFF if tot[k]]
-    # 病棟ごとの表の職種の列：看護師・准看護師・看護補助者はいつも、ほかの職種はこの病院のどこかの病棟にいる時だけ
-    cols = [(k, lab) for k, lab in WARD_STAFF if k in ("ns", "jn", "ah") or tot[k]]
+    # 病棟ごとの表の職種の列：この病院のどこかの病棟にいる職種だけ（職種はまとめない）
+    cols = [(k, lab) for k, lab in WARD_STAFF if tot[k]]
     # 看護必要度は、この病院のどの病棟にも値が無い項目（例：令和6年度改定でB得点を使わなくなった基準）の列を出さない
     nd_cols = [i for i in range(6) if any((x["vals"][i] or 0) > 0 for x in nd)]
     for x in nd:
