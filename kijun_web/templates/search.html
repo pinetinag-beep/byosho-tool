@@ -76,7 +76,7 @@
 {%- endmacro %}
 {% set item_cols = table_cols|length <= 12 %}
 {% if cond.sort %}{% set sl = {"name": "医療機関名", "n_kijun": "届出数"} %}{% for h in hosp_cols %}{% set _ = sl.update({h.col: h.label}) %}{% endfor %}
-{% if sl.get(cond.sort) %}<p class="small muted sort-note">並び順：{{ sl[cond.sort] }}の{% if cond.sort == "name" %}{{ "昇順" if cond.order == "asc" else "降順" }}{% else %}{{ "少ない順" if cond.order == "asc" else "多い順" }}{% endif %}{% if cond.sort not in ("name", "n_kijun") %}（値の無い医療機関は最後）{% endif %}　<a href="{{ sort_url('', '') }}" rel="nofollow">元の並び順に戻す</a></p>{% endif %}{% endif %}
+{% if sl.get(cond.sort) %}<p class="small muted sort-note">並び順：{{ sl[cond.sort] }}{{ "：" if cond.sort.startswith("r_") else "の" }}{% if cond.sort == "name" %}{{ "昇順" if cond.order == "asc" else "降順" }}{% elif cond.sort.startswith("r_") %}{{ "無しを先" if cond.order == "asc" else "有りを先" }}{% else %}{{ "少ない順" if cond.order == "asc" else "多い順" }}{% endif %}{% if cond.sort not in ("name", "n_kijun") %}（値の無い医療機関は最後）{% endif %}　<a href="{{ sort_url('', '') }}" rel="nofollow">元の並び順に戻す</a></p>{% endif %}{% endif %}
 <div class="table-wrap">
 <table class="results">
   <thead><tr>
@@ -119,7 +119,7 @@
 {% else %}
 <p class="note">条件に合う医療機関は見つかりませんでした。届出項目を「いずれか」にする、地域を広げるなどして探してみてください。</p>
 {% endif %}
-{% if hosp_cols %}<p class="note small">病床・職員・実績は{{ reiwa(meta.hstats_byosho_year|int) }}（手術などの件数は前年度の実績）、DPCは{{ reiwa(meta.hstats_dpc_year|int) }}、紹介率は{{ reiwa(meta.hstats_gairai_year|int) }}の値。{% if has_occ %}病床稼働率＝在棟延べ数÷（許可病床数×365）。{% endif %}{% if has_ward_staff %}病棟の職員は7月1日時点でその病棟で勤務時間の概ね8割以上働く職員（常勤＋非常勤の常勤換算）、100床あたり＝人数÷病棟の許可病床数×100。{% endif %}「—」は報告・公表されていない値で、病床・実績を条件にすると結果に出ません。</p>{% endif %}
+{% if hosp_cols %}<p class="note small">病床・職員・実績は{{ reiwa(meta.hstats_byosho_year|int) }}（手術などの件数は前年度の実績）、DPCは{{ reiwa(meta.hstats_dpc_year|int) }}、紹介率は{{ reiwa(meta.hstats_gairai_year|int) }}の値。{% if has_occ %}病床稼働率＝在棟延べ数÷（許可病床数×365）。{% endif %}{% if hosp_cols|selectattr("unit", "equalto", "")|list %}救急・承認は病院が報告した認定・承認の有無（○が有り）。{% endif %}{% if has_ward_staff %}病棟の職員は7月1日時点でその病棟で勤務時間の概ね8割以上働く職員（常勤＋非常勤の常勤換算）、100床あたり＝人数÷病棟の許可病床数×100。{% endif %}「—」は報告・公表されていない値で、病床・実績を条件にすると結果に出ません。</p>{% endif %}
 {% if total %}{% include "_survey_inline.html" %}{% endif %}
 {% include "_ad.html" %}
 {% endblock %}

@@ -39,6 +39,7 @@ SRC = ROOT / "shisetsu_kijun_cache.parquet"
 BYOSHO = ROOT / "data_cache.parquet"
 WARDS = ROOT / "ward_cache.parquet"
 BYOSHO_PLAN = ROOT / "byosho_plan_cache.parquet"   # 病棟ごとの翌年の予定・休棟中・稼動0床の理由（build_byosho_plan.py）
+BYOSHO_ROLE = ROOT / "byosho_role_cache.parquet"   # 病院票の救急の認定・告示、特定機能病院・地域医療支援病院の承認（build_byosho_role.py）
 WARD_DETAIL = ROOT / "byosho_ward_detail_cache.parquet"   # 病棟ごとの職員数・診療科・建物・必要度・リハビリ（build_byosho_ward_detail.py）
 SURGERY = ROOT / "surgery_cache.parquet"   # 病床機能報告の様式2（手術）。報告年度は病床機能報告と同じラベル
 FETCHED = ROOT / "shisetsu_raw" / "fetched.json"
@@ -574,6 +575,9 @@ def _build_byosho(con) -> int:
         bp = pd.read_parquet(BYOSHO_PLAN)
         bp.to_sql("byosho_plan", con, index=False)
         con.execute("CREATE INDEX ix_bp ON byosho_plan(code)")
+    if BYOSHO_ROLE.exists():
+        pd.read_parquet(BYOSHO_ROLE).to_sql("byosho_role", con, index=False)
+        con.execute("CREATE INDEX ix_br ON byosho_role(code, year)")
     if WARD_DETAIL.exists():
         wd = pd.read_parquet(WARD_DETAIL)
         for c in wd.columns:
@@ -656,6 +660,8 @@ def _build_hstats(con) -> int:
                        CASE WHEN SUM(beds) > 0 THEN ROUND(SUM(ah_f + ah_p) * 100.0 / SUM(beds), 1) END AS w_ah100
                 FROM byosho_wdetail GROUP BY code, year)""") if "byosho_wdetail" in have else
             "(SELECT NULL AS code, NULL AS year, " + ", ".join(f"NULL AS w_{k}" for k in wprofs) + ", NULL AS w_ns100, NULL AS w_ah100)")
+    role = ("byosho_role" if "byosho_role" in have else
+            "(SELECT NULL AS code, NULL AS year, NULL AS sanji, NULL AS niji, NULL AS kokuji, NULL AS tokutei, NULL AS chiiki)")
     surg = "byosho_surg" if "byosho_surg" in have else "(SELECT NULL AS code, NULL AS year, NULL AS 手術総数, NULL AS 全身麻酔手術数, NULL AS ロボット支援手術数)"
     con.execute(f"""
         CREATE TABLE hstats AS
@@ -677,6 +683,7 @@ def _build_hstats(con) -> int:
                CASE WHEN s."ロボット支援手術数" >= 0 THEN s."ロボット支援手術数" END AS surg_robot,
                w.births AS births, w.emerg AS emerg,
                {wcols},
+               r.sanji AS r_sanji, r.niji AS r_niji, r.kokuji AS r_kokuji, r.tokutei AS r_tokutei, r.chiiki AS r_chiiki,
                d."件数_総数" AS dpc_total, d."件数_手術有" AS dpc_surg,
                d."件数_化学療法有" AS dpc_chemo, d."件数_放射線療法有" AS dpc_rad,
                d."件数_救急車搬送有" AS dpc_amb, d."件数_全身麻酔" AS dpc_ga,
@@ -688,6 +695,7 @@ def _build_hstats(con) -> int:
                           SUM(CASE WHEN 分娩件数 > 0 THEN 分娩件数 END) AS births
                    FROM byosho_ward GROUP BY code, year) w ON w.code = b.code AND w.year = b.year
         LEFT JOIN {wdet} wd ON wd.code = b.code AND wd.year = b.year
+        LEFT JOIN {role} r ON r.code = b.code AND r.year = b.year
         LEFT JOIN dpc_hosp d ON d.code = b.code AND d.year = ?
         LEFT JOIN gairai g ON g.facility_id = f.id AND g.year = ? AND g.n_first > 0
         WHERE f.byosho_code IS NOT NULL""", (by, dy, gy))

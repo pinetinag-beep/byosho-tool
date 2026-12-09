@@ -244,6 +244,9 @@ H_FUNCS = [("hk", "b_hk", "高度急性期"), ("ak", "b_ak", "急性期"), ("kf"
 H_EQUIP = [("ct", "ct", "CT"), ("ct64", "ct64", "CT（64列以上）"), ("mri", "mri", "MRI"), ("mri3t", "mri3t", "MRI（3T以上）"),
            ("pet", "pet", "PET（PET-CT・PET-MRIを含む）"), ("angio", "angio", "血管連続撮影装置"),
            ("robot", "robot", "手術支援ロボット（ダビンチ等）"), ("imrt", "imrt", "IMRT（強度変調放射線治療）")]
+# 救急の認定・告示と、特定機能病院・地域医療支援病院の承認（病床機能報告の病院票。病院の報告の「有り」）
+H_ROLE = [("sanji", "r_sanji", "三次救急医療施設"), ("niji", "r_niji", "二次救急医療施設"), ("kokuji", "r_kokuji", "救急告示病院"),
+          ("tokutei", "r_tokutei", "特定機能病院"), ("chiiki", "r_chiiki", "地域医療支援病院")]
 H_NUMS = [  # (パラメータ, hstats の列, 表示名, 単位)
     ("amb", "amb", "救急車の受入件数", "件"), ("dpc", "dpc_total", "DPC退院患者数", "件"),
     ("dsurg", "dpc_surg", "DPC手術ありの件数", "件"), ("ref", "referral", "紹介率", "%"),
@@ -277,7 +280,7 @@ H_ADD = [
     ("実績", "dga", "dpc_ga", "DPC全身麻酔", "件"), ("実績", "dchemo", "dpc_chemo", "DPC化学療法あり", "件"),
     ("実績", "drad", "dpc_rad", "DPC放射線療法あり", "件"), ("実績", "damb", "dpc_amb", "DPC救急車搬送あり", "件"),
     ("実績", "ref", "referral", "紹介率", "%"), ("実績", "bref", "back_ref", "逆紹介率", "%"),
-]
+] + [("救急・承認", k, col, n, "") for k, col, n in H_ROLE]   # 単位が空の列は「○」で表す
 H_ADD_KEYS = {k for _, k, _, _, _ in H_ADD}
 # 検索結果を並べ替えられる列（hstats の列・届出数・医療機関名）
 SORT_COLS = {col for _, _, col, _, _ in H_ADD} | {"n_kijun", "name"}
@@ -320,6 +323,7 @@ class Cond:
     bmax: float | None = None  # 許可病床数の上限
     funcs: list[str] = field(default_factory=list)   # 持っている病床機能（H_FUNCS のキー。いずれも持つ）
     eqs: list[str] = field(default_factory=list)     # 持っている設備（H_EQUIP のキー。いずれも持つ）
+    roles: list[str] = field(default_factory=list)   # 救急の認定・告示、承認（H_ROLE のキー。いずれも当てはまる）
     nums: dict = field(default_factory=dict)         # 実績の下限（H_NUMS のキー → 値）
     adds: list[str] = field(default_factory=list)    # 結果・CSVに足す列（H_ADD のキー。絞り込みには使わない）
     sort: str = ""             # 並べ替える列（SORT_COLS）。空なら都道府県・種類・名前の順
@@ -370,6 +374,7 @@ class Cond:
             bmax=_pos_num(qp.get("bmax")),
             funcs=[v for v in dict.fromkeys(qp.getlist("fn")) if v in {k for k, _, _ in H_FUNCS}],
             eqs=[v for v in dict.fromkeys(qp.getlist("eq")) if v in {k for k, _, _ in H_EQUIP}],
+            roles=[v for v in dict.fromkeys(qp.getlist("role")) if v in {k for k, _, _ in H_ROLE}],
             nums={k: n for k, _, _, _ in H_NUMS if (n := _pos_num(qp.get(k))) is not None},
             # 前に PT・OT・ST を1列にまとめていた wreh は、3つの列として読む（古いURL）
             adds=[v for v in dict.fromkeys(x for a in qp.getlist("add") for x in (("wpt", "wot", "wst") if a == "wreh" else (a,)))
@@ -392,7 +397,7 @@ class Cond:
             pairs.append(("mode", "or"))
         pairs += [("k", self.k), ("kx", self.kx)]
         pairs += [("bmin", _fmt_num(self.bmin)), ("bmax", _fmt_num(self.bmax))]
-        pairs += [("fn", f) for f in self.funcs] + [("eq", e) for e in self.eqs]
+        pairs += [("fn", f) for f in self.funcs] + [("eq", e) for e in self.eqs] + [("role", r) for r in self.roles]
         pairs += [(k, _fmt_num(v)) for k, v in self.nums.items()]
         if add:
             pairs += [("add", a) for a in self.adds]
@@ -418,7 +423,7 @@ class Cond:
     @property
     def has_hosp(self) -> bool:
         """病床・設備・実績の条件があるか。"""
-        return bool(self.bmin is not None or self.bmax is not None or self.funcs or self.eqs or self.nums)
+        return bool(self.bmin is not None or self.bmax is not None or self.funcs or self.eqs or self.roles or self.nums)
 
     @property
     def hosp_labels(self) -> list[str]:
@@ -432,6 +437,8 @@ class Cond:
         out += [f"{names[f]}の病床あり" for f in self.funcs]
         names = dict((k, n) for k, _, n in H_EQUIP)
         out += [f"{names[e]}あり" for e in self.eqs]
+        names = dict((k, n) for k, _, n in H_ROLE)
+        out += [names[r] for r in self.roles]
         for k, _, n, unit in H_NUMS:
             if k in self.nums:
                 out.append(f"{n} {_fmt_num(self.nums[k])}{unit}以上")
@@ -460,6 +467,8 @@ def _hosp_sql(c: Cond) -> tuple[str, list]:
     w += [f"{cols[f]} > 0" for f in c.funcs]
     cols = dict((k, col) for k, col, _ in H_EQUIP)
     w += [f"{cols[e]} > 0" for e in c.eqs]
+    cols = dict((k, col) for k, col, _ in H_ROLE)
+    w += [f"{cols[r]} = 1" for r in c.roles]
     cols = dict((k, col) for k, col, _, _ in H_NUMS)
     for k, v in c.nums.items():
         w.append(f"{cols[k]} >= ?"); p.append(v)
@@ -474,6 +483,7 @@ def _hosp_cols(c: Cond) -> list[dict]:
         cols = [{"col": "beds", "label": "許可病床数", "unit": "床"}]
         cols += [{"col": col, "label": f"{n}の病床数", "unit": "床"} for k, col, n in H_FUNCS if k in c.funcs]
         cols += [{"col": col, "label": n, "unit": "台"} for k, col, n in H_EQUIP if k in c.eqs]
+        cols += [{"col": col, "label": n, "unit": ""} for k, col, n in H_ROLE if k in c.roles]
         cols += [{"col": col, "label": n, "unit": unit} for k, col, n, unit in H_NUMS if k in c.nums]
     have = {x["col"] for x in cols}
     for _, k, col, n, unit in H_ADD:
@@ -512,6 +522,8 @@ def _hosp_values(con, ids: list[str] | None, where: str = "", params: list | Non
 def _hosp_fmt(v, unit: str) -> str:
     if v is None:
         return ""
+    if unit == "":   # 救急の認定・承認などの有無
+        return "○" if v else "－"
     if unit == "%":
         return f"{v:.1f}"
     return f"{int(v):,}" if float(v).is_integer() else str(v)
@@ -765,7 +777,7 @@ def _cond_table_ctx(con) -> dict:
 def _hosp_counts(con) -> dict[str, int]:
     """条件表の病床機能・設備のチェックボックスに添える件数（その病床・設備がある病院の数）。"""
     try:
-        cols = [col for _, col, _ in H_FUNCS] + [col for _, col, _ in H_EQUIP]
+        cols = [col for _, col, _ in H_FUNCS] + [col for _, col, _ in H_EQUIP] + [col for _, col, _ in H_ROLE]
         r = con.execute("SELECT " + ", ".join(f"SUM({c} > 0) AS {c}" for c in cols) + ", COUNT(*) AS n FROM hstats").fetchone()
     except sqlite3.OperationalError:
         return {}
@@ -1031,7 +1043,7 @@ def _csv_response(header: list[str], rows, filename: str, hosp_years: dict | Non
                         "区分が分からない届出は結果に含まれません"])
         if hosp_years:
             by, dy, gy = (hosp_years.get(f"hstats_{k}_year", "") for k in ("byosho", "dpc", "gairai"))
-            w.writerow([f"病床・職員・設備・救急車の受入件数：厚生労働省「病床機能報告」（{reiwa(int(by)) if by else ''}）、"
+            w.writerow([f"病床・職員・設備・救急車の受入件数・救急の認定・告示と承認（病院の報告）：厚生労働省「病床機能報告」（{reiwa(int(by)) if by else ''}）、"
                         f"DPC：厚生労働省「{dpc_source(int(dy)) if dy else 'DPC退院患者調査'}」、"
                         f"紹介率・逆紹介率：厚生労働省「外来機能報告」（{reiwa(int(gy)) if gy else ''}）を加工して作成。"
                         "病床機能報告に載っていない医療機関（多くの診療所）は空欄で、病床・設備・実績を条件にした場合は結果に含まれません"])
@@ -1095,7 +1107,7 @@ def search_csv(request: Request):
     if hcols:
         # 病床・設備・実績の列（条件に使った値と「列を追加する」で選んだ値）を足す
         hv = _hosp_values(con, None, where, params)
-        header = header + [f"{h['label']}（{h['unit']}）" for h in hcols]
+        header = header + [f"{h['label']}（{h['unit']}）" if h["unit"] else h["label"] for h in hcols]
         rows = ([*r[1:]] + [_csv_num(hv.get(r[0]), h["col"]) for h in hcols] for r in rows)
     else:
         rows = (r[1:] for r in rows)
@@ -1114,6 +1126,8 @@ def _csv_num(r, col):
     if r is None or r[col] is None:
         return ""
     v = r[col]
+    if col.startswith("r_"):   # 救急の認定・承認などは病院票の書き方のまま
+        return "有り" if v else "無し"
     return round(v, 1) if not float(v).is_integer() else int(v)
 
 
@@ -1206,9 +1220,12 @@ def _facility_data(con, fid: str) -> dict:
            WHERE x.facility_id = ? ORDER BY COALESCE(i.id, 1e9), x.start_date""",
         (fid,),
     )]
+    b = _byosho_ctx(con, f["byosho_code"])
+    if b:
+        b["roles"] = _role_ctx(con, b["code"], b["year"], f["pref_code"])
     return {"f": f, "filings": filings,
             "pref": con.execute("SELECT * FROM prefs WHERE code = ?", (f["pref_code"],)).fetchone(),
-            "byosho": _byosho_ctx(con, f["byosho_code"]), "dpc": _dpc_ctx(con, f["byosho_code"]),
+            "byosho": b, "dpc": _dpc_ctx(con, f["byosho_code"]),
             "gairai": _gairai_ctx(con, fid), "kd": _kdiff_rows(con, "facility_id = ?", (fid,)),
             "navi": navi_ctx(con, fid), "work_env": _work_env(filings), "plan": _plan_ctx(con, f["byosho_code"])}
 
@@ -1754,7 +1771,7 @@ def _byosho_ctx(con, code: str | None) -> dict | None:
         "ambulance": _num(x["救急搬送件数"]),
     } for x in rows]
     return {
-        "year": r["year"], "label": reiwa(r["year"]), "period": jperiod(r["year"]), "name": r["name"], "total": total,
+        "code": code, "year": r["year"], "label": reiwa(r["year"]), "period": jperiod(r["year"]), "name": r["name"], "total": total,
         "funcs": funcs, "occ": _occupancy(r), "doctors": _num(r["常勤医師数"]), "nurses": _num(r["常勤看護師数"]),
         "ambulance": _num(r["救急搬送件数"]), "equipment": equipment, "wards": wards, "mix": _ward_mix(wards), "trend": trend,
         "years": f"{reiwa(rows[0]['year'])}〜{reiwa(r['year'])}" if len(rows) > 1 else reiwa(r["year"]),
@@ -1765,6 +1782,30 @@ def _byosho_ctx(con, code: str | None) -> dict | None:
         "doctors_p": _dec(_col(r, "非常勤医師数")), "nurses_p": _dec(_col(r, "非常勤看護師数")),
         "surg": surg, "flow": _flow_ctx(con, code, r["year"]), "wd": _ward_detail_ctx(con, code, r["year"]),
     }
+
+
+def _role_ctx(con, code: str, year: int, pref_code: str) -> dict | None:
+    """救急の認定・告示と、特定機能病院・地域医療支援病院の承認（病床機能報告の病院票。病院の報告のまま）。
+    当てはまるものごとに、同じ都道府県で同じく当てはまる病院の数（検索結果へのリンクに添える）。"""
+    try:
+        r = con.execute("SELECT * FROM byosho_role WHERE code = ? AND year = ?", (code, year)).fetchone()
+    except sqlite3.OperationalError:   # 病院票を入れていない古いDB
+        return None
+    if not r:
+        return None
+    by = con.execute("SELECT value FROM meta WHERE key = 'hstats_byosho_year'").fetchone()
+    same_year = by and str(by[0]) == str(year)   # 件数は hstats（最新年度）で数えるので、年度が同じ時だけ
+    out = {"emerg": [], "approve": []}
+    for k, col, name in H_ROLE:
+        if not r[k]:
+            continue
+        n = None
+        if same_year:
+            n = con.execute(f"""SELECT COUNT(*) FROM hstats h JOIN facilities f ON f.id = h.facility_id
+                                WHERE f.pref_code = ? AND h.{col} = 1""", (pref_code,)).fetchone()[0]
+        x = {"key": k, "name": name, "n": n, "href": "/search?" + urlencode([("pref", pref_code), ("role", k)])}
+        out["emerg" if k in ("sanji", "niji", "kokuji") else "approve"].append(x)
+    return out
 
 
 # ── 外来機能報告（厚生労働省）。病院・診療所のページに出す ─────────────
@@ -1818,7 +1859,7 @@ def dpc_source(year: int) -> str:
     return f"{reiwa(year)}{name}「退院患者調査」"
 
 
-templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS)
+templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_role=H_ROLE)
 
 
 def _dpc_kind(t: str | None) -> str:
@@ -2283,6 +2324,8 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-09", "病院のページの概要に、救急の認定・告示（三次救急医療施設・二次救急医療施設・救急告示病院）と承認（特定機能病院・地域医療支援病院）を追加しました（病床機能報告の病院票の、病院の報告のまま）。押すと同じ都道府県の一覧に移り、トップの条件と検索結果の「列を追加する」でも使えます。"),
+    ("2026-12-09", "スマホで見た時の施設基準の届出一覧を、1つの届出ずつ詰めた形にしました（いわき市医療センターで画面の長さが約半分に）。"),
     ("2026-12-09", "病院のページを、知りたいことごとのタブ（概要・診療実績・職員・病棟・施設基準・診療時間）に組み直しました。概要に主な数字と病棟の構成（入院料ごとの病棟数・許可病床数）を、データの下に「似ている医療機関」への案内を置きました。PDFも同じ並びです。"),
     ("2026-12-09", "【訂正】施設基準の届出一覧の「病棟・病床」で、名簿に単位付きで載っている値に単位を重ねて「538床床」「13棟病棟」のように表示していた誤りを直しました（約1万7千件の届出）。"),
     ("2026-12-09", "病院のページの病棟ごとの職員に、同じ入院料の全国の病棟と比べた100床あたりの人数の位置（偏差値。中央値と四分位範囲で計算）を追加しました。計算方法は「データの作り方と精度」に載せています。"),

@@ -217,7 +217,12 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
     if b:
         story.append(_p("概要", S_H2))
         story.append(_p(f"{b['label']}（{b['year']}年7月1日時点）の病床機能報告による。", S_SMALL))
-        st = sg["total"] if sg and sg["year"] == b["year"] else None
+        rl = b.get("roles")
+        if rl:
+            story.append(_p("救急：" + ("・".join(x["name"] for x in rl["emerg"]) or "認定・告示なし")
+                            + ("　承認：" + "・".join(x["name"] for x in rl["approve"]) if rl["approve"] else "")
+                            + "（病院の報告）", S_P))
+        st =sg["total"] if sg and sg["year"] == b["year"] else None
         story.append(_facts([("許可病床数", _num(b["total"], " 床")),
                              ("病床稼働率 ※", f"{b['occ']} %" if b["occ"] is not None else "—"),
                              ("常勤医師数", _num(b["doctors"], " 人")), ("常勤看護師数", _num(b["nurses"], " 人")),

@@ -76,6 +76,12 @@
       </div></td>
     </tr>
     <tr>
+      <th scope="row">救急・承認<small>病院の報告</small></th>
+      <td><div class="ct-checks">
+        {% for k, col, name in h_role %}<label><input type="checkbox" name="role" value="{{ k }}" {% if k in cond.roles %}checked{% endif %}>{{ name }}<small>{{ "{:,}".format(hosp_counts.get(col, 0)) }}</small></label>{% endfor %}
+      </div></td>
+    </tr>
+    <tr>
       <th scope="row">実績<small>年間・以上</small></th>
       <td><div class="ct-nums">
         {% for k, col, name, unit in h_nums %}<label><span>{{ name }}</span><input type="number" name="{{ k }}" min="0" step="{{ '0.1' if unit == '%' else '1' }}" inputmode="decimal" value="{{ fmt_num(cond.nums[k]) if k in cond.nums else '' }}"><em>{{ unit }}以上</em></label>{% endfor %}
@@ -231,7 +237,7 @@
     const exs = n("input[name=nx]") + n("input[name=nkb]");
     if (exs) parts.push(`届け出ていない ${exs}`);
     if (document.getElementById("ct-q").value.trim()) parts.push("名前・住所");
-    const hosp = n("input[name=fn]") + n("input[name=eq]") +
+    const hosp = n("input[name=fn]") + n("input[name=eq]") + n("input[name=role]") +
       [...form.querySelectorAll("#ct-hosp input[type=number]")].filter((i) => i.value !== "").length;
     if (hosp) parts.push(`病床・設備・実績 ${hosp}`);
     bar.textContent = parts.length ? "選択中：" + parts.join("・") : "条件の指定なし（すべての医療機関）";

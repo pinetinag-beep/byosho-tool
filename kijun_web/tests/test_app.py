@@ -1081,3 +1081,34 @@ def test_search_add_ward_staff_columns():
     h = client.get("/search?pref=39&add=wreh").text
     assert "病棟の理学療法士（常勤換算）" in h and "病棟の作業療法士（常勤換算）" in h and "病棟の言語聴覚士（常勤換算）" in h
     assert "理学療法士・作業療法士・言語聴覚士" not in h
+
+
+def test_facility_roles_and_search():
+    """概要に救急の認定・告示と承認（病床機能報告の病院票、病院の報告）を出し、押すと同じ県の一覧へ。
+    ページに書いた件数と、検索結果の件数が一致する。"""
+    html = client.get("/facility/390110406").text   # 近森病院
+    ov = html[html.index('data-panel="overview"'):html.index('data-panel="care"')]
+    m = re.search(r'<a class="role" href="/search\?pref=39&amp;role=sanji"[^>]*>三次救急医療施設<small>高知県内 (\d+)件', ov)
+    assert m, "三次救急の表示がない"
+    assert "地域医療支援病院" in ov
+    res = client.get("/search?pref=39&role=sanji").text
+    assert f'<div class="count">{m.group(1)} 件' in res
+    assert "三次救急医療施設" in res and "○" in res
+    # 条件表にも出る
+    assert 'name="role" value="sanji"' in client.get("/").text
+    # CSVは病院票の書き方（有り／無し）
+    csv = client.get("/search.csv?pref=39&role=sanji").text
+    assert "三次救急医療施設" in csv.splitlines()[0] and ",有り" in csv
+    # 救急の認定・告示が無い病院は「認定・告示なし」
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    fid = con.execute("""SELECT facility_id FROM hstats WHERE r_sanji = 0 AND r_niji = 0 AND r_kokuji = 0 LIMIT 1""").fetchone()[0]
+    assert "認定・告示なし" in client.get(f"/facility/{fid}").text
+
+
+def test_facility_kijun_list_mobile_compact_css():
+    """スマホでは施設基準の届出一覧を1つの届出ずつ詰める（見出し行を隠し、行をflexにする）。"""
+    from pathlib import Path
+    css = (Path(appmod.__file__).parent / "static" / "style.css").read_text()
+    assert "table.kj-list thead { display: none; }" in css
+    assert 'class="kj-list"' in client.get("/facility/390110406").text

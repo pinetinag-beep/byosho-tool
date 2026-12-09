@@ -93,6 +93,12 @@
 {#- ── 概要：どんな病院か ── -#}
 {% if has_over %}<section class="ftab-panel" data-panel="overview">
 <h2>主な数字<small class="h-sub">{{ b.label }}・{{ b.year }}年7月1日時点　<a href="/guide/byosho">見方</a></small></h2>
+{% if b.roles %}{% set rl = b.roles %}
+<dl class="roles" data-ga-sec="facility_roles">
+  <div><dt>救急</dt><dd>{% for x in rl.emerg %}<a class="role" href="{{ x.href }}"{% if x.n %} title="{{ f.pref_name }}の{{ x.name }} {{ x.n }}件の一覧"{% endif %}>{{ x.name }}{% if x.n %}<small>{{ f.pref_name }}内 {{ x.n }}件</small>{% endif %}</a>{% else %}<span class="muted">認定・告示なし</span>{% endfor %}</dd></div>
+  {% if rl.approve %}<div><dt>承認</dt><dd>{% for x in rl.approve %}<a class="role" href="{{ x.href }}"{% if x.n %} title="{{ f.pref_name }}の{{ x.name }} {{ x.n }}件の一覧"{% endif %}>{{ x.name }}{% if x.n %}<small>{{ f.pref_name }}内 {{ x.n }}件</small>{% endif %}</a>{% endfor %}</dd></div>{% endif %}
+</dl>
+{% endif %}
 <div class="facts facts-6">
   <div class="fact"><div class="k">許可病床数</div><div class="v">{{ "{:,}".format(b.total) }} <small>床</small></div></div>
   <div class="fact"><div class="k">病床稼働率 ※</div><div class="v">{% if b.occ is not none %}{{ b.occ }} <small>%</small>{% else %}—{% endif %}</div></div>

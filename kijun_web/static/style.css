@@ -922,3 +922,29 @@ table.wtable .zcmp { font-size: 0.78rem; color: var(--ink-muted); }
 .flow-tables .table-wrap { margin: 0; }
 .flow-tables tr.sum td { font-weight: 700; }
 @media (max-width: 768px) { .flow-tables { grid-template-columns: 1fr; } }
+
+/* 病院ページ 概要：救急の認定・告示、承認（病院の報告）。押すと同じ都道府県の一覧へ */
+.roles { margin: 12px 0 4px; display: grid; gap: 6px; }
+.roles > div { display: flex; gap: 10px; align-items: baseline; }
+.roles dt { flex: none; width: 2.6em; font-size: 0.8rem; font-weight: 700; color: var(--ink-muted); }
+.roles dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.role { display: inline-flex; align-items: baseline; gap: 6px; font-size: 0.85rem; font-weight: 700; text-decoration: none;
+  color: var(--brand-dark); background: var(--brand-soft); border: 1px solid var(--brand-line); border-radius: 999px; padding: 2px 12px; }
+.role:hover { border-color: var(--brand); text-decoration: none; }
+.role small { font-weight: 400; color: var(--ink-muted); font-size: 0.72rem; }
+
+/* スマホ：施設基準の届出一覧は1つの届出を1行に詰める（名前のあとに区分・病棟病床・算定開始日・受理番号を小さく続ける）。
+   見出し行は出さず、区分の見出し（基本診療料など）は残す */
+@media (max-width: 640px) {
+  table.kj-list, table.kj-list tbody { display: block; }
+  table.kj-list thead { display: none; }
+  table.kj-list tr { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+  table.kj-list tr.sec-row { display: block; padding: 0; }
+  table.kj-list tr.sec-row th { display: block; padding: 5px 12px; border: 0; }
+  table.kj-list td { display: block; padding: 0; border: 0; font-size: 0.75rem; color: var(--ink-muted); line-height: 1.5; }
+  table.kj-list td:first-child { flex: 1 1 100%; font-size: 0.86rem; color: var(--ink); }
+  table.kj-list td:first-child .sym { display: none; }   /* 記号は受理番号の欄にもある */
+  table.kj-list td:empty { display: none; }
+  table.kj-list td:nth-child(4)::before { content: "算定開始 "; }
+  table.kj-list td .small { font-size: inherit; }
+}
