@@ -68,7 +68,7 @@ S_HEAD_C = _st(7.2, MUTED, 9.5, alignment=1)
 
 
 def _p(text, style=S_P):
-    return Paragraph(escape(str(text)) if text is not None else "", style)
+    return Paragraph(escape(str(text)).replace("\n", "<br/>") if text is not None else "", style)
 
 
 def _num(v, unit=""):
@@ -243,14 +243,24 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
             story.append(_p("その病棟で勤務時間の概ね8割以上働く職員（常勤の人数＋非常勤の常勤換算）。"
                             f"100床あたり＝人数÷許可病床数（{wd['beds']:,}床）×100。", S_SMALL))
             story.append(_p(f"病棟ごとの職員・診療科（{len(wd['wards'])}病棟）", S_H3))
-            story.append(_table(["病棟", "許可病床", "主な診療科", "看護師", "准看護師", "看護補助者", "看護師100床あたり",
-                                 "看護師の偏差値", "1日平均入院患者"],
-                                [[f"{w['ward']}（{w['func'] or '—'}・{w['fee'] or '—'}）", _num(w["beds"]), w["dept"] or "—",
-                                  n1(w["staff"]["ns"]), n1(w["staff"]["jn"]), n1(w["staff"]["ah"]), n1(w["ns100"]),
-                                  (w.get("z") or {}).get("ns") or "—", n1(w["daily"])]
-                                 for w in wd["wards"]], [3.3, 1, 2.2, 1, 1, 1.1, 1.2, 1.1, 1.2], 3))
-            story.append(_p(f"1日平均入院患者＝在棟患者延べ数÷365（{wd['period']}）。偏差値は、看護師の100床あたりの人数が"
-                            "同じ入院料の全国の病棟の中でどのあたりかを、中央値と四分位範囲で表したもの（報告された人数の比較で、"
+            story.append(_table(["病棟", "許可病床", "主な診療科", "1日平均入院患者"],
+                                [[f"{w['ward']}（{w['func'] or '—'}・{w['fee'] or '—'}）", _num(w["beds"]), w["dept"] or "—", n1(w["daily"])]
+                                 for w in wd["wards"]], [4.2, 1, 3.6, 1.4], 3))
+
+            def staff_cell(w, k):
+                if w["staff"][k] is None:
+                    return "—"
+                v = f"{n1(w['staff'][k])}人"
+                if w["staff"][k] and w["per"][k] is not None:
+                    v += f"\n100床 {w['per'][k]}"
+                if w["z"][k]:
+                    v += f"\n偏差値 {w['z'][k]}"
+                return v
+            story.append(_table(["病棟"] + [lab for _, lab in wd["cols"]],
+                                [[w["ward"]] + [staff_cell(w, k) for k, _ in wd["cols"]] for w in wd["wards"]],
+                                [2.6] + [1] * len(wd["cols"]), 1))
+            story.append(_p(f"1日平均入院患者＝在棟患者延べ数÷365（{wd['period']}）。100床＝許可病床100床あたり。偏差値は、100床あたりの人数が"
+                            "同じ入院料の全国の病棟の中でどのあたりかを、中央値と四分位範囲で表したもの（50が真ん中。報告された人数の比較で、"
                             f"医療の質の評価ではありません。計算方法：{url.rsplit('/facility/', 1)[0]}/method#ward-score）。", S_SMALL))
             if wd["rh"]:
                 story.append(_p(f"リハビリテーション（{wd['period']}）", S_H3))

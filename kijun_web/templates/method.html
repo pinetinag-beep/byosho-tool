@@ -53,10 +53,9 @@
 {% if ward_ref %}
 <p class="small">入院料ごとの、比べる病棟の数と職種ごとの100床あたりの人数（中央値、カッコ内は下から25%〜75%の病棟の範囲）：</p>
 <div class="table-wrap"><table class="wards" data-fold="12">
-  <thead><tr><th>入院料</th><th class="num">病棟</th><th class="num">看護師</th><th class="num">准看護師</th><th class="num">看護補助者</th><th>そのほかの職種</th></tr></thead>
+  <thead><tr><th>入院料</th><th class="num">病棟</th>{% for k, lab in ward_ref.cols %}<th class="num">{{ lab }}</th>{% endfor %}</tr></thead>
   <tbody>{% for f in ward_ref.fees %}<tr><td>{{ f.fee }}</td><td class="num">{{ "{:,}".format(f.n) }}</td>
-    {% for k in ("ns", "jn", "ah") %}<td class="num">{% set r = f.profs.get(k) %}{% if r %}{{ r.median }}<br><small class="muted">（{{ r.q1 }}〜{{ r.q3 }}）</small>{% else %}—{% endif %}</td>{% endfor %}
-    <td class="small">{% for o in f.others %}<div>{{ o.label }} {{ o.r.median }}<small class="muted">（{{ o.r.q1 }}〜{{ o.r.q3 }}）</small></div>{% else %}—{% endfor %}</td></tr>{% endfor %}</tbody>
+    {% for k, lab in ward_ref.cols %}<td class="num">{% set r = f.profs.get(k) %}{% if r %}{{ r.median }}<br><small class="muted">（{{ r.q1 }}〜{{ r.q3 }}）</small>{% else %}—{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>
 <p class="small muted">「—」は上の理由で偏差値を出していない職種です。</p>
 {% endif %}

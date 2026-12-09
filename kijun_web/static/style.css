@@ -897,5 +897,3 @@ table.wards td.small { min-width: 9em; }
 table.wards a.zval, table.wards a.zcmp { font-size: 0.78rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
 table.wards a.zcmp { font-weight: 400; }
 table.wards a.zval:hover, table.wards a.zcmp:hover { text-decoration: underline; }
-table.wards .zother { white-space: nowrap; }
-table.wards .zother + .zother { margin-top: 2px; }

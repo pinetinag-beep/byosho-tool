@@ -1645,13 +1645,11 @@ def _ward_detail_ctx(con, code: str, year: int) -> dict | None:
         w = {
             "ward": r["ward"] or "病棟", "func": r["func"], "fee": r["fee"], "beds": beds, "dept": dept,
             "built": r["built"], "structure": r["structure"], "staff": st,
-            "ns100": _per100(st["ns"], beds), "jn100": _per100(st["jn"], beds), "ah100": _per100(st["ah"], beds),
+            "ns100": _per100(st["ns"], beds), "per": {k: _per100(st[k], beds) for k, _ in WARD_STAFF},
             "daily": round(days / 365, 1) if days else None,
             "z": {k: zlabel(_col(r, f"z_{k}")) for k, _ in WARD_STAFF},
             "n_cmp": cmp_n.get(r["fee"]) if any(_col(r, f"z_{k}") is not None for k, _ in WARD_STAFF) else None,
         }
-        w["others"] = [{"label": lab, "n": st[k], "per100": _per100(st[k], beds), "z": w["z"][k]}
-                       for k, lab in WARD_STAFF if k not in ("ns", "jn", "ah") and st[k]]
         wards.append(w)
         for g, glab in ND_GROUP_LABELS.items():
             vals = [r[f"{g}_{i}"] for i in range(1, 7)]
@@ -1671,11 +1669,13 @@ def _ward_detail_ctx(con, code: str, year: int) -> dict | None:
         x["pct"] = round(x["n"] / home_tot * 100, 1) if home_tot else 0
     totals = [{"label": lab, "n": round(tot[k], 1), "per100": _per100(tot[k], beds_all)}
               for k, lab in WARD_STAFF if tot[k]]
+    # 病棟ごとの表の職種の列：看護師・准看護師・看護補助者はいつも、ほかの職種はこの病院のどこかの病棟にいる時だけ
+    cols = [(k, lab) for k, lab in WARD_STAFF if k in ("ns", "jn", "ah") or tot[k]]
     # 看護必要度は、この病院のどの病棟にも値が無い項目（例：令和6年度改定でB得点を使わなくなった基準）の列を出さない
     nd_cols = [i for i in range(6) if any((x["vals"][i] or 0) > 0 for x in nd)]
     for x in nd:
         x["vals"] = [x["vals"][i] for i in nd_cols]
-    return {"year": year, "period": jperiod(year), "wards": wards, "totals": totals, "beds": beds_all,
+    return {"year": year, "period": jperiod(year), "wards": wards, "totals": totals, "beds": beds_all, "cols": cols,
             "nd": nd, "nd_items": [ND_ITEM_LABELS[i] for i in nd_cols], "rh": rh,
             "home": home if home_tot else None, "home_total": home_tot}
 
@@ -2299,10 +2299,9 @@ def _ward_ref(con) -> dict | None:
     for r in rows:
         f = fees.setdefault(r["fee"], {"fee": r["fee"], "n": r["n"], "profs": {}})
         f["profs"][r["prof"]] = r
-    for f in fees.values():
-        f["others"] = [{"label": labels[k], "r": f["profs"][k]} for k, _ in WARD_STAFF
-                       if k not in ("ns", "jn", "ah") and k in f["profs"]]
-    return {"fees": list(fees.values()), "year": year, "min_n": 30}
+    have = {r["prof"] for r in rows}
+    cols = [(k, labels[k]) for k, _ in WARD_STAFF if k in have]
+    return {"fees": list(fees.values()), "cols": cols, "year": year, "min_n": 30}
 
 
 @app.get("/privacy", response_class=HTMLResponse)
