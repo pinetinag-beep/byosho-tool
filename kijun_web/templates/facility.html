@@ -161,18 +161,18 @@
 <details class="wardlist" open>
   <summary>病棟ごとの職員・診療科（{{ wd.wards|length }}病棟）</summary>
   <div class="table-wrap"><table class="wards" data-fold="8">
-    <thead><tr><th>病棟</th><th class="num">許可病床</th><th>主な診療科</th><th class="num">看護師</th><th class="num">准看護師</th><th class="num">看護補助者</th><th class="num">看護師<br><small>100床あたり</small></th><th class="num">1日平均の<br>入院患者数</th><th>建物</th></tr></thead>
+    <thead><tr><th>病棟</th><th class="num">許可病床</th><th>主な診療科</th><th class="num">看護師</th><th class="num">准看護師</th><th class="num">看護補助者</th><th>そのほかの職種</th><th class="num">1日平均の<br>入院患者数</th><th>建物</th></tr></thead>
     <tbody>{% for w in wd.wards %}<tr>
-      <td><b>{{ w.ward }}</b><br><span class="muted small">{{ w.func or '—' }}・{{ w.fee or '—' }}</span></td>
+      <td><b>{{ w.ward }}</b><br><span class="muted small">{{ w.func or '—' }}・{{ w.fee or '—' }}</span>{% if w.n_cmp %}<br><a class="zcmp" href="{{ WARD_SCORE_URL }}">全国{{ "{:,}".format(w.n_cmp) }}病棟と比較</a>{% endif %}</td>
       <td class="num">{{ w.beds }}</td>
       <td class="small">{{ w.dept or '—' }}</td>
-      {% for k in ("ns", "jn", "ah") %}<td class="num">{{ w.staff[k]|num1 if w.staff[k] is not none else '—' }}</td>{% endfor %}
-      <td class="num">{{ w.ns100 if w.ns100 is not none else '—' }}</td>
+      {% for k in ("ns", "jn", "ah") %}<td class="num">{% if w.staff[k] is not none %}{{ w.staff[k]|num1 }}人{% set p = {"ns": w.ns100, "jn": w.jn100, "ah": w.ah100}[k] %}{% if p is not none and w.staff[k] %}<br><small class="muted">100床 {{ p }}</small>{% endif %}{% if w.z[k] %}<br><a class="zval" href="{{ WARD_SCORE_URL }}">偏差値 {{ w.z[k] }}</a>{% endif %}{% else %}—{% endif %}</td>{% endfor %}
+      <td class="small">{% for o in w.others %}<div class="zother">{{ o.label }} {{ o.n|num1 }}人{% if o.z %} <a class="zval" href="{{ WARD_SCORE_URL }}">偏差値 {{ o.z }}</a>{% endif %}</div>{% else %}—{% endfor %}</td>
       <td class="num">{{ w.daily if w.daily is not none else '—' }}</td>
       <td class="small nowrap">{% if w.built %}{{ w.built }}年{% endif %}{% if w.built and w.structure %}<br>{% endif %}{{ w.structure }}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
-  <p class="muted small">主な診療科は、病棟の5割を超える患者を診る診療科（無ければ患者の多い順に上位3つ）。1日平均の入院患者数＝在棟患者延べ数÷365（{{ wd.period }}）。建物は建築時期（増改築は面積の大きい方）と構造。</p>
+  <p class="muted small">人数は常勤＋非常勤の常勤換算、「100床」は許可病床100床あたり。偏差値は同じ入院料の全国の病棟の中での位置で、50が真ん中です（<a href="{{ WARD_SCORE_URL }}">偏差値の計算方法</a>）。主な診療科は、病棟の5割を超える患者を診る診療科（無ければ患者の多い順に上位3つ）。1日平均の入院患者数＝在棟患者延べ数÷365（{{ wd.period }}）。建物は建築時期（増改築は面積の大きい方）と構造。</p>
 </details>
 
 {% if wd.rh %}

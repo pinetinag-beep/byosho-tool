@@ -1036,6 +1036,15 @@ def test_facility_ward_detail():
     assert client.get("/facility/390113756.pdf").status_code == 200
 
 
+def test_ward_score():
+    """病棟の職員の偏差値：同じ入院料の全国の病棟と比べた位置。数字から計算方法（/method#ward-score）へリンク。"""
+    h = client.get("/facility/390113756").text
+    assert 'href="/method#ward-score">偏差値 ' in h and "病棟と比較" in h and "偏差値の計算方法" in h
+    m = client.get("/method").text
+    assert 'id="ward-score"' in m and "四分位範囲÷1.349" in m and "急性期一般入院料1" in m
+    assert "医療の内容や質を評価するものではありません" in m
+
+
 def test_search_add_ward_staff_columns():
     """検索結果の「列を追加する」に病棟の職員（常勤換算・100床あたり）。CSVにも列と注記。"""
     q = "pref=39&add=wns&add=wns100&add=wah&sort=w_ns100"

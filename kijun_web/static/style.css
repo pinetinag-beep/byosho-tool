@@ -894,3 +894,8 @@ details.navi-more[open] > summary::before, .add-cols[open] > summary::before { t
 /* 病院ページの病棟ごとの表（病棟票）。スマホでは横にスクロールし、病棟名・診療科を1文字ずつ折り返さない */
 table.wards td:first-child, table.wards th:first-child { min-width: 11em; }
 table.wards td.small { min-width: 9em; }
+table.wards a.zval, table.wards a.zcmp { font-size: 0.78rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+table.wards a.zcmp { font-weight: 400; }
+table.wards a.zval:hover, table.wards a.zcmp:hover { text-decoration: underline; }
+table.wards .zother { white-space: nowrap; }
+table.wards .zother + .zother { margin-top: 2px; }

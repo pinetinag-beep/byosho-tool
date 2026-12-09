@@ -198,6 +198,7 @@ def num1(v) -> str:
 
 
 templates.env.filters["num1"] = num1
+templates.env.globals["WARD_SCORE_URL"] = "/method#ward-score"
 # CSSを変えた時にブラウザが古いCSSを使い続けないよう、URLに更新時刻を付ける
 templates.env.globals.update(y_url=ymod.y_url, y_pref_url=ymod.y_pref_url, y_city_url=ymod.y_city_url,
                              y_kijun_url=ymod.y_kijun_url, month_label=cmod.month_label)
@@ -1596,6 +1597,14 @@ def _rehab_staff_req(fee: str) -> str | None:
     return None
 
 
+def zlabel(v) -> str | None:
+    """病棟の職員の偏差値の表示。極端な値は「80以上」「20以下」で止める（計算方法は /method#ward-score）。"""
+    if v is None:
+        return None
+    x = int(round(float(v)))
+    return "80以上" if x >= 80 else "20以下" if x <= 20 else str(x)
+
+
 def _per100(n, beds):
     """許可病床100床あたりの人数（医療施設調査・病院報告の「100床当たり常勤換算従事者数」と同じ計算）。"""
     return round(n * 100 / beds, 1) if beds and n is not None else None
@@ -1614,6 +1623,11 @@ def _ward_detail_ctx(con, code: str, year: int) -> dict | None:
         f, p = r[f"{k}_f"], r[f"{k}_p"]
         return None if f is None and p is None else round((f or 0) + (p or 0), 1)
 
+    try:
+        cmp_n = {r["fee"]: r["n"] for r in con.execute(
+            "SELECT fee, MAX(n) AS n FROM ward_stats WHERE fee IN (SELECT fee FROM byosho_wdetail WHERE code = ?) GROUP BY fee", (code,))}
+    except sqlite3.OperationalError:   # 偏差値を入れていない古いDB
+        cmp_n = {}
     wards, nd, rh = [], [], []
     tot = {k: 0.0 for k, _ in WARD_STAFF}
     beds_all = 0
@@ -1633,7 +1647,11 @@ def _ward_detail_ctx(con, code: str, year: int) -> dict | None:
             "built": r["built"], "structure": r["structure"], "staff": st,
             "ns100": _per100(st["ns"], beds), "jn100": _per100(st["jn"], beds), "ah100": _per100(st["ah"], beds),
             "daily": round(days / 365, 1) if days else None,
+            "z": {k: zlabel(_col(r, f"z_{k}")) for k, _ in WARD_STAFF},
+            "n_cmp": cmp_n.get(r["fee"]) if any(_col(r, f"z_{k}") is not None for k, _ in WARD_STAFF) else None,
         }
+        w["others"] = [{"label": lab, "n": st[k], "per100": _per100(st[k], beds), "z": w["z"][k]}
+                       for k, lab in WARD_STAFF if k not in ("ns", "jn", "ah") and st[k]]
         wards.append(w)
         for g, glab in ND_GROUP_LABELS.items():
             vals = [r[f"{g}_{i}"] for i in range(1, 7)]
@@ -2228,6 +2246,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-09", "病院のページの病棟ごとの職員に、同じ入院料の全国の病棟と比べた100床あたりの人数の位置（偏差値。中央値と四分位範囲で計算）を追加しました。計算方法は「データの作り方と精度」に載せています。"),
     ("2026-12-09", "病院のページに病棟ごとの職員（看護師・看護補助者・リハビリ職などの常勤換算と100床あたり）・主な診療科・建物、リハビリテーションの実績、重症度、医療・看護必要度、退院後の在宅医療の予定を追加しました（病床機能報告の病棟票）。検索結果の「列を追加する」にも病棟の職員を足せます。"),
     ("2026-12-07", "主な施設基準（地域包括ケア病棟・回復期リハビリテーション病棟・地域包括医療病棟・緩和ケア病棟の入院料、急性期看護補助体制・医師事務作業補助体制・地域医療体制確保・感染対策向上の加算）のページに、告示・通知から主な要件をまとめて載せました。"),
     ("2026-12-07", "新規届出・取り下げの月ごとのまとめ（病院で新規が多かった届出・区分の変更・新規の届出が多かった病院など）を追加しました。"),
@@ -2261,8 +2280,29 @@ def method(request: Request):
               "other": [(K.word, ymod._count(con, K), con.execute(
                   f"SELECT COUNT(*) FROM {K.t('fac')} WHERE id IN (SELECT facility_id FROM navi)").fetchone()[0])
                   for K in ymod.KINDS if ymod._count(con, K)]}
+        ward_ref = _ward_ref(con)
     n_bureaus = len(BUREAUS)
-    return render(request, "method.html", prefs=prefs, st=st, n_bureaus=n_bureaus, updates=UPDATES)
+    return render(request, "method.html", prefs=prefs, st=st, n_bureaus=n_bureaus, updates=UPDATES, ward_ref=ward_ref)
+
+
+def _ward_ref(con) -> dict | None:
+    """/method#ward-score の、入院料ごとの比べる病棟の数と職種ごとの中央値・四分位。"""
+    try:
+        rows = con.execute("SELECT * FROM ward_stats ORDER BY n DESC, fee").fetchall()
+        year = con.execute("SELECT MAX(year) FROM byosho_wdetail").fetchone()[0]
+    except sqlite3.OperationalError:
+        return None
+    if not rows:
+        return None
+    labels = dict(WARD_STAFF)
+    fees: dict[str, dict] = {}
+    for r in rows:
+        f = fees.setdefault(r["fee"], {"fee": r["fee"], "n": r["n"], "profs": {}})
+        f["profs"][r["prof"]] = r
+    for f in fees.values():
+        f["others"] = [{"label": labels[k], "r": f["profs"][k]} for k, _ in WARD_STAFF
+                       if k not in ("ns", "jn", "ah") and k in f["profs"]]
+    return {"fees": list(fees.values()), "year": year, "min_n": 30}
 
 
 @app.get("/privacy", response_class=HTMLResponse)

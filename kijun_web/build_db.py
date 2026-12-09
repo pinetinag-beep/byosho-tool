@@ -518,6 +518,43 @@ SURG_ORGANS = ["皮膚・皮下組織", "筋骨格系・四肢・体幹", "神�
                "心・脈管", "腹部", "尿路系・副腎", "性器", "歯科"]
 
 
+# 病棟の職員の偏差値（同じ入院料の全国の病棟と比べた位置）。計算方法は /method#ward-score に書いている
+WARD_PROFS = ["ns", "jn", "ah", "mw", "pt", "ot", "st", "ph", "ce", "rd"]
+WARD_SCORE_MIN_N = 30   # 比べる病棟がこれより少ない入院料は出さない
+
+
+def _ward_scores(wd: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """病棟の職員（常勤＋非常勤の常勤換算）の許可病床100床あたりを、同じ入院料の病棟の中で偏差値にする。
+    外れ値（誤記らしい値や、救急外来の職員を含めた小さい病棟）に引っ張られないよう、平均・標準偏差の代わりに
+    中央値と四分位範囲（÷1.349で正規分布の標準偏差にそろえる）を使う：偏差値＝50＋10×（値−中央値）÷（四分位範囲÷1.349）。
+    比べる病棟は、休棟中・許可病床0床・入院料が空欄・看護師と准看護師が0人・在棟患者延べ数が0の病棟を除いたもの。
+    中央値が0、または四分位範囲が0の職種（病棟に置かないことが多い職種）は出さない。"""
+    yr = wd["year"].max()
+    ok = ((wd["year"] == yr) & (wd["beds"] > 0) & ~wd["func"].astype(str).str.startswith("休棟")
+          & (wd["fee"].astype(str) != "")
+          & ((wd["ns_f"].fillna(0) + wd["ns_p"].fillna(0) + wd["jn_f"].fillna(0) + wd["jn_p"].fillna(0)) > 0)
+          & (wd["days"].fillna(0) > 0))
+    stats = []
+    for k in WARD_PROFS:
+        wd[f"z_{k}"] = None
+    for fee, idx in wd[ok].groupby("fee").groups.items():
+        if len(idx) < WARD_SCORE_MIN_N:
+            continue
+        x = wd.loc[idx]
+        for k in WARD_PROFS:
+            per = (x[f"{k}_f"].fillna(0) + x[f"{k}_p"].fillna(0)) / x["beds"] * 100
+            q1, med, q3 = per.quantile([0.25, 0.5, 0.75])
+            scale = (q3 - q1) / 1.349
+            if med <= 0 or scale <= 0:
+                continue
+            wd.loc[idx, f"z_{k}"] = (50 + 10 * (per - med) / scale).round(1)
+            stats.append({"fee": fee, "prof": k, "n": len(idx), "median": round(med, 1),
+                          "q1": round(q1, 1), "q3": round(q3, 1)})
+    for k in WARD_PROFS:
+        wd[f"z_{k}"] = pd.to_numeric(wd[f"z_{k}"])
+    return wd, pd.DataFrame(stats, columns=["fee", "prof", "n", "median", "q1", "q3"])
+
+
 def _build_byosho(con) -> int:
     """病床機能報告（病院単位・病棟単位）を医療機関コード10桁で引けるようにして入れる。"""
     if not BYOSHO.exists():
@@ -542,8 +579,11 @@ def _build_byosho(con) -> int:
         for c in wd.columns:
             if isinstance(wd[c].dtype, pd.CategoricalDtype):
                 wd[c] = wd[c].astype(str)
+        wd, ws = _ward_scores(wd)
         wd.to_sql("byosho_wdetail", con, index=False)
         con.execute("CREATE INDEX ix_bwd ON byosho_wdetail(code, year)")
+        ws.to_sql("ward_stats", con, index=False)
+        con.execute("CREATE INDEX ix_ws ON ward_stats(fee, prof)")
     if SURGERY.exists():
         names = pq.read_schema(SURGERY).names
         cols = [c for c in SURG_COLS + [f"{k}_{o}" for o in SURG_ORGANS for k in ("手術", "全麻")] if c in names]
