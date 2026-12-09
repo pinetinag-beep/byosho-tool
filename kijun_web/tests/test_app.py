@@ -298,14 +298,17 @@ def test_contact_form_linked():
 
 
 def test_facility_page_shows_byosho():
-    """病床機能報告と突合できた病院のページに、病床・人員・設備と年度ごとの推移、出典が出る。"""
-    import sqlite3
-    con = sqlite3.connect(appmod.DB_PATH)
-    fid = con.execute("SELECT id FROM facilities WHERE byosho_code IS NOT NULL AND name LIKE '%近森病院%'").fetchone()[0]
-    html = client.get(f"/facility/{fid}").text
-    assert "病床・人員・設備（病床機能報告）" in html and "年度ごとの推移" in html
-    assert "年度ごとの推移" in html and "streamlit.app" not in html
-    assert "ﾊｲｹｱ" not in html
+    """病床機能報告と突合できた病院のページは「概要／診療実績／職員・病棟／施設基準／診療時間」のタブで、
+    概要に主な数字・病棟の構成（入院料ごと）・年度ごとの推移が出る。"""
+    import re
+    html = client.get("/facility/390110406").text   # 近森病院（高知。病床機能報告・DPC・外来機能報告・診療時間あり）
+    assert re.findall(r'data-tab="(\w+)"', html) == ["overview", "care", "staff", "kijun", "hours"]
+    assert "主な数字" in html and "病棟の構成" in html and "年度ごとの推移" in html
+    # 概要の数字は職員より前（はじめに開くタブ）
+    assert html.index('data-panel="overview"') < html.index('data-panel="care"') < html.index('data-panel="staff"')
+    assert "streamlit.app" not in html and "ﾊｲｹｱ" not in html
+    # 古いURL（#beds）は概要のタブへ
+    assert '"beds" ? ["overview", "care"]' in html
 
 
 def test_facility_page_shows_dpc():
@@ -313,16 +316,31 @@ def test_facility_page_shows_dpc():
         fid = con.execute(
             "SELECT f.id FROM facilities f JOIN dpc_hosp d ON d.code = f.byosho_code LIMIT 1").fetchone()[0]
     html = _get(f"/facility/{fid}")
-    assert "入院患者の診療実績（DPC）" in html and "主要診断群" in html
+    assert "退院患者の内訳（DPC）" in html and "主要診断群" in html
 
 
 def test_facility_page_shows_gairai_for_clinic():
+    """病床機能報告の無い診療所は、施設基準のタブを先に、外来は「診療実績」のタブに出す。"""
+    import re
     with appmod.db() as con:
         fid = con.execute(
             """SELECT f.id FROM facilities f JOIN gairai g ON g.facility_id = f.id
                WHERE f.ftype = '有床診療所' AND g.n_first > 0 LIMIT 1""").fetchone()[0]
     html = _get(f"/facility/{fid}")
-    assert "外来の状況（外来機能報告）" in html and "紹介率" in html
+    assert '<h2>外来<small class="h-sub">' in html and "紹介率" in html
+    tabs = re.findall(r'data-tab="(\w+)"', html)
+    assert tabs[:2] == ["kijun", "care"] and "overview" not in tabs and "staff" not in tabs
+
+
+def test_facility_filing_beds_no_duplicate_unit():
+    """施設基準の一覧の「病棟・病床」に単位が重ならない（名簿の値が「538床」「13棟」の時も「538床床」にしない）。"""
+    assert appmod._beds_text({"byoto": "一般", "byosho_kubun": "一般", "n_byoto": "13棟", "n_byosho": "538床"}) == "一般 13病棟 538床"
+    assert appmod._beds_text({"byoto": "", "byosho_kubun": "", "n_byoto": "2", "n_byosho": "1200"}) == "2病棟 1,200床"
+    assert appmod._beds_text({"byoto": "療養", "byosho_kubun": "", "n_byoto": "", "n_byosho": ""}) == "療養"
+    html = _get("/facility/070411497")   # いわき市医療センター
+    assert "床床" not in html and "病棟病棟" not in html and "棟病棟" not in html
+    # 休棟中の病棟は病棟の構成の表にも1行で出る
+    assert '<tr class="idle">' in html
 
 
 def test_sources_follow_bureau_citation_example():
@@ -800,9 +818,12 @@ def test_similar_and_compare():
     a, b = row
     r = client.get(f"/facility/{a}")
     assert "似ている医療機関" in r.text and f'name="id" value="{b}"' in r.text
-    for label in ("届出が似ている", "病床の区分が似ている", "診療実績が似ている"):
+    for label in ("届出が似ている", "病棟の構成が似ている", "診療実績が似ている"):
         assert label in r.text
-    assert 'data-simgo="beds"' in r.text  # 上部の案内
+    # 似ている医療機関への案内は、比べる元のデータ（病棟の構成・DPC・施設基準の一覧）のすぐ下に置く
+    for basis in ("beds", "dpc", "kijun"):
+        assert f'data-simgo="{basis}"' in r.text
+    assert 'data-ga-sec="facility_similar_inline"' in r.text
     # 病床機能報告の医療機関コードは、1つの医療機関にだけつながる
     assert not con.execute("""SELECT byosho_code FROM facilities WHERE COALESCE(byosho_code, '') <> ''
                               GROUP BY byosho_code HAVING COUNT(*) > 1""").fetchall()
@@ -953,9 +974,11 @@ def test_feedback_link():
 def test_facility_surgery_and_patient_flow():
     """病院ページに様式2の手術の実績・病棟の患者の出入り（救急医療入院・退院先・分娩）・非常勤（常勤換算）を出す。"""
     h = client.get("/facility/390110406").text   # 近森病院（高知）
-    assert "手術の実績（令和6年4月〜令和7年3月）" in h and "6,816件" in h and "部位ごとの手術の件数" in h
-    assert "入院と退院（令和6年4月〜令和7年3月）" in h and "家庭へ退院" in h and "予定外の救急医療入院" in h
-    assert "非常勤 8.6人（常勤換算）" in h and "医療職<small class=\"h-sub\">病院全体・常勤" in h and "診療放射線技師" in h
+    assert '<h2>手術<small class="h-sub">令和6年4月〜令和7年3月' in h and "6,816件" in h and "部位ごとの手術の件数" in h
+    assert '<h2>救急・入院と退院<small class="h-sub">令和6年4月〜令和7年3月' in h and "家庭へ退院" in h and "予定外の救急医療入院" in h
+    assert "非常勤 8.6人（常勤換算）" in h and '<h2>職員<small class="h-sub">病院全体・常勤' in h and "診療放射線技師" in h
+    # 概要の「主な数字」に手術の件数（同じ報告年度の分だけ）
+    assert "手術（年間）" in h
     assert client.get("/facility/390110406.pdf").status_code == 200
 
 

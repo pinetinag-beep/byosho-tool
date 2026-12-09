@@ -173,17 +173,29 @@ def _kijun_source(pref) -> str:
     return s + f"を加工して作成（{pref['as_of_label']}時点の名簿）"
 
 
-def _changes(kd, month_label) -> list:
+def _changes(kd, month_label, head=None) -> list:
     if not kd:
         return []
     lab = {"新規": "新規", "変更": "区分の変更", "取り下げ": "取り下げ等"}
     rows = [[f"{month_label(r['prev_month'])}→{month_label(r['month'])}", lab.get(r["kind"], r["kind"]),
              (f"{r['prev_name']} → " if r["kind"] == "変更" else "") + r["kijun_name"]] for r in kd]
-    return [_p("届出の動き（毎月の名簿の比較）", S_H2), _table(["名簿の時点", "動き", "届出"], rows, [2.2, 1.3, 6.5])]
+    return [_p("届出の動き（毎月の名簿の比較）", head or S_H2), _table(["名簿の時点", "動き", "届出"], rows, [2.2, 1.3, 6.5])]
 
 
 # ── 病院・診療所（医科） ─────────────────────────────────────
+def _work_env_table(work_env) -> list:
+    """働く環境に関係する届出（app.WORK_ENV）。人材紹介の担当者が求職者に渡すPDFで特に使うので、ページと同じ内容を入れる。"""
+    if not work_env:
+        return []
+    rows = [[g["group"], r["name"] + (f"（{'・'.join(r['details'])}）" if r["details"] else ""), r["desc"]]
+            for g in work_env for r in g["rows"]]
+    return [_p("働く環境に関係する届出", S_H3), _table(["まとまり", "届出", "どんなものか"], rows, [2.2, 3.4, 5.4]),
+            _p("説明はMedilenZがまとめたもので、届出の要件そのものではありません。", S_SMALL)]
+
+
 def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
+    """病院・診療所のページと同じ並び：概要 → 診療実績 → 職員・病棟 → 施設基準 → 診療時間（最後に出典）。
+    病床機能報告の無い医療機関は、ページのタブと同じく 施設基準 → 診療実績（外来・DPC）→ 診療時間。"""
     f = c["f"]
     code10 = f"{f['pref_code']}1{f['code']}"
     area = f["area"] if f["area"] and not f["area"].startswith("（") else ""
@@ -191,53 +203,135 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
                     + (f"（二次医療圏：{area}）" if area else ""), url, (c["navi"] or {}).get("url", ""))
     story.append(_facts([("届け出ている施設基準", f"{f['n_kijun']} 種類"), ("医療機関コード（10桁）", code10),
                          (f"医療機関番号（{f['pref_name']}）", f["code"]), ("データ時点", c["pref"]["as_of_label"])]))
-    story += _hours(c["navi"], "医療機関")
+    b, d, g = c["byosho"], c["dpc"], c["gairai"]
+    wd = b.get("wd") if b else None
+    sg = b.get("surg") if b else None
+    fl = b.get("flow") if b else None
+    plan = c.get("plan")
+    fmt = lambda v: "—" if v is None else ("＊" if v == "＊" else f"{v:,}")
+    n1 = lambda v: "—" if v is None else (f"{int(v):,}" if float(v).is_integer() else f"{v:,.1f}")
+    pct = lambda v: f"{v} %" if v is not None else "—"
+    sources = []
 
-    b = c["byosho"]
+    # ── 概要：どんな病院か ──
     if b:
-        story.append(_p("病床・人員・設備（病床機能報告）", S_H2))
+        story.append(_p("概要", S_H2))
         story.append(_p(f"{b['label']}（{b['year']}年7月1日時点）の病床機能報告による。", S_SMALL))
+        st = sg["total"] if sg and sg["year"] == b["year"] else None
         story.append(_facts([("許可病床数", _num(b["total"], " 床")),
                              ("病床稼働率 ※", f"{b['occ']} %" if b["occ"] is not None else "—"),
                              ("常勤医師数", _num(b["doctors"], " 人")), ("常勤看護師数", _num(b["nurses"], " 人")),
-                             ("救急車の受入件数（年間）", _num(b["ambulance"], " 件"))], cols=5))
-        if b["total"]:
-            story.append(Spacer(1, 4))
-            story.append(_p("病床機能の内訳：" + "　".join(f"{x['name']} {x['beds']:,}床（{x['pct']}%）" for x in b["funcs"]), S_P))
+                             ("救急車の受入（年間）", _num(b["ambulance"], " 件")),
+                             ("手術（年間）", "＊" if st == "＊" else _num(st, " 件"))], cols=6))
         part = "、".join(f"非常勤{lab} {v}人" for lab, v in (("医師", b.get("doctors_p")), ("看護師", b.get("nurses_p"))) if v)
         if part:
             story.append(_p(f"{part}（常勤換算）", S_SMALL))
-        if b["equipment"] or b["staff"]:
-            items = [f"{e['label']} {e['n']}台" + (f"（{e['detail']}）" if e.get("detail") else "") for e in b["equipment"]]
-            items += [f"常勤{lab} {n:,}人" for lab, n in b["staff"]]
-            story.append(_p("主な医療設備・医療職：" + "、".join(items), S_P))
-        fmt = lambda v: "—" if v is None else ("＊" if v == "＊" else f"{v:,}")
-        sg = b.get("surg")
-        if sg:
-            story.append(_p(f"手術の実績（{sg['period']}）", S_H3))
-            story.append(_p("、".join(f"{x['label']} {fmt(x['n'])}" + ("" if x["n"] == "＊" else "件") for x in sg["main"]), S_P))
-            if sg["organs"]:
-                story.append(_table(["部位", "手術", "うち全身麻酔"],
-                                    [[o["label"], fmt(o["n"]), fmt(o["ga"])] for o in sg["organs"]], [5, 1.6, 1.6], 1))
-            if sg["has_mask"]:
-                story.append(_p("＊は年間10件以下で件数が公表されていないもの。", S_SMALL))
-        fl = b.get("flow")
-        if fl:
-            story.append(_p(f"入院と退院（{fl['period']}）", S_H3))
-            line = f"予定外の救急医療入院 {fl['emerg']:,}人"
-            if fl["births"] or fl["births_masked"]:
-                line += "、分娩件数 " + (f"{fl['births']:,}件" + ("＋" if fl["births_masked"] else "") if fl["births"] else "＊")
-            story.append(_p(line, S_P))
-            if fl["dis_total"]:
-                story.append(_p(f"病棟から退院した患者の行き先（{fl['dis_total']:,}人）：" + "　".join(
-                    f"{x['label']} {x['n']:,}人（{x['pct']}%）" for x in fl["dis"]), S_P))
-        wd = b.get("wd")
-        if wd and wd.get("home"):
-            story.append(_p(f"退院した患者の退院後1か月以内の在宅医療の予定（{wd['home_total']:,}人）：" + "　".join(
-                f"{x['label']} {x['n']:,}人（{x['pct']}%）" for x in wd["home"]), S_P))
+        if b["total"]:
+            story.append(Spacer(1, 4))
+            story.append(_p("病床機能の内訳：" + "　".join(f"{x['name']} {x['beds']:,}床（{x['pct']}%）" for x in b["funcs"]), S_P))
+        if b.get("mix"):
+            rows = [[m["fee"], str(m["n"]), f"{m['beds']:,}"] for m in b["mix"]]
+            if plan and plan["n_idle"]:
+                rows.append(["休棟中", str(plan["n_idle"]), f"{plan['idle_beds']:,}"])
+            story.append(_p("病棟の構成（入院料ごと）", S_H3))
+            story.append(_table(["入院料", "病棟", "許可病床"], rows, [6.6, 1, 1.4], 1))
+        if plan:
+            story.append(_p(f"休棟中の病棟・{plan['plan_year']}年の予定", S_H3))
+            story.append(_table(["病棟", f"{plan['year']}年7月1日の機能", f"{plan['plan_year']}年7月1日の予定", "稼動病床が0床の理由（病院の記入）"],
+                                [[f"{r['ward'] or '病棟'}（{r['beds']}床" + (f"・{r['kihon']}" if r["kihon"] else "") + "）",
+                                  r["now"], r["plan"] + (f"（{r['kaigo']}）" if r["kaigo"] else ""), r["reason"] or ""]
+                                 for r in plan["rows"]], [2.4, 2.2, 2.2, 3.4]))
+            story.append(_p("病院が報告した内容のまま。", S_SMALL))
+        if len(b["trend"]) > 1:
+            story.append(_p("年度ごとの推移", S_H3))
+            names = ["高度急性期", "急性期", "回復期", "慢性期"]
+            head = ["報告年度", "許可病床数", "病床機能の内訳", "稼働率※", "常勤医師", "常勤看護師", "救急車受入"] + (["手術"] if sg else [])
+            story.append(_table(head,
+                                [[t["label"], _num(t["total"]), " ".join(f"{n}{v}" for n, v in zip(names, t["beds"]) if v),
+                                  f"{t['occ']}%" if t["occ"] is not None else "—", _num(t["doctors"]), _num(t["nurses"]),
+                                  _num(t["ambulance"])] + ([fmt(t["surg"])] if sg else []) for t in b["trend"]],
+                                [1.5, 1.2, 3.6, 1, 1, 1.1, 1.1] + ([1] if sg else []), 1))
+        story.append(_p("※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。病床機能報告の定義による。許可病床数は高度急性期〜慢性期の"
+                        "病棟の合計（休棟中の病棟を除く）で各年度の7月1日時点、在棟患者延べ数はその前年度1年間の実績のため、期間が1年ずれています。"
+                        "救急車・手術・入院と退院の件数は前年度4月〜3月の1年間の実績。", S_SMALL))
+        sources.append(f"出典：「病床機能報告」（厚生労働省）（{src_urls['病床機能報告']}）の{b['years']}分を加工して作成")
+
+    # ── 診療実績：どれだけ・どんな患者を診ているか（ページと同じく、病床機能報告が無い医療機関では施設基準の後） ──
+    def care_part() -> list:
+        story = []
+        if (b and (sg or fl or b["equipment"] or b["ambulance"] is not None)) or d or g:
+            story.append(_p("診療実績", S_H2))
+            if b and (b["ambulance"] is not None or fl):
+                story.append(_p(f"救急・入院と退院（{b['period']}）", S_H3))
+                items = [f"救急車の受入 {b['ambulance']:,}件"] if b["ambulance"] is not None else []
+                if fl:
+                    items.append(f"予定外の救急医療入院 {fl['emerg']:,}人")
+                    if fl["births"] or fl["births_masked"]:
+                        items.append("分娩件数 " + (f"{fl['births']:,}件" + ("＋" if fl["births_masked"] else "") if fl["births"] else "＊"))
+                story.append(_p("、".join(items), S_P))
+                if fl and fl["dis_total"]:
+                    story.append(_p(f"病棟から退院した患者の行き先（{fl['dis_total']:,}人）：" + "　".join(
+                        f"{x['label']} {x['n']:,}人（{x['pct']}%）" for x in fl["dis"]), S_P))
+                if wd and wd.get("home"):
+                    story.append(_p(f"退院後1か月以内の在宅医療の予定（{wd['home_total']:,}人）：" + "　".join(
+                        f"{x['label']} {x['n']:,}人（{x['pct']}%）" for x in wd["home"]), S_P))
+                if fl:
+                    story.append(_p("入院と退院は各病棟の数の合計（院内の転棟は含まない）。", S_SMALL))
+            if sg:
+                story.append(_p(f"手術（{sg['period']}）", S_H3))
+                story.append(_p("、".join(f"{x['label']} {fmt(x['n'])}" + ("" if x["n"] == "＊" else "件") for x in sg["main"]), S_P))
+                if sg["organs"]:
+                    story.append(_table(["部位", "手術", "うち全身麻酔"],
+                                        [[o["label"], fmt(o["n"]), fmt(o["ga"])] for o in sg["organs"]], [5, 1.6, 1.6], 1))
+                if sg["has_mask"]:
+                    story.append(_p("＊は年間10件以下で件数が公表されていないもの。", S_SMALL))
+            if d:
+                story.append(_p(f"退院患者の内訳（DPC、{d['label']}・{d['year']}年4月〜{d['year'] + 1}年3月の退院患者）", S_H3))
+                story.append(_p(d["kind"] + (f"　DPC算定病床数 {d['beds']:,}床" if d.get("beds") else ""), S_SMALL))
+                story.append(_facts([("退院患者数（年間）", _num(d["total"], " 件"))]
+                                    + [(x["label"], f"{x['n']:,} 件（{x['pct']}%）" if x["n"] is not None else "—") for x in d["procs"]], cols=3))
+                if d["mdc"]:
+                    story.append(Spacer(1, 4))
+                    story.append(_table(["疾患の分野（主要診断群）", "手術あり", "手術なし", "計"],
+                                        [[m["label"], _num(m["surg"]), _num(m["nosurg"]), _num(m["known"]) + ("＋" if m["partial"] else "")]
+                                         for m in d["mdc"]], [6, 1.3, 1.3, 1.3], 1))
+                    story.append(_p("「—」は10件未満のため公表されていない件数（「＋」の付いた計は公表されている件数だけの合計）。", S_SMALL))
+                sources.append(f"出典：{d['sources']}（厚生労働省）（{src_urls['DPC']}）を加工して作成")
+            if g:
+                story.append(_p(f"外来（{g['label']}）", S_H3))
+                if g.get("owner"):
+                    story.append(_p(f"設置主体：{g['owner']}", S_SMALL))
+                story.append(_facts([("初診患者数（年間）", _num(g["n_first"], " 人")), ("紹介率 ※1", pct(g["referral_rate"])),
+                                     ("逆紹介率 ※1", pct(g["back_rate"])), ("紹介受診重点外来（初診）※2", pct(g["focus_first"])),
+                                     ("紹介受診重点外来（再診）※2", pct(g["focus_re"]))], cols=5))
+                story.append(_p("※1 紹介率＝紹介患者数 ÷ 初診患者数、逆紹介率＝逆紹介患者数 ÷ 初診患者数（外来機能報告の定義）。"
+                                "※2 初診（再診）の外来の患者延べ数のうち、紹介受診重点外来の患者延べ数の割合。", S_SMALL))
+                sources.append(f"出典：「外来機能報告」（厚生労働省）（{src_urls['外来機能報告']}）の{g['years']}分を加工して作成")
+            if b and b["equipment"]:
+                story.append(_p(f"主な医療設備（{b['year']}年7月1日時点）", S_H3))
+                story.append(_p("、".join(f"{e['label']} {e['n']}台" + (f"（{e['detail']}）" if e.get("detail") else "")
+                                         for e in b["equipment"]), S_P))
+        return story
+
+    if b:
+        story += care_part()
+
+    # ── 職員・病棟：どんな体制で働いているか ──
+    if b:
+        story.append(_p("職員・病棟", S_H2))
+        story.append(_p(f"職員（病院全体・常勤・{b['year']}年7月1日時点）", S_H3))
+        items = []
+        if b["doctors"] is not None:
+            items.append(f"医師 {b['doctors']:,}人" + (f"（ほかに非常勤 {b['doctors_p']}人）" if b.get("doctors_p") else ""))
+        if b["nurses"] is not None:
+            items.append(f"看護師 {b['nurses']:,}人" + (f"（ほかに非常勤 {b['nurses_p']}人）" if b.get("nurses_p") else ""))
+        items += [f"{lab} {n:,}人" for lab, n in b["staff"]]
+        if items:
+            story.append(_p("、".join(items), S_P))
+            if b.get("doctors_p") or b.get("nurses_p"):
+                story.append(_p("非常勤は常勤換算。", S_SMALL))
         if wd:
-            n1 = lambda v: "—" if v is None else (f"{int(v):,}" if float(v).is_integer() else f"{v:,.1f}")
-            story.append(_p(f"病棟の職員（{wd['year']}年7月1日時点・常勤換算）", S_H3))
+            story.append(_p(f"病棟の職員（常勤換算・{wd['year']}年7月1日時点）", S_H3))
             story.append(_p("、".join(f"{t['label']} {n1(t['n'])}人" + (f"（100床あたり {t['per100']}人）" if t["per100"] is not None else "")
                                      for t in wd["totals"]), S_P))
             story.append(_p("その病棟で勤務時間の概ね8割以上働く職員（常勤の人数＋非常勤の常勤換算）。"
@@ -262,64 +356,32 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
             story.append(_p(f"1日平均入院患者＝在棟患者延べ数÷365（{wd['period']}）。100床＝許可病床100床あたり。偏差値は、100床あたりの人数が"
                             "同じ入院料の全国の病棟の中でどのあたりかを、中央値と四分位範囲で表したもの（50が真ん中。報告された人数の比較で、"
                             f"医療の質の評価ではありません。計算方法：{url.rsplit('/facility/', 1)[0]}/method#ward-score）。", S_SMALL))
-            if wd["rh"]:
-                story.append(_p(f"リハビリテーション（{wd['period']}）", S_H3))
-                story.append(_table(["病棟", "常勤PT", "常勤OT", "常勤ST", "1日平均単位数", "リハビリを行った割合", "実績指数"],
-                                    [[f"{x['ward']}（{x['fee']}）" + (f" 人員の主な基準：{x['req']}" if x["req"] else ""),
-                                      n1(x["pt"]), n1(x["ot"]), n1(x["st"]), n1(x["units"]) if x["units"] else "—",
-                                      f"{x['rate']}%" if x["rate"] else "—",
-                                      f"{n1(x['index'])}（{x['index_month']}）" if x["index"] is not None else "—"]
-                                     for x in wd["rh"]], [4.6, 0.9, 0.9, 0.9, 1.2, 1.3, 1.6], 1))
-            if wd["nd"]:
-                story.append(_p("重症度、医療・看護必要度の基準を満たす患者の割合（年間）", S_H3))
-                story.append(_table(["病棟"] + wd["nd_items"],
-                                    [[f"{x['ward']}（{x['group']}の基準" + (f"・必要度{x['method']}" if x["method"] else "") + "）"]
-                                     + [f"{v}%" if v else "—" for v in x["vals"]] for x in wd["nd"]],
-                                    [3.6] + [1.2] * len(wd["nd_items"]), 1))
         elif b["wards"]:
             story.append(_p(f"病棟ごとの機能区分と入院基本料（{len(b['wards'])}病棟）", S_H3))
             story.append(_table(["機能区分", "入院基本料・特定入院料", "許可病床数"],
                                 [[w["func"] or "—", w["fee"] or "—", _num(w["beds"])] for w in b["wards"]], [1.6, 6, 1.4], 2))
-        if len(b["trend"]) > 1:
-            story.append(_p("年度ごとの推移", S_H3))
-            names = ["高度急性期", "急性期", "回復期", "慢性期"]
-            story.append(_table(["報告年度", "許可病床数", "病床機能の内訳", "稼働率※", "常勤医師", "常勤看護師", "救急車受入"],
-                                [[t["label"], _num(t["total"]),
-                                  " ".join(f"{n}{v}" for n, v in zip(names, t["beds"]) if v),
-                                  f"{t['occ']}%" if t["occ"] is not None else "—", _num(t["doctors"]), _num(t["nurses"]),
-                                  _num(t["ambulance"])] for t in b["trend"]], [1.5, 1.2, 3.6, 1, 1, 1.1, 1.1], 1))
-        story.append(_p("※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。病床機能報告の定義による。許可病床数は各年度の7月1日時点、"
-                        "在棟患者延べ数はその前年度1年間の実績のため、期間が1年ずれています。手術・入院と退院の件数は前年度4月〜3月の1年間の実績。", S_SMALL))
-        story.append(_p(f"出典：「病床機能報告」（厚生労働省）（{src_urls['病床機能報告']}）の{b['years']}分を加工して作成", S_SMALL))
+        story += _work_env_table(c.get("work_env"))
+        if wd and wd["nd"]:
+            story.append(_p("重症度、医療・看護必要度の基準を満たす患者の割合（年間）", S_H3))
+            story.append(_table(["病棟"] + wd["nd_items"],
+                                [[f"{x['ward']}（{x['group']}の基準" + (f"・必要度{x['method']}" if x["method"] else "") + "）"]
+                                 + [f"{v}%" if v else "—" for v in x["vals"]] for x in wd["nd"]],
+                                [3.6] + [1.2] * len(wd["nd_items"]), 1))
+        if wd and wd["rh"]:
+            story.append(_p(f"リハビリテーション（{wd['period']}）", S_H3))
+            story.append(_table(["病棟", "常勤PT", "常勤OT", "常勤ST", "1日平均単位数", "リハビリを行った割合", "実績指数"],
+                                [[f"{x['ward']}（{x['fee']}）" + (f" 人員の主な基準：{x['req']}" if x["req"] else ""),
+                                  n1(x["pt"]), n1(x["ot"]), n1(x["st"]), n1(x["units"]) if x["units"] else "—",
+                                  f"{x['rate']}%" if x["rate"] else "—",
+                                  f"{n1(x['index'])}（{x['index_month']}）" if x["index"] is not None else "—"]
+                                 for x in wd["rh"]], [4.6, 0.9, 0.9, 0.9, 1.2, 1.3, 1.6], 1))
 
-    d = c["dpc"]
-    if d:
-        story.append(_p("入院患者の診療実績（DPC）", S_H2))
-        story.append(_p(f"{d['label']}（{d['year']}年4月〜{d['year'] + 1}年3月の退院患者）のDPC退院患者調査による。{d['kind']}"
-                        + (f"　DPC算定病床数 {d['beds']:,}床" if d.get("beds") else ""), S_SMALL))
-        story.append(_facts([("退院患者数（年間）", _num(d["total"], " 件"))]
-                            + [(x["label"], f"{x['n']:,} 件（{x['pct']}%）" if x["n"] is not None else "—") for x in d["procs"]], cols=3))
-        if d["mdc"]:
-            story.append(_p("疾患の分野（主要診断群）ごとの患者数", S_H3))
-            story.append(_table(["主要診断群（MDC）", "手術あり", "手術なし", "計"],
-                                [[m["label"], _num(m["surg"]), _num(m["nosurg"]), _num(m["known"]) + ("＋" if m["partial"] else "")]
-                                 for m in d["mdc"]], [6, 1.3, 1.3, 1.3], 1))
-            story.append(_p("「—」は10件未満のため公表されていない件数（「＋」の付いた計は公表されている件数だけの合計）。", S_SMALL))
-        story.append(_p(f"出典：{d['sources']}（厚生労働省）（{src_urls['DPC']}）を加工して作成", S_SMALL))
-
-    g = c["gairai"]
-    if g:
-        pct = lambda v: f"{v} %" if v is not None else "—"
-        story.append(_p("外来の状況（外来機能報告）", S_H2))
-        story.append(_p(f"{g['label']}の外来機能報告による。" + (f"設置主体：{g['owner']}" if g.get("owner") else ""), S_SMALL))
-        story.append(_facts([("初診患者数（年間）", _num(g["n_first"], " 人")), ("紹介率 ※1", pct(g["referral_rate"])),
-                             ("逆紹介率 ※1", pct(g["back_rate"])), ("紹介受診重点外来（初診）※2", pct(g["focus_first"])),
-                             ("紹介受診重点外来（再診）※2", pct(g["focus_re"]))], cols=5))
-        story.append(_p("※1 紹介率＝紹介患者数 ÷ 初診患者数、逆紹介率＝逆紹介患者数 ÷ 初診患者数（外来機能報告の定義）。"
-                        "※2 初診（再診）の外来の患者延べ数のうち、紹介受診重点外来の患者延べ数の割合。", S_SMALL))
-        story.append(_p(f"出典：「外来機能報告」（厚生労働省）（{src_urls['外来機能報告']}）の{g['years']}分を加工して作成", S_SMALL))
-
-    story.append(_p(f"施設基準の届出一覧（{f['n_kijun']}種類）", S_H2))
+    # ── 施設基準：何を届け出ているか ──
+    story.append(_p(f"施設基準（{f['n_kijun']}種類）", S_H2))
+    if not b:
+        story += _work_env_table(c.get("work_env"))
+    story += _changes(c["kd"], month_label, S_H3)
+    story.append(_p("施設基準の届出一覧", S_H3))
     rows, last = [], None
     for x in c["filings"]:
         if x["section"] != last:
@@ -328,16 +390,21 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
         kubun = x["kubun"] or (f"（参考）{x['kubun_ref']}" if x["kubun_ref"] else "")
         if x["other"]:
             kubun = (kubun + " " if kubun else "") + x["other"]
-        beds = " ".join(s for s in [x["byoto"] or "", x["byosho_kubun"] or "",
-                                     f"{x['n_byoto']}病棟" if x["n_byoto"] else "", f"{x['n_byosho']}床" if x["n_byosho"] else ""] if s)
-        rows.append([x["kijun"], kubun, beds, jdate(x["start_date"]) or (x["start_raw"] or ""),
+        rows.append([x["kijun"], kubun, x["beds_text"], jdate(x["start_date"]) or (x["start_raw"] or ""),
                      f"{x['symbol'] or ''}{x['juri_no'] or ''}"])
     story.append(_table(["施設基準（受理届出名称）", "区分・内訳", "病棟・病床", "算定開始日", "受理番号"], rows, [4.4, 2.5, 1.5, 1.4, 1.9]))
     if any(x["kubun_ref"] and not x["kubun"] for x in c["filings"]):
         story.append(_p("（参考）の区分は、区分が公表されていない届出に厚生労働省「病床機能報告」の病棟の入院基本料を加工して補った値で、"
                         "その後に届出を出し直した場合は変わっていることがあります。", S_SMALL))
-    story.append(_p(_kijun_source(c["pref"]), S_SMALL))
-    story += _changes(c["kd"], month_label)
+    sources.insert(0, _kijun_source(c["pref"]))
+    if not b:
+        story += care_part()
+
+    # ── 診療時間（医療情報ネット。出典はこの中に書く） ──
+    story += _hours(c["navi"], "医療機関")
+
+    story.append(_p("データの出典", S_H2))
+    story += [_p(s, S_SMALL) for s in sources if s]
     return story
 
 

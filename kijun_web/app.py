@@ -1168,9 +1168,30 @@ def _plan_ctx(con, byosho_code) -> dict | None:
         return None
     if not rows:
         return None
+    idle = [r for r in rows if r["now"].startswith("休棟")]
     return {"rows": rows, "year": rows[0]["year"], "plan_year": rows[0]["plan_year"],
-            "n_idle": sum(1 for r in rows if r["now"].startswith("休棟")),
+            "n_idle": len(idle), "idle_beds": sum(_num(r["beds"]) or 0 for r in idle),
             "n_change": sum(1 for r in rows if not r["now"].startswith("休棟") and r["now"] != r["plan"])}
+
+
+def _unit(v, unit: str) -> str:
+    """名簿の病棟数・病床数は、県によって「3棟」「151床」と単位つきだったり「3」「151」と数字だけだったりするので、
+    数字を取り出して単位をそろえる（そのまま単位を足すと「151床床」になっていた）。数字でない値はそのまま。"""
+    s = str(v or "").strip()
+    m = re.fullmatch(r"(\d+)\s*(?:病棟|棟|床)?", s)
+    return f"{int(m.group(1)):,}{unit}" if m else s
+
+
+def _beds_text(x) -> str:
+    """施設基準の届出一覧の「病棟・病床」の欄。病棟種別と病床区分が同じ（「一般」「一般」など）なら1回だけ書く。"""
+    parts = [x["byoto"] or ""]
+    if x["byosho_kubun"] and x["byosho_kubun"] != x["byoto"]:
+        parts.append(x["byosho_kubun"])
+    if x["n_byoto"]:
+        parts.append(_unit(x["n_byoto"], "病棟"))
+    if x["n_byosho"]:
+        parts.append(_unit(x["n_byosho"], "床"))
+    return " ".join(p for p in parts if p)
 
 
 def _facility_data(con, fid: str) -> dict:
@@ -1179,12 +1200,12 @@ def _facility_data(con, fid: str) -> dict:
     if not f:
         raise HTTPException(404)
     # 厚生局の名簿と同じ順（基本診療料→特掲診療料…、各区分の中は略称一覧の順）に並べる
-    filings = con.execute(
+    filings = [dict(x, beds_text=_beds_text(x)) for x in con.execute(
         """SELECT kj.name AS kijun, COALESCE(i.section, 'その他の届出') AS section, x.*
            FROM filings x JOIN kijun kj ON kj.id = x.kijun_id LEFT JOIN items i ON i.id = x.item_id
            WHERE x.facility_id = ? ORDER BY COALESCE(i.id, 1e9), x.start_date""",
         (fid,),
-    ).fetchall()
+    )]
     return {"f": f, "filings": filings,
             "pref": con.execute("SELECT * FROM prefs WHERE code = ?", (f["pref_code"],)).fetchone(),
             "byosho": _byosho_ctx(con, f["byosho_code"]), "dpc": _dpc_ctx(con, f["byosho_code"]),
@@ -1354,7 +1375,7 @@ def _work_env(filings) -> list[dict]:
 
 SIMILAR_BASES = [  # (basis, タブの名前, 何で比べたかの説明)
     ("kijun", "届出", "届け出ている施設基準の重なりが大きい順です。"),
-    ("beds", "病床の区分", "病棟の入院料の区分（急性期一般入院料１・地域包括ケア病棟入院料１など）ごとの許可病床数が近い順です。"),
+    ("beds", "病棟の構成", "病棟の入院料の区分（急性期一般入院料１・地域包括ケア病棟入院料１など）ごとの許可病床数が近い順です。"),
     ("dpc", "診療実績", "疾患の分野（18分野）ごとの退院患者数が近い順です。"),
 ]
 
@@ -1537,6 +1558,7 @@ def _surg_ctx(con, code: str, year: int) -> dict | None:
         return None
     by_year = {x["year"]: _masked(x["手術総数"]) for x in rows}
     return {"year": r["year"], "label": reiwa(r["year"]), "period": jperiod(r["year"]), "main": main, "organs": organs,
+            "total": _masked(_col(r, "手術総数")),
             "by_year": by_year, "has_mask": any(x["n"] == "＊" for x in main) or any("＊" in (x["n"], x["ga"]) for x in organs)}
 
 
@@ -1684,6 +1706,17 @@ def _ward_detail_ctx(con, code: str, year: int) -> dict | None:
             "home": home if home_tot else None, "home_total": home_tot}
 
 
+def _ward_mix(wards) -> list[dict]:
+    """病棟の構成：入院料ごとの病棟数と許可病床数（病床の多い順）。「似ている医療機関」の「病棟の構成」と同じ切り口。"""
+    mix: dict[str, dict] = {}
+    for w in wards:
+        fee = w["fee"] if w["fee"] and w["fee"] not in ("-", "－") else "入院料の記載なし"
+        m = mix.setdefault(fee, {"fee": fee, "n": 0, "beds": 0})
+        m["n"] += 1
+        m["beds"] += _num(w["beds"]) or 0
+    return sorted(mix.values(), key=lambda m: (-m["beds"], m["fee"]))
+
+
 def _byosho_ctx(con, code: str | None) -> dict | None:
     if not code:
         return None
@@ -1721,9 +1754,9 @@ def _byosho_ctx(con, code: str | None) -> dict | None:
         "ambulance": _num(x["救急搬送件数"]),
     } for x in rows]
     return {
-        "year": r["year"], "label": reiwa(r["year"]), "name": r["name"], "total": total, "funcs": funcs,
-        "occ": _occupancy(r), "doctors": _num(r["常勤医師数"]), "nurses": _num(r["常勤看護師数"]),
-        "ambulance": _num(r["救急搬送件数"]), "equipment": equipment, "wards": wards, "trend": trend,
+        "year": r["year"], "label": reiwa(r["year"]), "period": jperiod(r["year"]), "name": r["name"], "total": total,
+        "funcs": funcs, "occ": _occupancy(r), "doctors": _num(r["常勤医師数"]), "nurses": _num(r["常勤看護師数"]),
+        "ambulance": _num(r["救急搬送件数"]), "equipment": equipment, "wards": wards, "mix": _ward_mix(wards), "trend": trend,
         "years": f"{reiwa(rows[0]['year'])}〜{reiwa(r['year'])}" if len(rows) > 1 else reiwa(r["year"]),
         "staff": [(lab, _num(_col(r, c))) for c, lab in [
             ("常勤薬剤師数", "薬剤師"), ("常勤理学療法士数", "理学療法士"), ("常勤作業療法士数", "作業療法士"),
@@ -2250,6 +2283,8 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-09", "病院のページを、知りたいことごとのタブ（概要・診療実績・職員・病棟・施設基準・診療時間）に組み直しました。概要に主な数字と病棟の構成（入院料ごとの病棟数・許可病床数）を、データの下に「似ている医療機関」への案内を置きました。PDFも同じ並びです。"),
+    ("2026-12-09", "【訂正】施設基準の届出一覧の「病棟・病床」で、名簿に単位付きで載っている値に単位を重ねて「538床床」「13棟病棟」のように表示していた誤りを直しました（約1万7千件の届出）。"),
     ("2026-12-09", "病院のページの病棟ごとの職員に、同じ入院料の全国の病棟と比べた100床あたりの人数の位置（偏差値。中央値と四分位範囲で計算）を追加しました。計算方法は「データの作り方と精度」に載せています。"),
     ("2026-12-09", "病院のページに病棟ごとの職員（看護師・看護補助者・理学療法士・薬剤師などの職種ごとの常勤換算と100床あたり）・主な診療科・建物、リハビリテーションの実績、重症度、医療・看護必要度、退院後の在宅医療の予定を追加しました（病床機能報告の病棟票）。検索結果の「列を追加する」にも病棟の職員を足せます。"),
     ("2026-12-07", "主な施設基準（地域包括ケア病棟・回復期リハビリテーション病棟・地域包括医療病棟・緩和ケア病棟の入院料、急性期看護補助体制・医師事務作業補助体制・地域医療体制確保・感染対策向上の加算）のページに、告示・通知から主な要件をまとめて載せました。"),

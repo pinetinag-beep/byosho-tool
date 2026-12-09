@@ -65,82 +65,43 @@
 <p class="pdf-link"><a href="/facility/{{ f.id }}.pdf" target="_blank" rel="nofollow" data-pdf>PDFで保存（QRコード付き）</a></p>
 </div>
 </div>
-{#- 似ている医療機関への案内を上にも1行（ページの一番下だけでは気づかれず、比較ページがほぼ使われなかったため） -#}
-{%- set sim_links = [] -%}
-{%- for b, label, _ in (sim_bases if sim_bases is defined else []) %}{% if b in similar and (similar[b].area or similar[b].wide) %}{% set _ = sim_links.append((b, label)) %}{% endif %}{% endfor -%}
-{% if sim_links %}<p class="sim-top" data-ga-sec="facility_similar_top">似ている医療機関を探す：
-  {%- for b, label in sim_links %}<a href="#similar" data-simgo="{{ b }}">{{ label }}</a>{% if not loop.last %}・{% endif %}{% endfor %}</p>{% endif %}
-
-{%- set has_beds = byosho or dpc or gairai -%}
+{#- タブは「知りたいこと」ごと（2026年12月）。データの種類（病床機能報告・DPC・外来機能報告）ごとに並べていた時は、
+    「何人いるか」「どれだけ診ているか」の答えがページのあちこちに散らばっていた。
+    概要＝どんな病院か（主な数字・病床機能・病棟の構成・休棟と予定・推移）／診療実績＝救急・入院と退院・手術・疾患・外来・設備／
+    職員・病棟＝病院全体と病棟ごとの職員・働く環境に関係する届出・看護必要度・リハビリ／施設基準／診療時間 -#}
+{%- set b = byosho -%}
+{%- set has_over = b is not none -%}
+{%- set has_care = (has_over and (b.surg or b.flow or b.equipment or b.ambulance is not none)) or dpc or gairai -%}
 {%- set has_hours = navi is not none -%}
-{% if has_hours or has_beds %}
+{#- similar・sim_bases が無い（古いプログラムのまま新しいひな形を読んだ）時も落ちないように -#}
+{%- set sim_bases = sim_bases if sim_bases is defined else [] -%}
+{%- set sim_has = {} -%}
+{%- for bb, _l, _n in sim_bases %}{% if bb in similar and (similar[bb].area or similar[bb].wide) %}{% set _ = sim_has.update({bb: true}) %}{% endif %}{% endfor -%}
+{%- set tabs = [] -%}
+{%- if has_over %}{% set _ = tabs.append(("overview", "概要", 0)) %}{% if has_care %}{% set _ = tabs.append(("care", "診療実績", 0)) %}{% endif %}{% set _ = tabs.append(("staff", "職員・病棟", 0)) %}{% endif -%}
+{%- set _ = tabs.append(("kijun", "施設基準", f.n_kijun)) -%}
+{%- if has_care and not has_over %}{% set _ = tabs.append(("care", "診療実績", 0)) %}{% endif -%}
+{%- if has_hours %}{% set _ = tabs.append(("hours", "診療時間", 0)) %}{% endif %}
+{% if tabs|length > 1 %}
 <nav class="ftabs" role="tablist" data-tabs>
-  {% if has_hours %}<button type="button" role="tab" data-tab="hours">診療時間・診療科</button>{% endif %}
-  <button type="button" role="tab" data-tab="kijun">施設基準<span class="n">{{ f.n_kijun }}</span></button>
-  {% if has_beds %}<button type="button" role="tab" data-tab="beds">病床・診療実績</button>{% endif %}
+  {%- for key, label, n in tabs %}
+  <button type="button" role="tab" data-tab="{{ key }}">{{ label }}{% if key == "hours" %}<span class="pc-only">・診療科</span>{% endif %}{% if n %}<span class="n">{{ n }}</span>{% endif %}</button>
+  {%- endfor %}
 </nav>
 {% endif %}
 
-{% if has_hours %}<section class="ftab-panel" data-panel="hours">
-{% with navi_max = 4, kind_word = "医療機関" %}{% include "_navi.html" %}{% endwith %}
-</section>{% endif %}
-
-<section class="ftab-panel" data-panel="kijun">
-{% if work_env %}
-<div class="work-env" data-ga-sec="facility_work_env">
-  <h2>働く環境に関係する届出</h2>
-  {% for g in work_env %}
-  <h3>{{ g.group }}</h3>
-  <ul>{% for r in g.rows %}
-    <li><a href="{{ kijun_url(r.kijun, f.pref_name) }}">{{ r.name }}</a>{% if r.details %}<span class="we-det">（{{ r.details|join("・") }}）</span>{% endif %}
-      <span class="we-desc">{{ r.desc }}</span></li>{% endfor %}
-  </ul>{% endfor %}
-  <p class="muted small">説明はMedilenZがまとめたもので、届出の要件そのものではありません。</p>
-</div>
-{% endif %}
-<div class="result-head">
-  <h2 style="margin:0">施設基準の届出一覧</h2>
-  <a class="btn secondary" href="/facility/{{ f.id }}.csv">CSVダウンロード（無料）</a>
-</div>
-<div class="table-wrap">
-<table>
-  <thead><tr><th>施設基準（受理届出名称）</th><th>区分・内訳</th><th>病棟・病床</th><th>算定開始日</th><th>受理番号</th></tr></thead>
-  <tbody>
-  {% for x in filings %}
-    {% if loop.first or x.section != loop.previtem.section %}<tr class="sec-row"><th colspan="5">{{ x.section }}</th></tr>{% endif %}
-    <tr>
-      <td><a href="{{ kijun_url(x.kijun, f.pref_name) }}">{{ x.kijun }}</a> <span class="sym">{{ x.symbol }}</span></td>
-      <td>{% if x.kubun %}{{ x.kubun }}{% elif x.kubun_ref %}<span class="kubun-ref"><span class="tag ref">参考</span>{{ x.kubun_ref }}</span>{% set note = kubun_ref_note(x.kubun_ref, x.start_date, meta.kubun_ref_date) %}{% if note == "likely_changed" %}<br><span class="muted small">その後に出し直されており、令和8年度改定で別の区分（急性期病院Ａ/Ｂ一般入院料など）になっている可能性が高い</span>{% elif note == "changed" %}<br><span class="muted small">その後に出し直されており、区分が変わっている場合があります</span>{% endif %}{% endif %}{% if (x.kubun or x.kubun_ref) and x.other %}<br>{% endif %}<span class="muted small">{{ x.other }}</span></td>
-      <td class="small">{{ x.byoto }}{% if x.byosho_kubun %} {{ x.byosho_kubun }}{% endif %}{% if x.n_byoto %} {{ x.n_byoto }}病棟{% endif %}{% if x.n_byosho %} {{ x.n_byosho }}床{% endif %}</td>
-      <td class="nowrap">{{ x.start_date|jdate or x.start_raw }}</td>
-      <td class="nowrap">{{ x.symbol }}{{ x.juri_no }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-
-{% if kd %}
-<h2>届出の動き（毎月の名簿の比較）</h2>
-<div class="table-wrap" data-ga-sec="facility_changes"><table>
-  <thead><tr><th>名簿の時点</th><th>動き</th><th>届出</th></tr></thead>
-  <tbody>{% for r in kd %}<tr><td class="small nowrap">{{ month_label(r.prev_month) }}→{{ month_label(r.month) }}</td>
-    <td class="nowrap"><span class="tag kd-{{ {'新規': 'new', '変更': 'chg', '取り下げ': 'drop'}[r.kind] }}">{{ {'新規': '新規', '変更': '区分の変更', '取り下げ': '取り下げ等'}[r.kind] }}</span></td>
-    <td class="small">{% if r.kind == "変更" %}{{ r.prev_name }} → {% endif %}{{ r.kijun_name }}</td></tr>{% endfor %}</tbody>
-</table></div>
-<p class="small"><a href="/changes">全国の新規届出・取り下げ ›</a></p>
-{% endif %}
-</section>
-
-{% if has_beds %}<section class="ftab-panel" data-panel="beds">{% endif %}
-{% if byosho %}{% set b = byosho %}
-<h2>病床・人員・設備（病床機能報告）<small class="h-sub">{{ b.label }}・{{ b.year }}年7月1日時点　<a href="/guide/byosho">見方</a></small></h2>
-<div class="facts">
+{#- ── 概要：どんな病院か ── -#}
+{% if has_over %}<section class="ftab-panel" data-panel="overview">
+<h2>主な数字<small class="h-sub">{{ b.label }}・{{ b.year }}年7月1日時点　<a href="/guide/byosho">見方</a></small></h2>
+<div class="facts facts-6">
   <div class="fact"><div class="k">許可病床数</div><div class="v">{{ "{:,}".format(b.total) }} <small>床</small></div></div>
   <div class="fact"><div class="k">病床稼働率 ※</div><div class="v">{% if b.occ is not none %}{{ b.occ }} <small>%</small>{% else %}—{% endif %}</div></div>
-  <div class="fact"><div class="k">常勤医師数</div><div class="v">{% if b.doctors is not none %}{{ "{:,}".format(b.doctors) }} <small>人</small>{% else %}—{% endif %}</div>{% if b.doctors_p %}<div class="sub">非常勤 {{ b.doctors_p }}人（常勤換算）</div>{% endif %}</div>
-  <div class="fact"><div class="k">常勤看護師数</div><div class="v">{% if b.nurses is not none %}{{ "{:,}".format(b.nurses) }} <small>人</small>{% else %}—{% endif %}</div>{% if b.nurses_p %}<div class="sub">非常勤 {{ b.nurses_p }}人（常勤換算）</div>{% endif %}</div>
-  <div class="fact"><div class="k">救急車の受入件数（年間）</div><div class="v">{% if b.ambulance is not none %}{{ "{:,}".format(b.ambulance) }} <small>件</small>{% else %}—{% endif %}</div></div>
+  <div class="fact"><div class="k">常勤医師数</div><div class="v">{% if b.doctors is not none %}{{ "{:,}".format(b.doctors) }} <small>人</small>{% else %}—{% endif %}</div>{% if b.doctors_p %}<div class="sub">非常勤 {{ b.doctors_p }}人</div>{% endif %}</div>
+  <div class="fact"><div class="k">常勤看護師数</div><div class="v">{% if b.nurses is not none %}{{ "{:,}".format(b.nurses) }} <small>人</small>{% else %}—{% endif %}</div>{% if b.nurses_p %}<div class="sub">非常勤 {{ b.nurses_p }}人</div>{% endif %}</div>
+  <div class="fact"><div class="k">救急車の受入（年間）</div><div class="v">{% if b.ambulance is not none %}{{ "{:,}".format(b.ambulance) }} <small>件</small>{% else %}—{% endif %}</div></div>
+  {#- 手術は様式2の年度が病床機能報告と違う（古い年度しか無い）ことがあるので、同じ報告年度の時だけ -#}
+  {%- set st = b.surg.total if b.surg and b.surg.year == b.year else none %}
+  <div class="fact"><div class="k">手術（年間）</div><div class="v">{% if st == '＊' %}＊ <small>10件以下</small>{% elif st %}{{ "{:,}".format(st) }} <small>件</small>{% else %}—{% endif %}</div></div>
 </div>
 
 {% if b.total %}
@@ -153,13 +114,168 @@
 </ul>
 {% endif %}
 
-{% if b.staff %}
-<h3>医療職<small class="h-sub">病院全体・常勤</small></h3>
-<ul class="equip">{% for lab, n in b.staff %}<li><span>{{ lab }}</span><b>{{ "{:,}".format(n) }}人</b></li>{% endfor %}</ul>
+{% if b.mix %}
+<h3>病棟の構成<small class="h-sub">入院料ごと</small></h3>
+<div class="table-wrap mix-wrap"><table class="near mix">
+  <thead><tr><th>入院料</th><th class="num">病棟</th><th class="num">許可病床</th></tr></thead>
+  <tbody>{% for m in b.mix %}<tr><td>{{ m.fee }}</td><td class="num">{{ m.n }}</td><td class="num">{{ "{:,}".format(m.beds) }}</td></tr>{% endfor %}
+  {%- if plan and plan.n_idle %}<tr class="idle"><td>休棟中</td><td class="num">{{ plan.n_idle }}</td><td class="num">{{ "{:,}".format(plan.idle_beds) }}</td></tr>{% endif %}</tbody>
+</table></div>
+{% if sim_has.beds %}<p class="sim-next" data-ga-sec="facility_similar_inline"><a href="#similar" data-simgo="beds">病棟の構成が似ている医療機関 ›</a></p>{% endif %}
 {% endif %}
 
+{% if plan %}
+<h3>休棟中の病棟・{{ plan.plan_year }}年の予定</h3>
+<p class="muted small">{% if plan.n_idle %}{{ plan.n_idle }}病棟が休棟中です。{% endif %}{% if plan.n_change %}{{ plan.n_change }}病棟が{{ plan.plan_year }}年7月1日に機能を変える予定です。{% endif %}矢印の左が{{ plan.year }}年7月1日の機能、右が{{ plan.plan_year }}年7月1日の予定（病院の報告のまま）。</p>
+<ul class="plan-list" data-ga-sec="facility_plan">{% for r in plan.rows %}
+  <li><div class="pl-head"><b>{{ r.ward or '病棟' }}</b><span class="muted small">{{ r.beds }}床{% if r.kihon %}・{{ r.kihon }}{% endif %}</span></div>
+    <div>{{ r.now }} → {% if r.plan != r.now %}<b>{{ r.plan }}</b>{% else %}{{ r.plan }}{% endif %}{% if r.kaigo %}（{{ r.kaigo }}）{% endif %}</div>
+    {% if r.reason %}<div class="pl-reason"><span class="muted">稼動病床が0床の理由（病院の記入）：</span>{{ r.reason }}</div>{% endif %}</li>{% endfor %}
+</ul>
+{% endif %}
+
+{% if b.trend|length > 1 %}
+<h3>年度ごとの推移</h3>
+<div class="table-wrap"><table class="trend">
+  <thead><tr><th>報告年度</th><th class="num">許可病床数</th><th>病床機能の内訳</th><th class="num">病床稼働率 ※</th><th class="num">常勤医師</th><th class="num">常勤看護師</th><th class="num">救急車受入</th>{% if b.surg %}<th class="num">手術</th>{% endif %}</tr></thead>
+  <tbody>{% for t in b.trend %}<tr>
+    <td class="nowrap">{{ t.label }}</td><td class="num">{{ "{:,}".format(t.total) }}</td>
+    <td class="small">{% for n, _ in [('高度急性期',0),('急性期',0),('回復期',0),('慢性期',0)] %}{% if t.beds[loop.index0] %}{{ n }} {{ t.beds[loop.index0] }}{% if not loop.last %}　{% endif %}{% endif %}{% endfor %}</td>
+    <td class="num">{{ t.occ if t.occ is not none else '—' }}{% if t.occ is not none %}%{% endif %}</td>
+    <td class="num">{{ t.doctors if t.doctors is not none else '—' }}</td><td class="num">{{ t.nurses if t.nurses is not none else '—' }}</td>
+    <td class="num">{{ "{:,}".format(t.ambulance) if t.ambulance is not none else '—' }}</td>
+    {% if b.surg %}<td class="num">{% if t.surg is none %}—{% elif t.surg == '＊' %}＊{% else %}{{ "{:,}".format(t.surg) }}{% endif %}</td>{% endif %}
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+<p class="note small">※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。許可病床数は高度急性期〜慢性期の病棟の合計（休棟中の病棟を除く）。病床数・職員数は7月1日時点（非常勤は常勤換算）、患者数・救急車・手術の件数は前年度4月〜3月の実績です。</p>
+</section>{% endif %}
+
+{#- ── 診療実績：どれだけ・どんな患者を診ているか ── -#}
+{% if has_care %}<section class="ftab-panel" data-panel="care">
+{% if has_over and (b.ambulance is not none or b.flow) %}{% set fl = b.flow %}
+<h2>救急・入院と退院<small class="h-sub">{{ b.period }}</small></h2>
+<ul class="equip">
+  {% if b.ambulance is not none %}<li><span>救急車の受入</span><b>{{ "{:,}".format(b.ambulance) }}件</b></li>{% endif %}
+  {% if fl %}<li><span>予定外の救急医療入院</span><b>{{ "{:,}".format(fl.emerg) }}人</b></li>
+  {% if fl.births or fl.births_masked %}<li><span>分娩件数</span><b>{% if fl.births %}{{ "{:,}".format(fl.births) }}件{% if fl.births_masked %}＋{% endif %}{% else %}＊{% endif %}</b>{% if fl.births_masked %}<small>{% if fl.births %}＋は10件以下で公表されていない病棟があるもの{% else %}年間10件以下{% endif %}</small>{% endif %}</li>{% endif %}{% endif %}
+</ul>
+{% if fl and (fl.dis_total or (b.wd and b.wd.home)) %}
+<div class="flow-tables">
+{% if fl.dis_total %}
+<div class="table-wrap"><table class="near">
+  <thead><tr><th>退院した患者の行き先</th><th class="num">人数</th><th class="num">割合</th></tr></thead>
+  <tbody>{% for x in fl.dis %}<tr><td>{{ x.label }}</td><td class="num">{{ "{:,}".format(x.n) }}</td><td class="num">{{ x.pct }}%</td></tr>{% endfor %}
+  <tr class="sum"><td>計</td><td class="num">{{ "{:,}".format(fl.dis_total) }}</td><td></td></tr></tbody>
+</table></div>
+{% endif %}
+{% if b.wd and b.wd.home %}
+<div class="table-wrap"><table class="near">
+  <thead><tr><th>退院後1か月以内の在宅医療の予定</th><th class="num">人数</th><th class="num">割合</th></tr></thead>
+  <tbody>{% for x in b.wd.home %}<tr><td>{{ x.label }}</td><td class="num">{{ "{:,}".format(x.n) }}</td><td class="num">{{ x.pct }}%</td></tr>{% endfor %}
+  <tr class="sum"><td>計</td><td class="num">{{ "{:,}".format(b.wd.home_total) }}</td><td></td></tr></tbody>
+</table></div>
+{% endif %}
+</div>
+<p class="muted small">各病棟の数の合計（院内の転棟は含みません）。</p>
+{% endif %}
+{% endif %}
+
+{% if has_over and b.surg %}{% set sg = b.surg %}
+<h2>手術<small class="h-sub">{{ sg.period }}</small></h2>
+<ul class="equip">{% for x in sg.main %}<li><span>{{ x.label }}</span><b>{{ x.n if x.n == '＊' else "{:,}".format(x.n) }}{% if x.n != '＊' %}件{% endif %}</b></li>{% endfor %}</ul>
+{% if sg.organs %}
+<details class="wardlist">
+  <summary>部位ごとの手術の件数（{{ sg.organs|length }}部位）</summary>
+  <div class="table-wrap"><table>
+    <thead><tr><th>部位</th><th class="num">手術</th><th class="num">うち全身麻酔</th></tr></thead>
+    <tbody>{% for o in sg.organs %}<tr><td>{{ o.label }}</td>
+      <td class="num">{% if o.n is none %}—{% elif o.n == '＊' %}＊{% else %}{{ "{:,}".format(o.n) }}{% endif %}</td>
+      <td class="num">{% if o.ga is none %}—{% elif o.ga == '＊' %}＊{% else %}{{ "{:,}".format(o.ga) }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</details>
+{% endif %}
+{% if sg.has_mask %}<p class="muted small">＊は年間10件以下で公表されていない件数。</p>{% endif %}
+{% endif %}
+
+{% if dpc %}{% set d = dpc %}
+<h2>退院患者の内訳（DPC）<small class="h-sub">{{ d.label }}・{{ d.year }}年4月〜{{ d.year + 1 }}年3月の退院患者　<a href="/guide/dpc">見方</a></small></h2>
+<p class="muted small"><span class="tag">{{ d.kind }}</span>{% if d.beds %}　DPC算定病床数 {{ "{:,}".format(d.beds) }}床{% endif %}</p>
+<div class="facts facts-3">
+  <div class="fact"><div class="k">退院患者数（年間）</div><div class="v">{{ "{:,}".format(d.total) }} <small>件</small></div></div>
+  {% for x in d.procs %}<div class="fact"><div class="k">{{ x.label }}</div><div class="v">{% if x.n is not none %}{{ "{:,}".format(x.n) }} <small>件（{{ x.pct }}%）</small>{% else %}—{% endif %}</div></div>{% endfor %}
+</div>
+{% if d.mdc %}
+<h3>疾患の分野（主要診断群）ごとの患者数</h3>
+<div class="table-wrap"><table class="mdc">
+  <thead><tr><th>主要診断群（MDC）</th><th class="num">手術あり</th><th class="num">手術なし</th><th class="num">計</th><th class="bar-col"><span class="sr-only">患者数の多さ</span></th></tr></thead>
+  <tbody>{% for m in d.mdc %}<tr>
+    <td>{{ m.label }}</td>
+    <td class="num">{{ "{:,}".format(m.surg) if m.surg is not none else '—' }}</td>
+    <td class="num">{{ "{:,}".format(m.nosurg) if m.nosurg is not none else '—' }}</td>
+    <td class="num"><b>{{ "{:,}".format(m.known) }}</b>{% if m.partial %}<span class="muted">＋</span>{% endif %}</td>
+    <td class="bar-col"><span class="hbar" style="width:{{ m.w }}%" title="{{ m.label }} {{ m.known }}件（退院患者数の{{ m.pct }}%）"></span></td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+<p class="note small">「—」は10件未満のため公表されていない件数です（「＋」の付いた計は、公表されている件数だけの合計です）。</p>
+{% endif %}
+{% if sim_has.dpc %}<p class="sim-next" data-ga-sec="facility_similar_inline"><a href="#similar" data-simgo="dpc">診療実績が似ている医療機関 ›</a></p>{% endif %}
+{% if d.trend|length > 1 %}
+<details class="wardlist">
+  <summary>年度ごとの推移（{{ d.trend|length }}年度）</summary>
+  <div class="table-wrap"><table class="trend">
+    <thead><tr><th>調査年度</th><th class="num">退院患者数</th>{% for col, lab in [('件数_手術有','手術あり'),('件数_全身麻酔','全身麻酔'),('件数_化学療法有','化学療法'),('件数_放射線療法有','放射線療法'),('件数_救急車搬送有','救急車搬送')] %}<th class="num">{{ lab }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for t in d.trend %}<tr><td class="nowrap">{{ t.label }}</td><td class="num">{{ "{:,}".format(t.total) }}</td>
+      {% for col in ['件数_手術有','件数_全身麻酔','件数_化学療法有','件数_放射線療法有','件数_救急車搬送有'] %}<td class="num">{{ "{:,}".format(t[col]) if t[col] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</details>
+{% endif %}
+{% endif %}
+
+{% if gairai %}{% set g = gairai %}
+<h2>外来<small class="h-sub">{{ g.label }}</small></h2>
+{% if g.owner %}<p class="muted small">設置主体：<span class="tag">{{ g.owner }}</span></p>{% endif %}
+<div class="facts facts-3">
+  <div class="fact"><div class="k">初診患者数（年間）</div><div class="v">{% if g.n_first is not none %}{{ "{:,}".format(g.n_first) }} <small>人</small>{% else %}—{% endif %}</div></div>
+  <div class="fact"><div class="k">紹介率 ※1</div><div class="v">{% if g.referral_rate is not none %}{{ g.referral_rate }} <small>%</small>{% else %}—{% endif %}</div></div>
+  <div class="fact"><div class="k">逆紹介率 ※1</div><div class="v">{% if g.back_rate is not none %}{{ g.back_rate }} <small>%</small>{% else %}—{% endif %}</div></div>
+  <div class="fact"><div class="k">紹介受診重点外来の割合（初診） ※2</div><div class="v">{% if g.focus_first is not none %}{{ g.focus_first }} <small>%</small>{% else %}—{% endif %}</div></div>
+  <div class="fact"><div class="k">紹介受診重点外来の割合（再診） ※2</div><div class="v">{% if g.focus_re is not none %}{{ g.focus_re }} <small>%</small>{% else %}—{% endif %}</div></div>
+  <div class="fact"><div class="k">紹介受診重点医療機関の基準 ※3</div><div class="v small">{% if g.focus_first is none or g.focus_re is none %}—{% elif g.focus_ok %}満たす水準{% else %}満たさない水準{% endif %}</div></div>
+</div>
+{% if g.trend|length > 1 %}
+<details class="wardlist">
+  <summary>年度ごとの推移（{{ g.trend|length }}年度）</summary>
+  <div class="table-wrap"><table class="trend">
+    <thead><tr><th>報告年度</th><th class="num">初診患者数</th><th class="num">紹介患者数</th><th class="num">逆紹介患者数</th><th class="num">紹介率</th><th class="num">逆紹介率</th><th class="num">重点外来（初診）</th><th class="num">重点外来（再診）</th></tr></thead>
+    <tbody>{% for t in g.trend %}<tr><td class="nowrap">{{ t.label }}</td>
+      {% for k in ['n_first','n_referred','n_back'] %}<td class="num">{{ "{:,}".format(t[k]) if t[k] is not none else '—' }}</td>{% endfor %}
+      {% for k in ['referral_rate','back_rate','focus_first','focus_re'] %}<td class="num">{{ t[k] ~ '%' if t[k] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</details>
+{% endif %}
+<p class="note small">※1 紹介率＝紹介患者数 ÷ 初診患者数、逆紹介率＝逆紹介患者数 ÷ 初診患者数（100%を超えることがあります）。<br>
+※2 初診（再診）の患者延べ数のうち、紹介受診重点外来の患者延べ数の割合。<br>
+※3 基準の水準（初診40%以上かつ再診25%以上）に達しているか。紹介受診重点医療機関かどうかは都道府県が公表します。</p>
+{% endif %}
+
+{% if has_over and b.equipment %}
+<h2>主な医療設備<small class="h-sub">{{ b.year }}年7月1日時点</small></h2>
+<ul class="equip">{% for e in b.equipment %}<li><span>{{ e.label }}</span><b>{{ e.n }}台</b>{% if e.detail %}<small>{{ e.detail }}</small>{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+</section>{% endif %}
+
+{#- ── 職員・病棟：どんな体制で働いているか ── -#}
+{% if has_over %}<section class="ftab-panel" data-panel="staff">
+<h2>職員<small class="h-sub">病院全体・常勤・{{ b.year }}年7月1日時点</small></h2>
+<ul class="equip">
+  {% if b.doctors is not none %}<li><span>医師</span><b>{{ "{:,}".format(b.doctors) }}人</b>{% if b.doctors_p %}<small>ほかに非常勤 {{ b.doctors_p }}人（常勤換算）</small>{% endif %}</li>{% endif %}
+  {% if b.nurses is not none %}<li><span>看護師</span><b>{{ "{:,}".format(b.nurses) }}人</b>{% if b.nurses_p %}<small>ほかに非常勤 {{ b.nurses_p }}人（常勤換算）</small>{% endif %}</li>{% endif %}
+  {% for lab, n in b.staff %}<li><span>{{ lab }}</span><b>{{ "{:,}".format(n) }}人</b></li>{% endfor %}
+</ul>
+
 {% if b.wd %}{% set wd = b.wd %}
-<h3>病棟の職員<small class="h-sub">{{ wd.year }}年7月1日時点・常勤換算</small></h3>
+<h2>病棟の職員<small class="h-sub">常勤換算・{{ wd.year }}年7月1日時点</small></h2>
 <ul class="equip">{% for t in wd.totals %}<li><span>{{ t.label }}</span><b>{{ t.n|num1 }}人</b>{% if t.per100 is not none %}<small>100床あたり {{ t.per100 }}人</small>{% endif %}</li>{% endfor %}</ul>
 <p class="muted small">その病棟で勤務時間の概ね8割以上働く職員（外来・手術室・複数の病棟を兼ねる職員は含まない）。</p>
 
@@ -183,23 +299,19 @@
   <p class="muted small"><span data-wn="n">人数は常勤の人数＋非常勤の常勤換算。</span><span data-wn="p" hidden>許可病床100床あたりの人数（人数÷許可病床×100）。</span><span data-wn="z" hidden>同じ入院料の全国の病棟と比べた100床あたりの人数の位置で、50が真ん中（報告された人数の比較で、医療の質の評価ではありません）。「—」は比べる病棟が少ないなどで出していないもの。</span><a href="{{ WARD_SCORE_URL }}">計算方法</a>　1日平均の入院患者数＝在棟患者延べ数÷365（{{ wd.period }}）。</p>
 </details>
 {% endif %}
-
-{% if wd.rh %}
-<h3>リハビリテーション<small class="h-sub">{{ wd.period }}</small></h3>
-<div class="table-wrap"><table class="wards">
-  <thead><tr><th>病棟</th><th class="num">理学療法士</th><th class="num">作業療法士</th><th class="num">言語聴覚士</th><th class="num">1日平均の<br>単位数</th><th class="num">リハビリを<br>行った割合</th><th class="num">実績指数</th></tr></thead>
-  <tbody>{% for x in wd.rh %}<tr>
-    <td><b>{{ x.ward }}</b><br><span class="muted small">{{ x.fee }}・{{ x.beds }}床</span>{% if x.req %}<br><span class="muted small">人員の主な基準：{{ x.req }}</span>{% endif %}</td>
-    {% for k in ("pt", "ot", "st") %}<td class="num">{{ x[k]|num1 if x[k] is not none else '—' }}{% if x[k ~ "_p"] %}<br><small class="muted">非常勤 {{ x[k ~ "_p"]|num1 }}</small>{% endif %}</td>{% endfor %}
-    <td class="num">{{ x.units if x.units else '—' }}</td>
-    <td class="num">{% if x.rate %}{{ x.rate }}%{% else %}—{% endif %}</td>
-    <td class="num">{% if x.index is not none %}{{ x.index|num1 }}<br><small class="muted">{{ x.index_month }}</small>{% else %}—{% endif %}</td>
-  </tr>{% endfor %}</tbody>
-</table></div>
-<p class="muted small">理学療法士・作業療法士・言語聴覚士は病棟の常勤の人数（{{ wd.year }}年7月1日時点）。1日平均の単位数は患者1人1日あたりのリハビリの単位数。実績指数は回復期リハビリテーション病棟のリハビリテーション実績指数（報告された最後の月）。人員の主な基準は令和8年度改定後の告示・通知の内容で、病棟の職員の数え方（勤務時間の概ね8割以上）は「専従」の定義と同じではありません。</p>
+{% elif b.wards %}
+<details class="wardlist">
+  <summary>病棟ごとの機能区分と入院基本料（{{ b.wards|length }}病棟）</summary>
+  <div class="table-wrap"><table>
+    <thead><tr><th>機能区分</th><th>入院基本料・特定入院料</th><th class="num">許可病床数</th></tr></thead>
+    <tbody>{% for w in b.wards %}<tr><td class="nowrap">{{ w.func or '—' }}</td><td>{{ w.fee or '—' }}</td><td class="num">{{ w.beds if w.beds is not none else '—' }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</details>
 {% endif %}
 
-{% if wd.nd %}
+{% if work_env %}{% include "_work_env.html" %}{% endif %}
+
+{% if b.wd and b.wd.nd %}{% set wd = b.wd %}
 <details class="wardlist">
   <summary>重症度、医療・看護必要度の基準を満たす患者の割合（{{ wd.nd|length }}病棟）</summary>
   <div class="table-wrap"><table class="wards">
@@ -212,185 +324,95 @@
   <p class="muted small">{{ wd.period }}の年間の割合（病院が報告した値）。どの割合が届出の基準になるかは入院料によって違います。</p>
 </details>
 {% endif %}
-{% elif b.wards %}
-<details class="wardlist">
-  <summary>病棟ごとの機能区分と入院基本料（{{ b.wards|length }}病棟）</summary>
-  <div class="table-wrap"><table>
-    <thead><tr><th>機能区分</th><th>入院基本料・特定入院料</th><th class="num">許可病床数</th></tr></thead>
-    <tbody>{% for w in b.wards %}<tr><td class="nowrap">{{ w.func or '—' }}</td><td>{{ w.fee or '—' }}</td><td class="num">{{ w.beds if w.beds is not none else '—' }}</td></tr>{% endfor %}</tbody>
-  </table></div>
-</details>
-{% endif %}
 
-{% if plan %}
-<h3>休棟中の病棟・{{ plan.plan_year }}年の予定</h3>
-<p class="muted small">{% if plan.n_idle %}{{ plan.n_idle }}病棟が休棟中です。{% endif %}{% if plan.n_change %}{{ plan.n_change }}病棟が{{ plan.plan_year }}年7月1日に機能を変える予定です。{% endif %}矢印の左が{{ plan.year }}年7月1日の機能、右が{{ plan.plan_year }}年7月1日の予定（病院の報告のまま）。</p>
-<ul class="plan-list" data-ga-sec="facility_plan">{% for r in plan.rows %}
-  <li><div class="pl-head"><b>{{ r.ward or '病棟' }}</b><span class="muted small">{{ r.beds }}床{% if r.kihon %}・{{ r.kihon }}{% endif %}</span></div>
-    <div>{{ r.now }} → {% if r.plan != r.now %}<b>{{ r.plan }}</b>{% else %}{{ r.plan }}{% endif %}{% if r.kaigo %}（{{ r.kaigo }}）{% endif %}</div>
-    {% if r.reason %}<div class="pl-reason"><span class="muted">稼動病床が0床の理由（病院の記入）：</span>{{ r.reason }}</div>{% endif %}</li>{% endfor %}
-</ul>
-{% endif %}
-
-{% if b.equipment %}
-<h3>主な医療設備</h3>
-<ul class="equip">{% for e in b.equipment %}<li><span>{{ e.label }}</span><b>{{ e.n }}台</b>{% if e.detail %}<small>{{ e.detail }}</small>{% endif %}</li>{% endfor %}</ul>
-{% endif %}
-
-{% if b.surg %}{% set sg = b.surg %}
-<h3>手術の実績（{{ sg.period }}）</h3>
-<ul class="equip">{% for x in sg.main %}<li><span>{{ x.label }}</span><b>{{ x.n if x.n == '＊' else "{:,}".format(x.n) }}{% if x.n != '＊' %}件{% endif %}</b></li>{% endfor %}</ul>
-{% if sg.organs %}
-<details class="wardlist">
-  <summary>部位ごとの手術の件数（{{ sg.organs|length }}部位）</summary>
-  <div class="table-wrap"><table>
-    <thead><tr><th>部位</th><th class="num">手術</th><th class="num">うち全身麻酔</th></tr></thead>
-    <tbody>{% for o in sg.organs %}<tr><td>{{ o.label }}</td>
-      <td class="num">{% if o.n is none %}—{% elif o.n == '＊' %}＊{% else %}{{ "{:,}".format(o.n) }}{% endif %}</td>
-      <td class="num">{% if o.ga is none %}—{% elif o.ga == '＊' %}＊{% else %}{{ "{:,}".format(o.ga) }}{% endif %}</td></tr>{% endfor %}</tbody>
-  </table></div>
-</details>
-{% endif %}
-{% if sg.has_mask %}<p class="muted small">＊は年間10件以下で公表されていない件数。</p>{% endif %}
-{% endif %}
-
-{% if b.flow %}{% set fl = b.flow %}
-<h3>入院と退院（{{ fl.period }}）</h3>
-<ul class="equip">
-  <li><span>予定外の救急医療入院</span><b>{{ "{:,}".format(fl.emerg) }}人</b></li>
-  {% if fl.births or fl.births_masked %}<li><span>分娩件数</span><b>{% if fl.births %}{{ "{:,}".format(fl.births) }}件{% if fl.births_masked %}＋{% endif %}{% else %}＊{% endif %}</b>{% if fl.births_masked %}<small>{% if fl.births %}＋は10件以下で公表されていない病棟があるもの{% else %}年間10件以下{% endif %}</small>{% endif %}</li>{% endif %}
-</ul>
-<div class="flow-tables">
-{% if fl.dis_total %}
-<div class="table-wrap"><table class="near">
-  <thead><tr><th>退院した患者の行き先</th><th class="num">人数</th><th class="num">割合</th></tr></thead>
-  <tbody>{% for x in fl.dis %}<tr><td>{{ x.label }}</td><td class="num">{{ "{:,}".format(x.n) }}</td><td class="num">{{ x.pct }}%</td></tr>{% endfor %}
-  <tr class="sum"><td>計</td><td class="num">{{ "{:,}".format(fl.dis_total) }}</td><td></td></tr></tbody>
-</table></div>
-{% endif %}
-{% if b.wd and b.wd.home %}
-<div class="table-wrap"><table class="near">
-  <thead><tr><th>退院後1か月以内の在宅医療の予定</th><th class="num">人数</th><th class="num">割合</th></tr></thead>
-  <tbody>{% for x in b.wd.home %}<tr><td>{{ x.label }}</td><td class="num">{{ "{:,}".format(x.n) }}</td><td class="num">{{ x.pct }}%</td></tr>{% endfor %}
-  <tr class="sum"><td>計</td><td class="num">{{ "{:,}".format(b.wd.home_total) }}</td><td></td></tr></tbody>
-</table></div>
-{% endif %}
-</div>
-<p class="muted small">各病棟の数の合計（院内の転棟は含みません）。</p>
-{% endif %}
-
-{% if b.trend|length > 1 %}
-<h3>年度ごとの推移</h3>
-<div class="table-wrap"><table class="trend">
-  <thead><tr><th>報告年度</th><th class="num">許可病床数</th><th>病床機能の内訳</th><th class="num">病床稼働率 ※</th><th class="num">常勤医師</th><th class="num">常勤看護師</th><th class="num">救急車受入</th>{% if b.surg %}<th class="num">手術</th>{% endif %}</tr></thead>
-  <tbody>{% for t in b.trend %}<tr>
-    <td class="nowrap">{{ t.label }}</td><td class="num">{{ "{:,}".format(t.total) }}</td>
-    <td class="small">{% for n, _ in [('高度急性期',0),('急性期',0),('回復期',0),('慢性期',0)] %}{% if t.beds[loop.index0] %}{{ n }} {{ t.beds[loop.index0] }}{% if not loop.last %}　{% endif %}{% endif %}{% endfor %}</td>
-    <td class="num">{{ t.occ if t.occ is not none else '—' }}{% if t.occ is not none %}%{% endif %}</td>
-    <td class="num">{{ t.doctors if t.doctors is not none else '—' }}</td><td class="num">{{ t.nurses if t.nurses is not none else '—' }}</td>
-    <td class="num">{{ "{:,}".format(t.ambulance) if t.ambulance is not none else '—' }}</td>
-    {% if b.surg %}<td class="num">{% if t.surg is none %}—{% elif t.surg == '＊' %}＊{% else %}{{ "{:,}".format(t.surg) }}{% endif %}</td>{% endif %}
+{% if b.wd and b.wd.rh %}{% set wd = b.wd %}
+<h2>リハビリテーション<small class="h-sub">{{ wd.period }}</small></h2>
+<div class="table-wrap"><table class="wards">
+  <thead><tr><th>病棟</th><th class="num">理学療法士</th><th class="num">作業療法士</th><th class="num">言語聴覚士</th><th class="num">1日平均の<br>単位数</th><th class="num">リハビリを<br>行った割合</th><th class="num">実績指数</th></tr></thead>
+  <tbody>{% for x in wd.rh %}<tr>
+    <td><b>{{ x.ward }}</b><br><span class="muted small">{{ x.fee }}・{{ x.beds }}床</span>{% if x.req %}<br><span class="muted small">人員の主な基準：{{ x.req }}</span>{% endif %}</td>
+    {% for k in ("pt", "ot", "st") %}<td class="num">{{ x[k]|num1 if x[k] is not none else '—' }}{% if x[k ~ "_p"] %}<br><small class="muted">非常勤 {{ x[k ~ "_p"]|num1 }}</small>{% endif %}</td>{% endfor %}
+    <td class="num">{{ x.units if x.units else '—' }}</td>
+    <td class="num">{% if x.rate %}{{ x.rate }}%{% else %}—{% endif %}</td>
+    <td class="num">{% if x.index is not none %}{{ x.index|num1 }}<br><small class="muted">{{ x.index_month }}</small>{% else %}—{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
+<p class="muted small">理学療法士・作業療法士・言語聴覚士は病棟の常勤の人数（{{ wd.year }}年7月1日時点）。1日平均の単位数は患者1人1日あたりのリハビリの単位数。実績指数は回復期リハビリテーション病棟のリハビリテーション実績指数（報告された最後の月）。人員の主な基準は令和8年度改定後の告示・通知の内容で、病棟の職員の数え方（勤務時間の概ね8割以上）は「専従」の定義と同じではありません。</p>
 {% endif %}
-<p class="note small">※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。許可病床数は7月1日時点、患者数・手術などの件数は前年度4月〜3月の実績です。</p>
+</section>{% endif %}
+
+{#- ── 施設基準：何を届け出ているか ── -#}
+<section class="ftab-panel" data-panel="kijun">
+{% if work_env and not has_over %}{% include "_work_env.html" %}{% endif %}
+{% if kd %}
+<h2>届出の動き<small class="h-sub">毎月の名簿の比較</small></h2>
+<div class="table-wrap" data-ga-sec="facility_changes"><table data-fold="5">
+  <thead><tr><th>名簿の時点</th><th>動き</th><th>届出</th></tr></thead>
+  <tbody>{% for r in kd %}<tr><td class="small nowrap">{{ month_label(r.prev_month) }}→{{ month_label(r.month) }}</td>
+    <td class="nowrap"><span class="tag kd-{{ {'新規': 'new', '変更': 'chg', '取り下げ': 'drop'}[r.kind] }}">{{ {'新規': '新規', '変更': '区分の変更', '取り下げ': '取り下げ等'}[r.kind] }}</span></td>
+    <td class="small">{% if r.kind == "変更" %}{{ r.prev_name }} → {% endif %}{{ r.kijun_name }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="small"><a href="/changes">全国の新規届出・取り下げ ›</a></p>
 {% endif %}
-
-
-{% if dpc %}{% set d = dpc %}
-<h2>入院患者の診療実績（DPC）<small class="h-sub">{{ d.label }}・{{ d.year }}年4月〜{{ d.year + 1 }}年3月の退院患者　<a href="/guide/dpc">見方</a></small></h2>
-<p class="muted small"><span class="tag">{{ d.kind }}</span>{% if d.beds %}　DPC算定病床数 {{ "{:,}".format(d.beds) }}床{% endif %}</p>
-<div class="facts facts-3">
-  <div class="fact"><div class="k">退院患者数（年間）</div><div class="v">{{ "{:,}".format(d.total) }} <small>件</small></div></div>
-  {% for x in d.procs %}<div class="fact"><div class="k">{{ x.label }}</div><div class="v">{% if x.n is not none %}{{ "{:,}".format(x.n) }} <small>件（{{ x.pct }}%）</small>{% else %}—{% endif %}</div></div>{% endfor %}
+<div class="result-head">
+  <h2 style="margin:0">施設基準の届出一覧</h2>
+  <a class="btn secondary" href="/facility/{{ f.id }}.csv">CSVダウンロード（無料）</a>
 </div>
-
-{% if d.mdc %}
-<h3>疾患の分野（主要診断群）ごとの患者数</h3>
-<div class="table-wrap"><table class="mdc">
-  <thead><tr><th>主要診断群（MDC）</th><th class="num">手術あり</th><th class="num">手術なし</th><th class="num">計</th><th class="bar-col"><span class="sr-only">患者数の多さ</span></th></tr></thead>
-  <tbody>{% for m in d.mdc %}<tr>
-    <td>{{ m.label }}</td>
-    <td class="num">{{ "{:,}".format(m.surg) if m.surg is not none else '—' }}</td>
-    <td class="num">{{ "{:,}".format(m.nosurg) if m.nosurg is not none else '—' }}</td>
-    <td class="num"><b>{{ "{:,}".format(m.known) }}</b>{% if m.partial %}<span class="muted">＋</span>{% endif %}</td>
-    <td class="bar-col"><span class="hbar" style="width:{{ m.w }}%" title="{{ m.label }} {{ m.known }}件（退院患者数の{{ m.pct }}%）"></span></td>
-  </tr>{% endfor %}</tbody>
-</table></div>
-<p class="note small">「—」は10件未満のため公表されていない件数です（「＋」の付いた計は、公表されている件数だけの合計です）。</p>
-{% endif %}
-
-{% if d.trend|length > 1 %}
-<h3>年度ごとの推移</h3>
-<div class="table-wrap"><table class="trend">
-  <thead><tr><th>調査年度</th><th class="num">退院患者数</th>{% for col, lab in [('件数_手術有','手術あり'),('件数_全身麻酔','全身麻酔'),('件数_化学療法有','化学療法'),('件数_放射線療法有','放射線療法'),('件数_救急車搬送有','救急車搬送')] %}<th class="num">{{ lab }}</th>{% endfor %}</tr></thead>
-  <tbody>{% for t in d.trend %}<tr><td class="nowrap">{{ t.label }}</td><td class="num">{{ "{:,}".format(t.total) }}</td>
-    {% for col in ['件数_手術有','件数_全身麻酔','件数_化学療法有','件数_放射線療法有','件数_救急車搬送有'] %}<td class="num">{{ "{:,}".format(t[col]) if t[col] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
-</table></div>
-{% endif %}
-{% endif %}
-
-
-{% if gairai %}{% set g = gairai %}
-<h2>外来の状況（外来機能報告）<small class="h-sub">{{ g.label }}</small></h2>
-{% if g.owner %}<p class="muted small">設置主体：<span class="tag">{{ g.owner }}</span></p>{% endif %}
-<div class="facts facts-3">
-  <div class="fact"><div class="k">初診患者数（年間）</div><div class="v">{% if g.n_first is not none %}{{ "{:,}".format(g.n_first) }} <small>人</small>{% else %}—{% endif %}</div></div>
-  <div class="fact"><div class="k">紹介率 ※1</div><div class="v">{% if g.referral_rate is not none %}{{ g.referral_rate }} <small>%</small>{% else %}—{% endif %}</div></div>
-  <div class="fact"><div class="k">逆紹介率 ※1</div><div class="v">{% if g.back_rate is not none %}{{ g.back_rate }} <small>%</small>{% else %}—{% endif %}</div></div>
-  <div class="fact"><div class="k">紹介受診重点外来の割合（初診） ※2</div><div class="v">{% if g.focus_first is not none %}{{ g.focus_first }} <small>%</small>{% else %}—{% endif %}</div></div>
-  <div class="fact"><div class="k">紹介受診重点外来の割合（再診） ※2</div><div class="v">{% if g.focus_re is not none %}{{ g.focus_re }} <small>%</small>{% else %}—{% endif %}</div></div>
-  <div class="fact"><div class="k">紹介受診重点医療機関の基準 ※3</div><div class="v small">{% if g.focus_first is none or g.focus_re is none %}—{% elif g.focus_ok %}満たす水準{% else %}満たさない水準{% endif %}</div></div>
+<div class="table-wrap">
+<table class="kj-list">
+  <thead><tr><th>施設基準（受理届出名称）</th><th>区分・内訳</th><th>病棟・病床</th><th>算定開始日</th><th>受理番号</th></tr></thead>
+  <tbody>
+  {% for x in filings %}
+    {% if loop.first or x.section != loop.previtem.section %}<tr class="sec-row"><th colspan="5">{{ x.section }}</th></tr>{% endif %}
+    <tr>
+      <td><a href="{{ kijun_url(x.kijun, f.pref_name) }}">{{ x.kijun }}</a> <span class="sym">{{ x.symbol }}</span></td>
+      <td>{% if x.kubun %}{{ x.kubun }}{% elif x.kubun_ref %}<span class="kubun-ref"><span class="tag ref">参考</span>{{ x.kubun_ref }}</span>{% set note = kubun_ref_note(x.kubun_ref, x.start_date, meta.kubun_ref_date) %}{% if note == "likely_changed" %}<br><span class="muted small">その後に出し直されており、令和8年度改定で別の区分（急性期病院Ａ/Ｂ一般入院料など）になっている可能性が高い</span>{% elif note == "changed" %}<br><span class="muted small">その後に出し直されており、区分が変わっている場合があります</span>{% endif %}{% endif %}{% if (x.kubun or x.kubun_ref) and x.other %}<br>{% endif %}{% if x.other %}<span class="muted small">{{ x.other }}</span>{% endif %}</td>
+      <td class="small">{{ x.beds_text }}</td>
+      <td class="nowrap">{{ x.start_date|jdate or x.start_raw }}</td>
+      <td class="nowrap">{{ x.symbol }}{{ x.juri_no }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
 </div>
-{% if g.trend|length > 1 %}
-<div class="table-wrap"><table class="trend">
-  <thead><tr><th>報告年度</th><th class="num">初診患者数</th><th class="num">紹介患者数</th><th class="num">逆紹介患者数</th><th class="num">紹介率</th><th class="num">逆紹介率</th><th class="num">重点外来（初診）</th><th class="num">重点外来（再診）</th></tr></thead>
-  <tbody>{% for t in g.trend %}<tr><td class="nowrap">{{ t.label }}</td>
-    {% for k in ['n_first','n_referred','n_back'] %}<td class="num">{{ "{:,}".format(t[k]) if t[k] is not none else '—' }}</td>{% endfor %}
-    {% for k in ['referral_rate','back_rate','focus_first','focus_re'] %}<td class="num">{{ t[k] ~ '%' if t[k] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
-</table></div>
-{% endif %}
-<p class="note small">※1 紹介率＝紹介患者数 ÷ 初診患者数、逆紹介率＝逆紹介患者数 ÷ 初診患者数（100%を超えることがあります）。<br>
-※2 初診（再診）の患者延べ数のうち、紹介受診重点外来の患者延べ数の割合。<br>
-※3 基準の水準（初診40%以上かつ再診25%以上）に達しているか。紹介受診重点医療機関かどうかは都道府県が公表します。</p>
-{% endif %}
+{% if sim_has.kijun %}<p class="sim-next" data-ga-sec="facility_similar_inline"><a href="#similar" data-simgo="kijun">届出が似ている医療機関 ›</a></p>{% endif %}
+{% if filings|selectattr("kubun_ref")|rejectattr("kubun")|list %}<p class="note small"><span class="tag ref">参考</span>の区分は、区分が公表されていない届出に病床機能報告（{{ meta.kubun_ref_label }}）の値を補ったものです。</p>{% endif %}
+</section>
 
-{% if has_beds %}</section>{% endif %}
+{#- ── 診療時間・診療科 ── -#}
+{% if has_hours %}<section class="ftab-panel" data-panel="hours">
+{% with navi_max = 4, kind_word = "医療機関" %}{% include "_navi.html" %}{% endwith %}
+</section>{% endif %}
 
-{#- similar・sim_bases が無い（古いプログラムのまま新しいひな形を読んだ）時も落ちないように -#}
-{%- set sim_bases = sim_bases if sim_bases is defined else [] -%}
-{%- set ns_sim = namespace(any=false) -%}
-{%- for b, _l, _n in sim_bases %}{% if b in similar and (similar[b].area or similar[b].wide) %}{% set ns_sim.any = true %}{% endif %}{% endfor -%}
-{%- set sim_any = ns_sim.any -%}
 {%- macro kubun_list(ks) -%}{% for k, n in ks[:3] %}{{ k }} {{ "{:,}".format(n) }}床{% if not loop.last %}<br>{% endif %}{% endfor %}{% if ks|length > 3 %}<br><span class="muted">ほか{{ ks|length - 3 }}区分</span>{% endif %}{%- endmacro -%}
-{% if sim_any %}
+{% if sim_has %}
 <h2 id="similar">似ている医療機関</h2>
 <form class="sim-form" action="/compare" method="get" data-ga-sec="facility_similar">
   <input type="hidden" name="id" value="{{ f.id }}">
   <div class="sim-tabs" role="tablist">
-  {%- for b, label, _ in sim_bases %}{% if similar[b].area or similar[b].wide %}
-    <button type="button" role="tab" data-simtab="{{ b }}">{{ label }}が似ている</button>
+  {%- for bb, label, _ in sim_bases %}{% if sim_has[bb] %}
+    <button type="button" role="tab" data-simtab="{{ bb }}">{{ label }}が似ている</button>
   {%- endif %}{% endfor %}
   </div>
-  {% for b, label, note in sim_bases %}{% if similar[b].area or similar[b].wide %}
-  <section class="sim-panel" data-simpanel="{{ b }}">
-  <p class="muted small">{{ note }}{% if b == "kijun" %}同じ種類（{{ f.ftype }}）の医療機関から選んでいます。{% endif %}</p>
-  {% if b == "beds" and similar.self_kubun %}<p class="small sim-self">この医療機関：{% for k, n in similar.self_kubun %}{{ k }} {{ "{:,}".format(n) }}床{% if not loop.last %}・{% endif %}{% endfor %}</p>{% endif %}
-  {% for scope, title in [("area", "同じ二次医療圏" ~ ("（" ~ f.area ~ "）" if f.area and not f.area.startswith("（") else "")), ("wide", ("全国" if f.ftype != "無床診療所" or b != "kijun" else f.pref_name ~ "内のほかの地域"))] %}{% set rs = similar[b][scope] %}{% if rs %}
+  {% for bb, label, note in sim_bases %}{% if sim_has[bb] %}
+  <section class="sim-panel" data-simpanel="{{ bb }}">
+  <p class="muted small">{{ note }}{% if bb == "kijun" %}同じ種類（{{ f.ftype }}）の医療機関から選んでいます。{% endif %}</p>
+  {% if bb == "beds" and similar.self_kubun %}<p class="small sim-self">この医療機関：{% for k, n in similar.self_kubun %}{{ k }} {{ "{:,}".format(n) }}床{% if not loop.last %}・{% endif %}{% endfor %}</p>{% endif %}
+  {% for scope, title in [("area", "同じ二次医療圏" ~ ("（" ~ f.area ~ "）" if f.area and not f.area.startswith("（") else "")), ("wide", ("全国" if f.ftype != "無床診療所" or bb != "kijun" else f.pref_name ~ "内のほかの地域"))] %}{% set rs = similar[bb][scope] %}{% if rs %}
   <h3>{{ title }}</h3>
   <div class="table-wrap"><table class="near">
     <thead><tr><th class="sim-cb"><span class="sr">比べる</span></th><th>医療機関</th><th>所在地</th>
-      {% if b == "kijun" %}<th class="num">許可病床数</th><th class="num">共通する届出</th>
-      {% elif b == "beds" %}<th class="num">許可病床数</th><th>主な入院料の区分</th>
+      {% if bb == "kijun" %}<th class="num">許可病床数</th><th class="num">共通する届出</th>
+      {% elif bb == "beds" %}<th class="num">許可病床数</th><th>主な入院料の区分</th>
       {% else %}<th class="num">DPC退院患者数</th><th class="num">許可病床数</th>{% endif %}</tr></thead>
     <tbody>{% for r in rs %}<tr>
       <td class="sim-cb"><input type="checkbox" name="id" value="{{ r.id }}" aria-label="{{ r.name }}を比べる"></td>
       <td><a href="{{ facility_url(r.id) }}">{{ r.name }}</a></td>
       <td class="small nowrap">{{ r.pref_name }}{{ r.city or '' }}</td>
-      {% if b == "kijun" %}
+      {% if bb == "kijun" %}
       <td class="num">{% if r.beds %}{{ "{:,}".format(r.beds) }}床{% else %}—{% endif %}</td>
       <td class="num">{{ r.n_common }}<small class="muted">／{{ r.n_kijun }}種類</small></td>
-      {% elif b == "beds" %}
+      {% elif bb == "beds" %}
       <td class="num">{{ "{:,}".format(r.beds or 0) }}床</td>
       <td class="small kubun-cell">{{ kubun_list(r.kubun) }}</td>
       {% else %}
@@ -446,5 +468,4 @@
 <p class="muted small">病院を先に、病床数の多い順。</p>
 {% endif %}
 {% include "_ad.html" %}
-<p class="note small"><span class="tag ref">参考</span>の区分は、区分が公表されていない届出に病床機能報告（{{ meta.kubun_ref_label }}）の値を補ったものです。</p>
 {% endblock %}

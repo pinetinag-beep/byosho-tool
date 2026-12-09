@@ -198,7 +198,7 @@ document.querySelectorAll(".wmode").forEach(function (g) {
 document.querySelectorAll("[data-pdf]").forEach(function (a) {
   a.addEventListener("click", function () { if (window.gtag) gtag("event", "pdf_download", { link_url: a.getAttribute("href") }); });
 });
-/* 医療機関ページのタブ（診療時間／施設基準／病床・診療実績）。JSが無い時は全部並べて見せる */
+/* 医療機関ページのタブ（概要／診療実績／職員・病棟／施設基準／診療時間）。JSが無い時は全部並べて見せる */
 (function () {
   var nav = document.querySelector("[data-tabs]");
   if (!nav) return;
@@ -217,7 +217,10 @@ document.querySelectorAll("[data-pdf]").forEach(function (a) {
   }
   btns.forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.tab, true); }); });
   document.documentElement.classList.add("js-tabs");
-  if (!show(location.hash.slice(1))) show(btns[0].dataset.tab);
+  var h = location.hash.slice(1);
+  // 2026年12月までの「病床・診療実績」タブ（#beds）は、今の「概要」（無ければ「診療実績」）で開く
+  var tries = h === "beds" ? ["overview", "care"] : [h];
+  if (!tries.some(function (t) { return show(t); })) show(btns[0].dataset.tab);
 })();
 </script>
 </body>

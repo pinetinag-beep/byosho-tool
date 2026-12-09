@@ -1,0 +1,11 @@
+{#- 医療機関ページの「働く環境に関係する届出」（app.WORK_ENV）。病院は「職員・病棟」タブ、病床機能報告の無い医療機関は「施設基準」タブに出す -#}
+<div class="work-env" data-ga-sec="facility_work_env">
+  <h2>働く環境に関係する届出</h2>
+  {% for g in work_env %}
+  <h3>{{ g.group }}</h3>
+  <ul>{% for r in g.rows %}
+    <li><a href="{{ kijun_url(r.kijun, f.pref_name) }}">{{ r.name }}</a>{% if r.details %}<span class="we-det">（{{ r.details|join("・") }}）</span>{% endif %}
+      <span class="we-desc">{{ r.desc }}</span></li>{% endfor %}
+  </ul>{% endfor %}
+  <p class="muted small">説明はMedilenZがまとめたもので、届出の要件そのものではありません。</p>
+</div>

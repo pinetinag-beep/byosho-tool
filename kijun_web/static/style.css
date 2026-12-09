@@ -359,7 +359,7 @@ h3 { font-size: 1rem; margin: 22px 0 6px; }
 .wardlist > summary { cursor: pointer; color: var(--brand-dark); font-weight: 700; font-size: 0.88rem; padding: 4px 0; }
 .wardlist .table-wrap { margin-top: 8px; }
 .equip { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 0; }
-.equip li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 12px; font-size: 0.88rem; }
+.equip li { display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-start; gap: 4px 10px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 12px; font-size: 0.88rem; }
 .equip li b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .equip li small { flex-basis: 100%; color: var(--ink-muted); font-size: 0.75rem; }
 @media (max-width: 600px) {
@@ -585,6 +585,15 @@ details.navi-more > summary { cursor: pointer; color: var(--brand-dark); font-we
 .ftabs .n { display: inline-block; margin-left: 6px; font-size: 0.75rem; font-weight: 700; padding: 0 7px; border-radius: 999px;
   background: var(--brand-soft); color: var(--brand-dark); }
 .ftab-panel > h2:first-child, .ftab-panel > .result-head:first-child { margin-top: 18px; }
+.ftab-panel > .result-head:not(:first-child) { margin-top: 32px; }
+.ftab-panel > .work-env:first-child { margin-top: 18px; }
+/* 概要タブの「病棟の構成」（入院料ごとの病棟数・許可病床数） */
+.mix-wrap { max-width: 640px; }
+table.mix tr.idle td { color: var(--ink-muted); }
+/* 概要タブの「主な数字」（6つを1列に。狭い画面では3つ・2つずつ） */
+.facts.facts-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 900px) { .facts.facts-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .facts.facts-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   .ftabs { gap: 0; }
   .ftabs [role="tab"] { flex: 1 1 auto; padding: 10px 4px; font-size: 0.82rem; letter-spacing: 0; }
@@ -707,9 +716,9 @@ table.cmp td, table.cmp td.num { text-align: center; }
 .sim-form td:nth-child(2) > a { font-weight: 700; }
 .sim-form input[type=checkbox] { accent-color: var(--brand); }
 
-/* 似ている医療機関：上部の1行と、届出・病床機能・診療実績のタブ */
-.sim-top { margin: 4px 0 18px; font-size: 0.92rem; color: var(--ink-muted); }
-.sim-top a { font-weight: 700; margin: 0 2px; }
+/* 似ている医療機関：タブの中の案内（病棟の構成・退院患者の内訳・届出一覧のすぐ下）と、下の届出・病棟の構成・診療実績のタブ */
+.sim-next { margin: 8px 0 0; font-size: 0.9rem; }
+.sim-next a { font-weight: 700; }
 .sim-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .sim-tabs button { font: inherit; font-size: 0.9rem; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--field-line);
   background: var(--card); color: var(--ink); cursor: pointer; }
