@@ -231,7 +231,38 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
             if fl["dis_total"]:
                 story.append(_p(f"病棟から退院した患者の行き先（{fl['dis_total']:,}人）：" + "　".join(
                     f"{x['label']} {x['n']:,}人（{x['pct']}%）" for x in fl["dis"]), S_P))
-        if b["wards"]:
+        wd = b.get("wd")
+        if wd and wd.get("home"):
+            story.append(_p(f"退院した患者の退院後1か月以内の在宅医療の予定（{wd['home_total']:,}人）：" + "　".join(
+                f"{x['label']} {x['n']:,}人（{x['pct']}%）" for x in wd["home"]), S_P))
+        if wd:
+            n1 = lambda v: "—" if v is None else (f"{int(v):,}" if float(v).is_integer() else f"{v:,.1f}")
+            story.append(_p(f"病棟の職員（{wd['year']}年7月1日時点・常勤換算）", S_H3))
+            story.append(_p("、".join(f"{t['label']} {n1(t['n'])}人" + (f"（100床あたり {t['per100']}人）" if t["per100"] is not None else "")
+                                     for t in wd["totals"]), S_P))
+            story.append(_p("その病棟で勤務時間の概ね8割以上働く職員（常勤の人数＋非常勤の常勤換算）。"
+                            f"100床あたり＝人数÷許可病床数（{wd['beds']:,}床）×100。", S_SMALL))
+            story.append(_p(f"病棟ごとの職員・診療科（{len(wd['wards'])}病棟）", S_H3))
+            story.append(_table(["病棟", "許可病床", "主な診療科", "看護師", "准看護師", "看護補助者", "看護師100床あたり", "1日平均入院患者"],
+                                [[f"{w['ward']}（{w['func'] or '—'}・{w['fee'] or '—'}）", _num(w["beds"]), w["dept"] or "—",
+                                  n1(w["staff"]["ns"]), n1(w["staff"]["jn"]), n1(w["staff"]["ah"]), n1(w["ns100"]), n1(w["daily"])]
+                                 for w in wd["wards"]], [3.6, 1, 2.6, 1, 1, 1.1, 1.2, 1.2], 3))
+            story.append(_p(f"1日平均入院患者＝在棟患者延べ数÷365（{wd['period']}）。", S_SMALL))
+            if wd["rh"]:
+                story.append(_p(f"リハビリテーション（{wd['period']}）", S_H3))
+                story.append(_table(["病棟", "常勤PT", "常勤OT", "常勤ST", "1日平均単位数", "リハビリを行った割合", "実績指数"],
+                                    [[f"{x['ward']}（{x['fee']}）" + (f" 人員の主な基準：{x['req']}" if x["req"] else ""),
+                                      n1(x["pt"]), n1(x["ot"]), n1(x["st"]), n1(x["units"]) if x["units"] else "—",
+                                      f"{x['rate']}%" if x["rate"] else "—",
+                                      f"{n1(x['index'])}（{x['index_month']}）" if x["index"] is not None else "—"]
+                                     for x in wd["rh"]], [4.6, 0.9, 0.9, 0.9, 1.2, 1.3, 1.6], 1))
+            if wd["nd"]:
+                story.append(_p("重症度、医療・看護必要度の基準を満たす患者の割合（年間）", S_H3))
+                story.append(_table(["病棟"] + wd["nd_items"],
+                                    [[f"{x['ward']}（{x['group']}の基準" + (f"・必要度{x['method']}" if x["method"] else "") + "）"]
+                                     + [f"{v}%" if v else "—" for v in x["vals"]] for x in wd["nd"]],
+                                    [3.6] + [1.2] * len(wd["nd_items"]), 1))
+        elif b["wards"]:
             story.append(_p(f"病棟ごとの機能区分と入院基本料（{len(b['wards'])}病棟）", S_H3))
             story.append(_table(["機能区分", "入院基本料・特定入院料", "許可病床数"],
                                 [[w["func"] or "—", w["fee"] or "—", _num(w["beds"])] for w in b["wards"]], [1.6, 6, 1.4], 2))

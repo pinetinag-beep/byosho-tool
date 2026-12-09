@@ -12,6 +12,7 @@ __pycache__/
 !kijun_diff_shika.parquet
 !kijun_diff_yakkyoku.parquet
 !ward_cache.parquet
+!byosho_ward_detail_cache.parquet
 !surgery_cache.parquet
 !locations_cache.parquet
 !dpc_hospitals.parquet

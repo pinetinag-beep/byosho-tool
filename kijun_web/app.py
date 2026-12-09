@@ -186,6 +186,18 @@ def short_name(name: str) -> str:
 
 
 templates.env.filters["short_name"] = short_name
+
+
+def num1(v) -> str:
+    """常勤換算の人数など小数第1位までの数（20.0 → 20、1234.5 → 1,234.5）。"""
+    try:
+        x = round(float(v), 1)
+    except (TypeError, ValueError):
+        return ""
+    return f"{int(x):,}" if x.is_integer() else f"{x:,.1f}"
+
+
+templates.env.filters["num1"] = num1
 # CSSを変えた時にブラウザが古いCSSを使い続けないよう、URLに更新時刻を付ける
 templates.env.globals.update(y_url=ymod.y_url, y_pref_url=ymod.y_pref_url, y_city_url=ymod.y_city_url,
                              y_kijun_url=ymod.y_kijun_url, month_label=cmod.month_label)
@@ -250,6 +262,11 @@ H_ADD = [
     ("設備", "angio", "angio", "血管連続撮影装置", "台"), ("設備", "robot", "robot", "手術支援ロボット", "台"),
     ("設備", "imrt", "imrt", "IMRT", "台"),
     ("職員", "rt", "rt", "常勤診療放射線技師数", "人"), ("職員", "mt", "mt", "常勤臨床検査技師数", "人"),
+    ("病棟の職員", "wns", "w_ns", "病棟の看護師（常勤換算）", "人"), ("病棟の職員", "wns100", "w_ns100", "病棟の看護師（100床あたり）", "人"),
+    ("病棟の職員", "wjn", "w_jn", "病棟の准看護師（常勤換算）", "人"),
+    ("病棟の職員", "wah", "w_ah", "病棟の看護補助者（常勤換算）", "人"), ("病棟の職員", "wah100", "w_ah100", "病棟の看護補助者（100床あたり）", "人"),
+    ("病棟の職員", "wmw", "w_mw", "病棟の助産師（常勤換算）", "人"),
+    ("病棟の職員", "wreh", "w_reh", "病棟の理学療法士・作業療法士・言語聴覚士（常勤換算）", "人"),
     ("実績", "amb", "amb", "救急車の受入件数", "件"), ("実績", "emerg", "emerg", "予定外の救急医療入院", "人"),
     ("実績", "stot", "surg_total", "手術の件数（様式2）", "件"), ("実績", "sga", "surg_ga", "全身麻酔の手術", "件"),
     ("実績", "srobot", "surg_robot", "ロボット支援手術", "件"), ("実績", "birth", "births", "分娩件数", "件"),
@@ -965,6 +982,7 @@ def search(request: Request, page: int = Query(1, ge=1)):
         ex_labels=ex_labels, add_groups=H_ADD_GROUPS,
         sh_labels=sh_labels, grouped=any(len(g) > 1 for g in c._groups()), add_hidden=c.pairs(add=False), add_url=lambda: "/search?" + c.query(),
         has_occ=any(h["col"] == "occ" for h in hosp_cols),
+        has_ward_staff=any(h["col"].startswith("w_") for h in hosp_cols),
         page_url=lambda p: "/search?" + c.query(page=p),
         sort_url=lambda col, first="desc": "/search?" + (c.query(
             sort=col, order=("asc" if c.order == "desc" else "desc") if c.sort == col else first) if col
@@ -1015,6 +1033,10 @@ def _csv_response(header: list[str], rows, filename: str, hosp_years: dict | Non
             if "病床稼働率（%）" in header:
                 w.writerow(["病床稼働率：病床機能報告の定義どおり在棟延べ数÷（許可病床数×365）×100。"
                             "在棟延べ数は前年度1年間の実績、許可病床数は7月1日時点"])
+            if any(h.startswith("病棟の") for h in header):
+                w.writerow(["病棟の職員：病床機能報告の病棟票（7月1日時点）。その病棟で勤務時間の概ね8割以上働く職員で、"
+                            "常勤の人数＋非常勤の常勤換算。100床あたり＝人数÷病棟の許可病床数×100（医療施設調査・病院報告の"
+                            "「100床当たり常勤換算従事者数」と同じ計算）"])
         w.writerow(["出典：各地方厚生局「施設基準の届出受理状況」を加工して作成（MedilenZ）。"
                     f"各厚生局のページのURLと利用した日は {SITE_URL}/about#sources"])
         yield buf.getvalue()
@@ -1553,6 +1575,93 @@ def _occupancy(r) -> float | None:
     return round(days / (beds * 365) * 100, 1)
 
 
+# ── 病棟ごとの詳細（病床機能報告の病棟票）─────────────────────────────
+ND_GROUP_LABELS = {"nd1": "急性期一般入院基本料など", "nd2": "地域包括ケア病棟入院料など", "nd3": "総合入院体制加算"}
+ND_ITEM_LABELS = ["A1点以上", "A2点以上", "A2点以上かつB3点以上", "A3点以上", "C1点以上",
+                  "A2点以上かつB3点以上／A3点以上／C1点以上のいずれか"]
+WARD_STAFF = [("ns", "看護師"), ("jn", "准看護師"), ("ah", "看護補助者"), ("mw", "助産師"),
+              ("pt", "理学療法士"), ("ot", "作業療法士"), ("st", "言語聴覚士"), ("ph", "薬剤師"),
+              ("ce", "臨床工学技士"), ("rd", "管理栄養士")]
+HOME_PLAN = [("dis_nohome", "在宅医療を必要としない（死亡退院を含む）"), ("dis_self", "自院が在宅医療を提供する予定"),
+             ("dis_other", "他の施設が在宅医療を提供する予定"), ("dis_unknown", "在宅医療の予定が不明")]
+
+
+def _rehab_staff_req(fee: str) -> str | None:
+    """病棟に置くリハビリ職の主な基準（kijun_req.py に書いた告示・通知の内容。令和8年度改定後）。"""
+    m = re.match(r"回復期リハビリテーション病棟入院料(\d)", fee or "")
+    if m:
+        return "専従の常勤の理学療法士3・作業療法士2・言語聴覚士1以上" if m.group(1) in "12" else "専従の常勤の理学療法士2・作業療法士1以上"
+    if (fee or "").startswith("地域包括ケア"):
+        return "専従の常勤の理学療法士・作業療法士・言語聴覚士のいずれか1以上"
+    return None
+
+
+def _per100(n, beds):
+    """許可病床100床あたりの人数（医療施設調査・病院報告の「100床当たり常勤換算従事者数」と同じ計算）。"""
+    return round(n * 100 / beds, 1) if beds and n is not None else None
+
+
+def _ward_detail_ctx(con, code: str, year: int) -> dict | None:
+    try:
+        rows = con.execute("SELECT * FROM byosho_wdetail WHERE code = ? AND year = ?", (code, year)).fetchall()
+    except sqlite3.OperationalError:   # 病棟票の詳細を入れていない古いDB
+        return None
+    if not rows:
+        return None
+    order = {"高度急性期": 0, "急性期": 1, "回復期": 2, "慢性期": 3}
+
+    def fte(r, k):
+        f, p = r[f"{k}_f"], r[f"{k}_p"]
+        return None if f is None and p is None else round((f or 0) + (p or 0), 1)
+
+    wards, nd, rh = [], [], []
+    tot = {k: 0.0 for k, _ in WARD_STAFF}
+    beds_all = 0
+    for r in sorted(rows, key=lambda r: (order.get(r["func"], 4), -(r["beds"] or 0))):
+        beds = int(r["beds"] or 0)
+        beds_all += beds
+        st = {k: fte(r, k) for k, _ in WARD_STAFF}
+        for k in tot:
+            tot[k] += st[k] or 0
+        dept = r["dept"] or ""
+        if dept == "複数の診療科で活用":
+            top = [r[f"dept{i}"] for i in (1, 2, 3) if r[f"dept{i}"]]
+            dept = ("・".join(top) + "（複数の診療科）") if top else "複数の診療科"
+        days = r["days"]
+        w = {
+            "ward": r["ward"] or "病棟", "func": r["func"], "fee": r["fee"], "beds": beds, "dept": dept,
+            "built": r["built"], "structure": r["structure"], "staff": st,
+            "ns100": _per100(st["ns"], beds), "jn100": _per100(st["jn"], beds), "ah100": _per100(st["ah"], beds),
+            "daily": round(days / 365, 1) if days else None,
+        }
+        wards.append(w)
+        for g, glab in ND_GROUP_LABELS.items():
+            vals = [r[f"{g}_{i}"] for i in range(1, 7)]
+            if any((v or 0) > 0 for v in vals):
+                nd.append({"ward": w["ward"], "fee": w["fee"], "group": glab, "method": r["nd_method"], "vals": vals})
+        if r["rh_index"] is not None or (r["rh_units"] or 0) > 0 or (r["fee"] or "").startswith("回復期リハビリテーション"):
+            rh.append({"ward": w["ward"], "fee": w["fee"], "beds": beds,
+                       "pt": r["pt_f"], "ot": r["ot_f"], "st": r["st_f"],
+                       "pt_p": r["pt_p"], "ot_p": r["ot_p"], "st_p": r["st_p"],
+                       "req": _rehab_staff_req(r["fee"]), "rate": r["rh_rate"], "units": r["rh_units"],
+                       "dis": r["rh_dis"], "severe": r["rh_severe"], "improved": r["rh_improved"],
+                       "index": r["rh_index"], "index_n": r["rh_index_n"], "index_month": r["rh_index_month"],
+                       "kaifuku": (r["fee"] or "").startswith("回復期リハビリテーション")})
+    home = [{"label": lab, "n": int(sum(r[c] or 0 for r in rows))} for c, lab in HOME_PLAN]
+    home_tot = sum(x["n"] for x in home)
+    for x in home:
+        x["pct"] = round(x["n"] / home_tot * 100, 1) if home_tot else 0
+    totals = [{"label": lab, "n": round(tot[k], 1), "per100": _per100(tot[k], beds_all)}
+              for k, lab in WARD_STAFF if tot[k]]
+    # 看護必要度は、この病院のどの病棟にも値が無い項目（例：令和6年度改定でB得点を使わなくなった基準）の列を出さない
+    nd_cols = [i for i in range(6) if any((x["vals"][i] or 0) > 0 for x in nd)]
+    for x in nd:
+        x["vals"] = [x["vals"][i] for i in nd_cols]
+    return {"year": year, "period": jperiod(year), "wards": wards, "totals": totals, "beds": beds_all,
+            "nd": nd, "nd_items": [ND_ITEM_LABELS[i] for i in nd_cols], "rh": rh,
+            "home": home if home_tot else None, "home_total": home_tot}
+
+
 def _byosho_ctx(con, code: str | None) -> dict | None:
     if not code:
         return None
@@ -1599,7 +1708,7 @@ def _byosho_ctx(con, code: str | None) -> dict | None:
             ("常勤言語聴覚士数", "言語聴覚士"), ("常勤診療放射線技師数", "診療放射線技師"),
             ("常勤臨床検査技師数", "臨床検査技師")] if _num(_col(r, c))],
         "doctors_p": _dec(_col(r, "非常勤医師数")), "nurses_p": _dec(_col(r, "非常勤看護師数")),
-        "surg": surg, "flow": _flow_ctx(con, code, r["year"]),
+        "surg": surg, "flow": _flow_ctx(con, code, r["year"]), "wd": _ward_detail_ctx(con, code, r["year"]),
     }
 
 
@@ -2119,6 +2228,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-09", "病院のページに病棟ごとの職員（看護師・看護補助者・リハビリ職などの常勤換算と100床あたり）・主な診療科・建物、リハビリテーションの実績、重症度、医療・看護必要度、退院後の在宅医療の予定を追加しました（病床機能報告の病棟票）。検索結果の「列を追加する」にも病棟の職員を足せます。"),
     ("2026-12-07", "主な施設基準（地域包括ケア病棟・回復期リハビリテーション病棟・地域包括医療病棟・緩和ケア病棟の入院料、急性期看護補助体制・医師事務作業補助体制・地域医療体制確保・感染対策向上の加算）のページに、告示・通知から主な要件をまとめて載せました。"),
     ("2026-12-07", "新規届出・取り下げの月ごとのまとめ（病院で新規が多かった届出・区分の変更・新規の届出が多かった病院など）を追加しました。"),
     ("2026-12-07", "検索結果に出すページを、病院・施設基準・地域のページに絞りました。診療所・歯科・薬局の個別ページは、これまでどおりサイト内の検索から使えます。"),

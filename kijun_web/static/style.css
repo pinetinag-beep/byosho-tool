@@ -813,8 +813,8 @@ table.folded tr.fx { display: none; }
 .fold-more { margin: 4px 0 12px; }
 
 /* 見出しの横の短い補足（年度・時点・対象など）。説明の段落を見出しと中身の間に挟まない */
-h2 .h-sub { display: inline-block; margin-left: .6em; font-size: .78rem; font-weight: 400; color: var(--ink-muted); letter-spacing: 0; }
-h2 .h-sub a { font-weight: 400; }
+h2 .h-sub, h3 .h-sub { display: inline-block; margin-left: .6em; font-size: .78rem; font-weight: 400; color: var(--ink-muted); letter-spacing: 0; }
+h2 .h-sub a, h3 .h-sub a { font-weight: 400; }
 
 /* ══ 役割ごとに見た目をそろえる（2026年12月7日、「ページごとにフォントや色が違う。注意書きか、入力できる所か、押せる所かがセクションで違う」）══
    ・注意書き …… 囲みなし・小さい灰色の文字（.note / .hint / .ct-hint / .sx-note / p.small.muted）
@@ -890,3 +890,7 @@ details.navi-more[open] > summary::before, .add-cols[open] > summary::before { t
 /* ページの上の切り替えタブ（探す対象・新規届出の種類）は同じ形 */
 .kd-tabs a { color: var(--ink); }
 .kd-tabs a.cur, .kind-tab.cur { font-weight: 700; }
+
+/* 病院ページの病棟ごとの表（病棟票）。スマホでは横にスクロールし、病棟名・診療科を1文字ずつ折り返さない */
+table.wards td:first-child, table.wards th:first-child { min-width: 11em; }
+table.wards td.small { min-width: 9em; }

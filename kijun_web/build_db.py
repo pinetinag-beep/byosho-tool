@@ -39,6 +39,7 @@ SRC = ROOT / "shisetsu_kijun_cache.parquet"
 BYOSHO = ROOT / "data_cache.parquet"
 WARDS = ROOT / "ward_cache.parquet"
 BYOSHO_PLAN = ROOT / "byosho_plan_cache.parquet"   # 病棟ごとの翌年の予定・休棟中・稼動0床の理由（build_byosho_plan.py）
+WARD_DETAIL = ROOT / "byosho_ward_detail_cache.parquet"   # 病棟ごとの職員数・診療科・建物・必要度・リハビリ（build_byosho_ward_detail.py）
 SURGERY = ROOT / "surgery_cache.parquet"   # 病床機能報告の様式2（手術）。報告年度は病床機能報告と同じラベル
 FETCHED = ROOT / "shisetsu_raw" / "fetched.json"
 GAIRAI = ROOT / "gairai_form1_annual.parquet"
@@ -536,6 +537,13 @@ def _build_byosho(con) -> int:
         bp = pd.read_parquet(BYOSHO_PLAN)
         bp.to_sql("byosho_plan", con, index=False)
         con.execute("CREATE INDEX ix_bp ON byosho_plan(code)")
+    if WARD_DETAIL.exists():
+        wd = pd.read_parquet(WARD_DETAIL)
+        for c in wd.columns:
+            if isinstance(wd[c].dtype, pd.CategoricalDtype):
+                wd[c] = wd[c].astype(str)
+        wd.to_sql("byosho_wdetail", con, index=False)
+        con.execute("CREATE INDEX ix_bwd ON byosho_wdetail(code, year)")
     if SURGERY.exists():
         names = pq.read_schema(SURGERY).names
         cols = [c for c in SURG_COLS + [f"{k}_{o}" for o in SURG_ORGANS for k in ("手術", "全麻")] if c in names]
@@ -598,6 +606,15 @@ def _build_hstats(con) -> int:
     by = con.execute("SELECT MAX(year) FROM byosho_hosp").fetchone()[0]
     dy = con.execute("SELECT MAX(year) FROM dpc_hosp").fetchone()[0] if "dpc_hosp" in have else None
     gy = con.execute("SELECT MAX(year) FROM gairai WHERE n_first > 0").fetchone()[0] if "gairai" in have else None
+    # 病棟部門の職員（病棟票。常勤＋非常勤の常勤換算）の病院ごとの合計と、許可病床100床あたりの数
+    # （医療施設調査・病院報告の「100床当たり常勤換算従事者数」と同じ計算：常勤換算の人数÷病床数×100）
+    wdet = ("""(SELECT code, year, ROUND(SUM(ns_f + ns_p), 1) AS w_ns, ROUND(SUM(jn_f + jn_p), 1) AS w_jn,
+                       ROUND(SUM(ah_f + ah_p), 1) AS w_ah, ROUND(SUM(mw_f + mw_p), 1) AS w_mw,
+                       ROUND(SUM(pt_f + pt_p + ot_f + ot_p + st_f + st_p), 1) AS w_reh,
+                       CASE WHEN SUM(beds) > 0 THEN ROUND(SUM(ns_f + ns_p) * 100.0 / SUM(beds), 1) END AS w_ns100,
+                       CASE WHEN SUM(beds) > 0 THEN ROUND(SUM(ah_f + ah_p) * 100.0 / SUM(beds), 1) END AS w_ah100
+                FROM byosho_wdetail GROUP BY code, year)""" if "byosho_wdetail" in have else
+            "(SELECT NULL AS code, NULL AS year, NULL AS w_ns, NULL AS w_jn, NULL AS w_ah, NULL AS w_mw, NULL AS w_reh, NULL AS w_ns100, NULL AS w_ah100)")
     surg = "byosho_surg" if "byosho_surg" in have else "(SELECT NULL AS code, NULL AS year, NULL AS 手術総数, NULL AS 全身麻酔手術数, NULL AS ロボット支援手術数)"
     con.execute(f"""
         CREATE TABLE hstats AS
@@ -618,6 +635,7 @@ def _build_hstats(con) -> int:
                CASE WHEN s."全身麻酔手術数" >= 0 THEN s."全身麻酔手術数" END AS surg_ga,
                CASE WHEN s."ロボット支援手術数" >= 0 THEN s."ロボット支援手術数" END AS surg_robot,
                w.births AS births, w.emerg AS emerg,
+               wd.w_ns, wd.w_jn, wd.w_ah, wd.w_mw, wd.w_reh, wd.w_ns100, wd.w_ah100,
                d."件数_総数" AS dpc_total, d."件数_手術有" AS dpc_surg,
                d."件数_化学療法有" AS dpc_chemo, d."件数_放射線療法有" AS dpc_rad,
                d."件数_救急車搬送有" AS dpc_amb, d."件数_全身麻酔" AS dpc_ga,
@@ -628,6 +646,7 @@ def _build_hstats(con) -> int:
         LEFT JOIN (SELECT code, year, SUM(救急入院患者数) AS emerg,
                           SUM(CASE WHEN 分娩件数 > 0 THEN 分娩件数 END) AS births
                    FROM byosho_ward GROUP BY code, year) w ON w.code = b.code AND w.year = b.year
+        LEFT JOIN {wdet} wd ON wd.code = b.code AND wd.year = b.year
         LEFT JOIN dpc_hosp d ON d.code = b.code AND d.year = ?
         LEFT JOIN gairai g ON g.facility_id = f.id AND g.year = ? AND g.n_first > 0
         WHERE f.byosho_code IS NOT NULL""", (by, dy, gy))
