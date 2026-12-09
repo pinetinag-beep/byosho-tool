@@ -1027,6 +1027,7 @@ def test_facility_ward_detail():
     """病棟票の詳細：病棟の職員（常勤換算・100床あたり）、病棟ごとの診療科・建物、リハビリ、看護必要度、退院後の在宅医療。"""
     h = client.get("/facility/390110406").text   # 近森病院（高知）
     assert "病棟の職員" in h and "100床あたり 85.3人" in h and "本館5C階病棟" in h and "循環器内科" in h
+    assert "そのほかの職種" not in h and ">薬剤師</th>" in h and ">臨床工学技士</th>" in h   # 職種はまとめず1職種1列
     assert "重症度、医療・看護必要度の基準を満たす患者の割合" in h and "40.3%" in h
     assert "A2点以上かつB3点以上" not in h   # この病院のどの病棟にも値の無い項目の列は出さない
     assert "退院後1か月以内の在宅医療の予定" in h
@@ -1052,3 +1053,7 @@ def test_search_add_ward_staff_columns():
     assert "病棟の看護師（100床あたり）" in h and "病棟の職員は7月1日時点" in h
     csv = client.get("/search.csv?" + q).content.decode("utf-8-sig")
     assert "病棟の看護師（常勤換算）" in csv and "100床当たり常勤換算従事者数" in csv
+    # 職種はまとめない。前にPT・OT・STを1列にしていた add=wreh は3つの列になる
+    h = client.get("/search?pref=39&add=wreh").text
+    assert "病棟の理学療法士（常勤換算）" in h and "病棟の作業療法士（常勤換算）" in h and "病棟の言語聴覚士（常勤換算）" in h
+    assert "理学療法士・作業療法士・言語聴覚士" not in h

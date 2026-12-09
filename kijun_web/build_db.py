@@ -648,13 +648,14 @@ def _build_hstats(con) -> int:
     gy = con.execute("SELECT MAX(year) FROM gairai WHERE n_first > 0").fetchone()[0] if "gairai" in have else None
     # 病棟部門の職員（病棟票。常勤＋非常勤の常勤換算）の病院ごとの合計と、許可病床100床あたりの数
     # （医療施設調査・病院報告の「100床当たり常勤換算従事者数」と同じ計算：常勤換算の人数÷病床数×100）
-    wdet = ("""(SELECT code, year, ROUND(SUM(ns_f + ns_p), 1) AS w_ns, ROUND(SUM(jn_f + jn_p), 1) AS w_jn,
-                       ROUND(SUM(ah_f + ah_p), 1) AS w_ah, ROUND(SUM(mw_f + mw_p), 1) AS w_mw,
-                       ROUND(SUM(pt_f + pt_p + ot_f + ot_p + st_f + st_p), 1) AS w_reh,
+    # 職種はそれぞれ役割が違うので、まとめずに1職種1列にする
+    wprofs = ["ns", "jn", "ah", "mw", "pt", "ot", "st", "ph", "ce", "rd"]
+    wcols = ", ".join(f"wd.w_{k}" for k in wprofs) + ", wd.w_ns100, wd.w_ah100"
+    wdet = (("(SELECT code, year, " + ", ".join(f"ROUND(SUM({k}_f + {k}_p), 1) AS w_{k}" for k in wprofs) + """,
                        CASE WHEN SUM(beds) > 0 THEN ROUND(SUM(ns_f + ns_p) * 100.0 / SUM(beds), 1) END AS w_ns100,
                        CASE WHEN SUM(beds) > 0 THEN ROUND(SUM(ah_f + ah_p) * 100.0 / SUM(beds), 1) END AS w_ah100
-                FROM byosho_wdetail GROUP BY code, year)""" if "byosho_wdetail" in have else
-            "(SELECT NULL AS code, NULL AS year, NULL AS w_ns, NULL AS w_jn, NULL AS w_ah, NULL AS w_mw, NULL AS w_reh, NULL AS w_ns100, NULL AS w_ah100)")
+                FROM byosho_wdetail GROUP BY code, year)""") if "byosho_wdetail" in have else
+            "(SELECT NULL AS code, NULL AS year, " + ", ".join(f"NULL AS w_{k}" for k in wprofs) + ", NULL AS w_ns100, NULL AS w_ah100)")
     surg = "byosho_surg" if "byosho_surg" in have else "(SELECT NULL AS code, NULL AS year, NULL AS 手術総数, NULL AS 全身麻酔手術数, NULL AS ロボット支援手術数)"
     con.execute(f"""
         CREATE TABLE hstats AS
@@ -675,7 +676,7 @@ def _build_hstats(con) -> int:
                CASE WHEN s."全身麻酔手術数" >= 0 THEN s."全身麻酔手術数" END AS surg_ga,
                CASE WHEN s."ロボット支援手術数" >= 0 THEN s."ロボット支援手術数" END AS surg_robot,
                w.births AS births, w.emerg AS emerg,
-               wd.w_ns, wd.w_jn, wd.w_ah, wd.w_mw, wd.w_reh, wd.w_ns100, wd.w_ah100,
+               {wcols},
                d."件数_総数" AS dpc_total, d."件数_手術有" AS dpc_surg,
                d."件数_化学療法有" AS dpc_chemo, d."件数_放射線療法有" AS dpc_rad,
                d."件数_救急車搬送有" AS dpc_amb, d."件数_全身麻酔" AS dpc_ga,
