@@ -1125,6 +1125,16 @@ def test_index_item_filter_marks_and_aliases():
     assert 'ffilter.addEventListener("keydown"' in h
 
 
+def test_shika_yakkyoku_specialty_filter_marks():
+    """歯科・薬局・診療科から探すの「届出を探す」も医科のトップと同じく、印と件数を出す。"""
+    for path, fid in (("/shika", "yk-fcount"), ("/yakkyoku", "yk-fcount"), ("/specialty", "sp-fcount")):
+        h = client.get(path).text
+        assert f'id="{fid}"' in h and "mlMark(" in h, path
+        assert '<span class="nm">' in h, path
+    h = client.get("/shika").text
+    assert '<span class="d">' in h and 'list.classList.toggle("finding"' in h
+
+
 def test_search_sort_by_added_kijun_column():
     """「列を追加する」で足した届出の列を押すと、届け出ている医療機関を先に並べる（CSVも同じ並び）。
     列を足した後も「列を追加する」の一覧は閉じたままで、足した列の名前を見出しに出す。"""

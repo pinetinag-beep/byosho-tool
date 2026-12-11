@@ -16,7 +16,7 @@
   </div>
 
   <div class="yk-find">
-    <label class="sx-field sx-grow"><span class="sx-flabel">届出を探す（略称・正式名称・説明）</span>
+    <label class="sx-field sx-grow"><span class="sx-flabel">届出を探す（略称・正式名称・説明）<span class="ct-fcount" id="yk-fcount" aria-live="polite" hidden></span></span>
       <input type="search" id="yk-filter" class="sp-select" placeholder="例：{% if K.x == 'd' %}在宅、感染、CAD、歯援診{% else %}在宅、無菌、地域支援、調基{% endif %}"></label>
     <div class="yk-view" role="group" aria-label="表示のしかた">
       <span class="sx-flabel">表示</span>
@@ -24,25 +24,24 @@
     </div>
     <nav class="sp-toc" aria-label="届出のまとまり">{% for g in groups %}<a href="#g-{{ g.key }}">{{ g.label }}</a>{% endfor %}</nav>
   </div>
-  <p class="yk-none note small" id="yk-none" hidden>その名前の届出は見つかりませんでした。</p>
 
   <div class="yk-list view-s" id="yk-list">
   {% for g in groups %}
   <section class="sp-sec" id="g-{{ g.key }}">
     <div class="sp-head"><h2>{{ g.label }}</h2><span class="muted small">{{ g["items"]|length }}種類</span></div>
     {# 略称・正式名称：医科のトップと同じ受理記号のチェックボックス（検索に送るのはこちら） #}
-    <div class="ct-grid yk-grid">{% for k in g["items"] %}<label title="{{ k.name }}（{{ "{:,}".format(k.n_facilities) }}件）" data-k="{{ k.symbol }} {{ k.name }} {{ k.desc }}"><input type="checkbox" name="{{ 'nx' if k.id in c.ex_items else 'item' }}" value="{{ k.id }}" data-label="{{ k.name }}" {% if k.id in c["items"] or k.id in c.ex_items %}checked{% endif %}><span class="s">{{ k.symbol or k.name }}</span><span class="f">{{ k.name }}</span></label>{% endfor %}</div>
+    <div class="ct-grid yk-grid">{% for k in g["items"] %}<label title="{{ k.name }}（{{ "{:,}".format(k.n_facilities) }}件）" data-k="{{ k.symbol }} {{ k.name }} {{ k.desc }}"><input type="checkbox" name="{{ 'nx' if k.id in c.ex_items else 'item' }}" value="{{ k.id }}" data-label="{{ k.name }}" {% if k.id in c["items"] or k.id in c.ex_items %}checked{% endif %}><span class="s">{{ k.symbol or k.name }}</span><span class="f">{{ k.name }}</span>{% if k.desc %}<span class="d">{{ k.desc }}</span>{% endif %}</label>{% endfor %}</div>
     {# 説明つき：区分違いを1行にまとめた表（チェックは上のチェックボックスと連動） #}
     <div class="table-wrap yk-desc"><table class="sp-table">
       <thead><tr><th class="sp-cb"><span class="sr">選ぶ</span></th><th>届出</th><th>どんなものか</th><th class="num">届け出ている{{ K.word }}</th></tr></thead>
       <tbody>{% for r in g.rows %}{% set rid = "yk-" ~ r.id %}<tr data-k="{{ r.name }} {{ r.desc }}{% for v in r.subs %} {{ v.name }} {{ v.symbol }}{% else %} {{ r.symbol }}{% endfor %}">
         {% if r.subs %}
         <td class="sp-cb"><input type="checkbox" class="sp-grp" data-ids="{{ r.ids|join('.') }}" id="{{ rid }}"></td>
-        <td class="sp-name"><label for="{{ rid }}">{{ r.name }}<span class="muted small">（{{ r.subs|length }}区分）</span></label>
-          <div class="sp-subs">{% for v in r.subs %}<span class="yk-sub"><label><input type="checkbox" class="yk-m" data-id="{{ v.id }}">{{ v.label }}</label><a class="n" href="{{ K.kijun_url(v.name) }}" title="{{ v.name }}を届け出ている{{ K.word }}（都道府県別）">{{ "{:,}".format(v.n_facilities) }}</a></span>{% endfor %}</div></td>
+        <td class="sp-name"><label for="{{ rid }}"><span class="nm">{{ r.name }}</span><span class="muted small">（{{ r.subs|length }}区分）</span></label>
+          <div class="sp-subs">{% for v in r.subs %}<span class="yk-sub"><label><input type="checkbox" class="yk-m" data-id="{{ v.id }}"><span class="sl">{{ v.label }}</span></label><a class="n" href="{{ K.kijun_url(v.name) }}" title="{{ v.name }}を届け出ている{{ K.word }}（都道府県別）">{{ "{:,}".format(v.n_facilities) }}</a></span>{% endfor %}</div></td>
         {% else %}
         <td class="sp-cb"><input type="checkbox" class="yk-m" data-id="{{ r.id }}" id="{{ rid }}"></td>
-        <td class="sp-name"><label for="{{ rid }}">{{ r.name }}</label>{% if r.symbol %}<span class="muted small yk-sym">{{ r.symbol }}</span>{% endif %}</td>
+        <td class="sp-name"><label for="{{ rid }}"><span class="nm">{{ r.name }}</span></label>{% if r.symbol %}<span class="muted small yk-sym">{{ r.symbol }}</span>{% endif %}</td>
         {% endif %}
         <td class="sp-desc">{{ r.desc }}</td>
         <td class="num">{% if r.subs %}{{ "{:,}".format(r.n_facilities) }}{% else %}<a href="{{ K.kijun_url(r.name) }}" title="都道府県別に見る">{{ "{:,}".format(r.n_facilities) }}</a>{% endif %}</td>
@@ -129,30 +128,46 @@
   // 表示のしかた（略称／正式名称／説明つき）。選んだものはこのブラウザに覚えておく
   const views = [...form.querySelectorAll(".yk-view button")];
   const setView = (v) => {
-    list.className = "yk-list view-" + v;
+    ["s", "f", "d"].forEach(x => list.classList.toggle("view-" + x, x === v));
     views.forEach(b => b.classList.toggle("cur", b.dataset.view === v));
     try { localStorage.setItem("yk-view", v); } catch (e) {}
   };
   views.forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
   try { const v = localStorage.getItem("yk-view"); if (["s", "f", "d"].includes(v)) setView(v); } catch (e) {}
-  // 届出を探す：略称・正式名称・説明に合うものだけ出す（まとまりごと空なら見出しと目次も隠す）
-  const filter = document.getElementById("yk-filter"), none = document.getElementById("yk-none");
-  const norm = (t) => (t || "").normalize("NFKC").toLowerCase();
+  // 届出を探す：合う届出だけを「略称＋正式名称」で並べ、合った文字に印を付ける（説明だけに合ったものは説明も出す）
+  const filter = document.getElementById("yk-filter"), fcount = document.getElementById("yk-fcount");
+  const gl = [...list.querySelectorAll(".yk-grid label")];
+  gl.forEach(l => { const s = l.querySelector(".s"), f = l.querySelector(".f");
+    if (f.textContent.includes(s.textContent)) l.classList.add("same"); });   // 略称が正式名称の一部なら重ねて出さない
+  const mark = (el, q) => { if (el) mlMark(el, q); };
   filter.addEventListener("input", () => {
-    const q = norm(filter.value.trim());
-    let any = false;
+    const q = mlNorm(filter.value);
+    let n = 0;
+    list.classList.toggle("finding", !!q);
     list.querySelectorAll(".sp-sec").forEach(sec => {
       let hit = false;
-      sec.querySelectorAll(".yk-grid label, tbody tr").forEach(el => {
-        const ok = !q || norm(el.dataset.k).includes(q);
-        el.hidden = !ok;
-        if (ok && el.tagName === "LABEL") hit = true;
+      sec.querySelectorAll(".yk-grid label").forEach(l => {
+        const ok = !q || mlNorm(l.dataset.k).includes(q);
+        const d = l.querySelector(".d");
+        l.hidden = !ok && !l.querySelector("input").checked;   // 選んだものは消さない
+        if (!l.hidden) hit = true;
+        if (q && ok) n++;
+        mark(l.querySelector(".s"), ok ? q : ""); mark(l.querySelector(".f"), ok ? q : ""); mark(d, ok ? q : "");
+        l.classList.toggle("bydesc", !!(q && ok && d && mlNorm(d.textContent).includes(q)
+          && !mlNorm(l.querySelector(".s").textContent + l.querySelector(".f").textContent).includes(q)));
       });
-      sec.hidden = !hit; any = any || hit;
+      sec.querySelectorAll("tbody tr").forEach(tr => {
+        const ok = !q || mlNorm(tr.dataset.k).includes(q);
+        tr.hidden = !ok && !tr.querySelector("input:checked");
+        tr.querySelectorAll(".nm, .sl, .yk-sym, .sp-desc").forEach(el => mark(el, ok ? q : ""));
+      });
+      sec.hidden = !hit;
       const toc = form.querySelector(`.sp-toc a[href="#${sec.id}"]`);
       if (toc) toc.hidden = !hit;
     });
-    none.hidden = any;
+    fcount.hidden = !q;
+    fcount.textContent = n ? `${n}件` : "見つかりません";
+    fcount.classList.toggle("none", !n);
   });
   filter.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
   form.addEventListener("submit", () => {   // 空の条件をURLに残さない

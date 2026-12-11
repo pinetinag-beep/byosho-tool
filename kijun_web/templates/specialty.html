@@ -19,11 +19,10 @@
   </div>
 
   <div class="yk-find">
-    <label class="sx-field sx-grow"><span class="sx-flabel">届出を探す（名前・説明）</span>
+    <label class="sx-field sx-grow"><span class="sx-flabel">届出を探す（名前・説明）<span class="ct-fcount" id="sp-fcount" aria-live="polite" hidden></span></span>
       <input type="search" id="sp-filter" class="sp-select" placeholder="例：ロボット、心臓リハビリ、緩和ケア、内視鏡"></label>
   </div>
   <p class="sp-toc-head small"><button type="button" class="sp-openall" id="sp-openall">すべて開く</button></p>
-  <p class="yk-none note small" id="sp-none" hidden>その名前の届出は見つかりませんでした。</p>
 
   {% for s in specs %}
   <details class="sp-sec sp-acc" id="{{ s.key }}">
@@ -39,11 +38,11 @@
         {% set rid = "sp-" ~ s.key ~ "-" ~ loop.index %}
         {% if r.subs %}
         <td class="sp-cb"><input type="checkbox" class="sp-grp" data-sec="{{ s.key }}" data-grp="{{ rid }}" id="{{ rid }}"></td>
-        <td class="sp-name"><label for="{{ rid }}">{{ r.name }}<span class="muted small">（{{ r.variants }}種類）</span></label>
-          <div class="sp-subs">{% for v in r.subs %}<label><input type="checkbox" name="item" value="{{ v['items']|join('.') }}" data-sec="{{ s.key }}" data-grp="{{ rid }}">{{ v.label }}<span class="n">{{ "{:,}".format(v.n) }}</span></label>{% endfor %}</div></td>
+        <td class="sp-name"><label for="{{ rid }}"><span class="nm">{{ r.name }}</span><span class="muted small">（{{ r.variants }}種類）</span></label>
+          <div class="sp-subs">{% for v in r.subs %}<label><input type="checkbox" name="item" value="{{ v['items']|join('.') }}" data-sec="{{ s.key }}" data-grp="{{ rid }}"><span class="sl">{{ v.label }}</span><span class="n">{{ "{:,}".format(v.n) }}</span></label>{% endfor %}</div></td>
         {% else %}
         <td class="sp-cb"><input type="checkbox" name="item" value="{{ r['items']|join('.') }}" data-sec="{{ s.key }}" id="{{ rid }}"></td>
-        <td class="sp-name"><label for="{{ rid }}">{{ r.name }}</label></td>
+        <td class="sp-name"><label for="{{ rid }}"><span class="nm">{{ r.name }}</span></label></td>
         {% endif %}
         <td class="sp-desc">{{ r.desc }}</td>
         <td class="num">{{ "{:,}".format(r.n) }}</td>
@@ -104,18 +103,25 @@
     secs.forEach(d => { if (!d.hidden) d.open = open; });
     openAll.textContent = open ? "すべて閉じる" : "すべて開く";
   });
-  // 届出を探す：合う届出のある診療科だけを開いて出す
-  const filter = document.getElementById("sp-filter"), none = document.getElementById("sp-none");
-  const norm = (t) => (t || "").normalize("NFKC").toLowerCase();
+  // 届出を探す：合う届出のある診療科だけを開いて出し、合った文字に印を付ける
+  const filter = document.getElementById("sp-filter"), fcount = document.getElementById("sp-fcount");
   filter.addEventListener("input", () => {
-    const q = norm(filter.value.trim());
-    let any = false;
+    const q = mlNorm(filter.value);
+    let n = 0;
     secs.forEach(d => {
       let hit = false;
-      d.querySelectorAll("tbody tr").forEach(tr => { const ok = !q || norm(tr.dataset.k).includes(q); tr.hidden = !ok; hit = hit || ok; });
-      d.hidden = !hit; d.open = !!q && hit; any = any || hit;
+      d.querySelectorAll("tbody tr").forEach(tr => {
+        const ok = !q || mlNorm(tr.dataset.k).includes(q);
+        tr.hidden = !ok && !tr.querySelector("input:checked");   // 選んだものは消さない
+        if (q && ok) n++;
+        hit = hit || ok;
+        tr.querySelectorAll(".nm, .sl, .sp-desc").forEach(el => mlMark(el, ok ? q : ""));
+      });
+      d.hidden = !!q && !hit; d.open = !!q && hit;
     });
-    none.hidden = any;
+    fcount.hidden = !q;
+    fcount.textContent = n ? `${n}件` : "見つかりません";
+    fcount.classList.toggle("none", !n);
   });
   filter.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
   marks();
