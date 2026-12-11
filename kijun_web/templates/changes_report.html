@@ -10,6 +10,7 @@
 <p class="lead">{{ ml }}時点の名簿を前回の名簿と比べた、病院・診療所の届出の動きのまとめです。<a href="/guide/changes" class="small">見方</a></p>
 <p class="small">{% if nav.older %}<a href="/changes/report/{{ nav.older }}">← {{ month_label(nav.older) }}</a>{% endif %}
   {% if nav.newer %}{% if nav.older %}　{% endif %}<a href="/changes/report/{{ nav.newer }}">{{ month_label(nav.newer) }} →</a>{% endif %}</p>
+{% include "_pref_source.html" %}
 
 <h2>施設の種類ごとの件数<small class="h-sub">{{ by_pref|length }}都道府県</small></h2>
 <div class="table-wrap" data-ga-sec="report_types"><table class="kd-sum">
