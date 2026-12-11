@@ -923,6 +923,13 @@ def _ex_labels(con, c: Cond) -> list[dict]:
 _ITEM_SUGGEST: list[dict] = []
 
 
+# 届出を名前で探す時の、現場でよく使う呼び方 → 正式名称に含まれる言葉（トップの「届出を探す」と「列を追加する」の候補で共通）
+ITEM_ALIAS = {"icu": "特定集中治療室", "hcu": "ハイケアユニット", "scu": "脳卒中ケアユニット", "nicu": "新生児特定集中治療室",
+              "picu": "小児特定集中治療室", "mficu": "総合周産期特定集中治療室", "gcu": "新生児治療回復室",
+              "回リハ": "回復期リハビリテーション", "地ケア": "地域包括ケア"}
+templates.env.globals["item_alias"] = ITEM_ALIAS
+
+
 @app.get("/items/suggest.json")
 def items_suggest(q: str = Query("", max_length=60)):
     """届出項目・区分の名前の入力候補（検索結果の「列を追加する」の届出の列で使う）。"""
@@ -938,7 +945,8 @@ def items_suggest(q: str = Query("", max_length=60)):
     key = search_key(q.strip())
     if not key:
         return JSONResponse([])
-    hits = sorted((x for x in _ITEM_SUGGEST if key in x["k"]), key=lambda x: -(x["n"] or 0))[:20]
+    alias = search_key(ITEM_ALIAS.get(key, ""))
+    hits = sorted((x for x in _ITEM_SUGGEST if key in x["k"] or (alias and alias in x["k"])), key=lambda x: -(x["n"] or 0))[:20]
     return JSONResponse([{k: x[k] for k in ("key", "head", "title", "n")} for x in hits])
 
 

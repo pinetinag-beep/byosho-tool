@@ -216,8 +216,7 @@
   const ffilter = document.getElementById("ct-filter"), fcount = document.getElementById("ct-fcount");
   // 探している間は、合う届出だけを「略称＋正式名称」で並べ、合った文字に印を付ける
   // 現場でよく使う呼び方 → 正式名称に含まれる言葉
-  const ALIAS = {icu: "特定集中治療室", hcu: "ハイケアユニット", scu: "脳卒中ケアユニット", nicu: "新生児特定集中治療室",
-    picu: "小児特定集中治療室", mficu: "総合周産期特定集中治療室", gcu: "新生児治療回復室", "回リハ": "回復期リハビリテーション", "地ケア": "地域包括ケア"};
+  const ALIAS = {{ item_alias|tojson }};
   ffilter.addEventListener("input", () => {
     const t = mlNorm(ffilter.value), a = ALIAS[t] || "";
     let n = 0;

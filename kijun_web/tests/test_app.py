@@ -1118,5 +1118,8 @@ def test_index_item_filter_marks_and_aliases():
     """トップの「届出を探す」：合った文字に印を付け、件数を出し、ICUなどの呼び方でも探せる。Enterで送信しない。"""
     h = client.get("/").text
     assert "window.mlMark" in h and 'id="ct-fcount"' in h
-    assert 'icu: "特定集中治療室"' in h and '"回リハ": "回復期リハビリテーション"' in h
+    assert "const ALIAS = {" in h and "icu" in h
+    # 検索結果の「列を追加する」の候補も同じ呼び方で出る
+    heads = [x["title"] for x in client.get("/items/suggest.json", params={"q": "ICU"}).json()]
+    assert heads and all("集中治療室" in t for t in heads)
     assert 'ffilter.addEventListener("keydown"' in h
