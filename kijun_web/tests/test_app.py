@@ -1123,3 +1123,26 @@ def test_index_item_filter_marks_and_aliases():
     heads = [x["title"] for x in client.get("/items/suggest.json", params={"q": "ICU"}).json()]
     assert heads and all("集中治療室" in t for t in heads)
     assert 'ffilter.addEventListener("keydown"' in h
+
+
+def test_search_sort_by_added_kijun_column():
+    """「列を追加する」で足した届出の列を押すと、届け出ている医療機関を先に並べる（CSVも同じ並び）。
+    列を足した後も「列を追加する」の一覧は閉じたままで、足した列の名前を見出しに出す。"""
+    import re as _re
+    base = "/search?pref=39&ftype=%E7%97%85%E9%99%A2&sx=78&add=beds"
+    h = client.get(base).text
+    assert "sort=i78" in h
+    assert '<details class="add-cols">' in h and "add-cols-cur" in h
+    h = client.get(base + "&sort=i78&order=desc").text
+    assert "届け出ている医療機関を先" in h
+    rows = h.split("<tbody>")[1].split("</tbody>")[0].split("<tr>")[1:]
+    marks = ['class="ok"' in r for r in rows]
+    n = sum(marks)
+    assert n > 0 and all(marks[:n]) and not any(marks[n:])
+    csv_rows = client.get("/search.csv?pref=39&ftype=%E7%97%85%E9%99%A2&sx=78&sort=i78&order=desc").text.splitlines()[1:]
+    flags = [r.endswith(",○") for r in csv_rows if _re.match(r"^高知県,", r)]
+    k = sum(flags)
+    assert k == n or k >= n   # 1ページ目に収まらない場合もCSVは全件で○が先
+    assert all(flags[:k]) and not any(flags[k:])
+    # 選んでいない届出の列では並べ替えない（元の並び）
+    assert client.get(base + "&sort=i99999").status_code == 200

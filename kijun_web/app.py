@@ -379,7 +379,7 @@ class Cond:
             # 前に PT・OT・ST を1列にまとめていた wreh は、3つの列として読む（古いURL）
             adds=[v for v in dict.fromkeys(x for a in qp.getlist("add") for x in (("wpt", "wot", "wst") if a == "wreh" else (a,)))
                   if v in H_ADD_KEYS],
-            sort=qp.get("sort", "") if qp.get("sort", "") in SORT_COLS else "",
+            sort=qp.get("sort", "") if (qp.get("sort", "") in SORT_COLS or re.fullmatch(r"[ib]\d{1,6}", qp.get("sort", ""))) else "",
             order="asc" if qp.get("order") == "asc" else "desc",
         )
 
@@ -506,6 +506,13 @@ def _order_sql(c: Cond, hosp_cols: list[dict]) -> tuple[str, str]:
     if c.sort and c.sort in {h["col"] for h in hosp_cols}:
         return ("LEFT JOIN hstats hs ON hs.facility_id = f.id",
                 f"(hs.{c.sort} IS NULL), hs.{c.sort} {d}, {DEFAULT_ORDER}")
+    # 届出・区分の列（○の付く列）：desc なら届け出ている医療機関を先に
+    if re.fullmatch(r"[ib]\d{1,6}", c.sort or ""):
+        n = int(c.sort[1:])
+        if c.sort[0] == "i" and n in c.items + c.sh_items:
+            return "", f"(f.id IN (SELECT facility_id FROM filings WHERE item_id = {n})) {d}, {DEFAULT_ORDER}"
+        if c.sort[0] == "b" and n in c.kubuns + c.sh_kubuns:
+            return "", f"(f.id IN (SELECT facility_id FROM fac_kubun WHERE kubun_id = {n})) {d}, {DEFAULT_ORDER}"
     return "", DEFAULT_ORDER
 
 
