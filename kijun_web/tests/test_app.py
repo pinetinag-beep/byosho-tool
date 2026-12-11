@@ -1112,3 +1112,11 @@ def test_facility_kijun_list_mobile_compact_css():
     css = (Path(appmod.__file__).parent / "static" / "style.css").read_text()
     assert "table.kj-list thead { display: none; }" in css
     assert 'class="kj-list"' in client.get("/facility/390110406").text
+
+
+def test_index_item_filter_marks_and_aliases():
+    """トップの「届出を探す」：合った文字に印を付け、件数を出し、ICUなどの呼び方でも探せる。Enterで送信しない。"""
+    h = client.get("/").text
+    assert "window.mlMark" in h and 'id="ct-fcount"' in h
+    assert 'icu: "特定集中治療室"' in h and '"回リハ": "回復期リハビリテーション"' in h
+    assert 'ffilter.addEventListener("keydown"' in h

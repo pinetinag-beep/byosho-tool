@@ -67,6 +67,34 @@ if (/(^|\.)medilenz\.jp$/.test(location.hostname)) {
 </header>
 
 <main class="wrap">
+<script>
+/* 届出を探す欄の共通部品。mlNorm：全角半角・大文字小文字・空白をそろえる。
+   mlMark(el, q)：el の文字のうち q に合う所を <mark> で囲む（q が空なら元に戻す）。 */
+window.mlNorm = (s) => (s || "").normalize("NFKC").replace(/\s/g, "").toLowerCase();
+window.mlMark = function (el, q) {
+  if (!el) return;
+  if (el.dataset.orig === undefined) el.dataset.orig = el.textContent;
+  const src = el.dataset.orig;
+  const esc = (t) => t.replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  if (!q) { el.textContent = src; return; }
+  let norm = "", map = [], pos = 0;   // 正規化した文字ごとに元の位置を覚える
+  for (const ch of src) {
+    for (const c of ch.normalize("NFKC").toLowerCase()) {
+      if (/\s/.test(c)) continue;
+      norm += c;
+      for (let k = 0; k < c.length; k++) map.push([pos, pos + ch.length]);
+    }
+    pos += ch.length;
+  }
+  let out = "", last = 0, from = 0, at;
+  while (q && (at = norm.indexOf(q, from)) >= 0) {
+    const s = map[at][0], e = map[at + q.length - 1][1];
+    out += esc(src.slice(last, s)) + "<mark>" + esc(src.slice(s, e)) + "</mark>";
+    last = e; from = at + q.length;
+  }
+  el.innerHTML = out + esc(src.slice(last));
+};
+</script>
 {% block content %}{% endblock %}
 {% if request is defined %}<p class="feedback-link"><a href="{{ feedback_url(request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) }}" target="_blank" rel="nofollow noopener" data-feedback>このページの誤り・改善案を送る</a></p>{% endif %}
 </main>

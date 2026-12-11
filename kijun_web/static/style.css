@@ -16,6 +16,7 @@
   --ok: #1A7F4B;
   --warn: #A8630A;
   --danger: #B3362B;
+  --mark: #FCE7A4;         /* 探した文字の印 */
 }
 
 * { box-sizing: border-box; }
@@ -298,6 +299,15 @@ h2.ct-h { margin-top: 32px; }
 .ct-items.full .ct-grid .f { display: inline; font-size: 0.85rem; line-height: 1.5; }
 .ct-items.full .ct-grid label { align-items: flex-start; }
 .ct-items.full .ct-grid input { margin-top: 4px; }
+.ct-items.finding .ct-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.ct-items.finding .ct-grid label { align-items: flex-start; }
+.ct-items.finding .ct-grid input { margin-top: 4px; }
+.ct-items.finding .ct-grid .s { flex: none; max-width: 10em; margin-top: 2px; padding: 0 5px; border-radius: 4px; background: var(--surface); color: var(--brand-dark); font-size: 0.78rem; font-weight: 700; }
+.ct-items.finding .ct-grid label.same .s { display: none; }
+.ct-items.finding .ct-grid .f { display: inline; font-size: 0.85rem; line-height: 1.5; }
+mark { background: var(--mark); color: inherit; padding: 0; border-radius: 2px; }
+.ct-fcount { font-weight: 700; color: var(--brand-dark); }
+.ct-fcount.none { color: var(--danger); }
 .ct-bar {
   position: sticky; bottom: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center; gap: 12px;
   margin: 14px 0 0; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
@@ -326,7 +336,7 @@ h2.ct-h { margin-top: 32px; }
   .ct > tbody > tr > td { padding: 10px 12px; }
   .ct-region { grid-template-columns: 1fr; gap: 2px; }
   .ct-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
-  .ct-items.full .ct-grid, .ct-grid-wide { grid-template-columns: 1fr; }
+  .ct-items.full .ct-grid, .ct-items.finding .ct-grid, .ct-grid-wide { grid-template-columns: 1fr; }
   .ct-bar .btn { padding: 9px 14px; }
   .examples { grid-template-columns: 1fr; }
 }

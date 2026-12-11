@@ -94,8 +94,9 @@
   <h2 class="ct-h">届出項目<small class="h-sub">複数選択可</small></h2>
   <div class="ct-tools">
     <label class="ct-flabel" for="ct-filter">届出を探す（記号・正式名称）</label>
-    <input type="search" id="ct-filter" placeholder="例：地域包括、がん、緩和ケア">
+    <input type="search" id="ct-filter" placeholder="例：地域包括、がん、ICU、回リハ">
     <label class="ct-toggle"><input type="checkbox" id="ct-full">正式名称で表示</label>
+    <span class="ct-fcount" id="ct-fcount" aria-live="polite" hidden></span>
   </div>
 
   <table class="ct ct-items" id="ct-items">
@@ -208,11 +209,27 @@
   // ── 届出項目：絞り込み・正式名称の表示切替 ──
   const table = document.getElementById("ct-items");
   const labels = [...table.querySelectorAll(".ct-grid label")];
-  const norm = (s) => s.normalize("NFKC").replace(/\s/g, "").toLowerCase();
-  const keys = labels.map((l) => norm(l.dataset.k));
-  document.getElementById("ct-filter").addEventListener("input", (e) => {
-    const t = norm(e.target.value);
-    labels.forEach((l, i) => { l.hidden = !!t && !keys[i].includes(t) && !l.querySelector("input").checked; });
+  const keys = labels.map((l) => mlNorm(l.dataset.k));
+  // 略称が正式名称の一部なら（区分など）、探している間も略称は重ねて出さない
+  labels.forEach((l) => { const s = l.querySelector(".s"), f = l.querySelector(".f");
+    if (f.textContent.includes(s.textContent)) l.classList.add("same"); });
+  const ffilter = document.getElementById("ct-filter"), fcount = document.getElementById("ct-fcount");
+  // 探している間は、合う届出だけを「略称＋正式名称」で並べ、合った文字に印を付ける
+  // 現場でよく使う呼び方 → 正式名称に含まれる言葉
+  const ALIAS = {icu: "特定集中治療室", hcu: "ハイケアユニット", scu: "脳卒中ケアユニット", nicu: "新生児特定集中治療室",
+    picu: "小児特定集中治療室", mficu: "総合周産期特定集中治療室", gcu: "新生児治療回復室", "回リハ": "回復期リハビリテーション", "地ケア": "地域包括ケア"};
+  ffilter.addEventListener("input", () => {
+    const t = mlNorm(ffilter.value), a = ALIAS[t] || "";
+    let n = 0;
+    table.classList.toggle("finding", !!t);
+    labels.forEach((l, i) => {
+      const hit = !t ? "" : keys[i].includes(t) ? t : (a && keys[i].includes(a)) ? a : null;
+      const ok = hit !== null;
+      l.hidden = !ok && !l.querySelector("input").checked;   // 選んだものは消さない
+      if (t && ok) n++;
+      mlMark(l.querySelector(".s"), ok ? hit : "");
+      mlMark(l.querySelector(".f"), ok ? hit : "");
+    });
     table.querySelectorAll("tr[data-sec]").forEach((tr) => {
       const hit = !!tr.querySelector(".ct-grid label:not([hidden])");
       tr.hidden = !!t && !hit;
@@ -220,7 +237,11 @@
       if (t && hit) d.open = true;               // 絞り込んだら当てはまる区分を開く
       else if (!t) d.open = !!tr.querySelector(".ct-grid input:checked");
     });
+    fcount.hidden = !t;
+    fcount.textContent = n ? `${n}件` : "見つかりません";
+    fcount.classList.toggle("none", !n);
   });
+  ffilter.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });   // Enterで検索結果へ飛ばない
   document.getElementById("ct-full").addEventListener("change", (e) => table.classList.toggle("full", e.target.checked));
 
   // ── 選んだ条件の件数を下のバーに出す ──
