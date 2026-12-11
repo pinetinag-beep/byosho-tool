@@ -162,7 +162,7 @@ window.mlMark = function (el, q) {
   wire(pop, () => place);
   pop.querySelector(".survey-x").addEventListener("click", () => { ga("survey_close", { survey_place: place }); finish(pop, "closed"); });
   const showPop = (where) => {
-    if (done || !pop.hidden) return;
+    if (done || !pop.hidden || window.mlTourOn) return;   // 画面の案内（トップ）の最中は出さない
     place = where;
     pop.querySelector(".survey-lead").hidden = where !== "csv";
     if (document.querySelector(".ct-bar")) pop.classList.add("up");   // 下に固定のバーがあるページはその上に出す

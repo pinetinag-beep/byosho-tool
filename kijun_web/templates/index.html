@@ -8,6 +8,8 @@
   <p class="lead">地域・施設の種類・届出項目を選んで、医療機関のリストを作れます（CSVでダウンロード可、無料・登録不要）。何も選ばなければすべての医療機関が出ます。
     <span class="muted small">地方厚生局の名簿（{{ meta.as_of_max_label }}までの公表分）、医療機関 {{ "{:,}".format(meta.n_facilities|int) }} 件・届出 {{ "{:,}".format(meta.n_filings|int) }} 件。</span>
     {% if kd_top and kd_top.month %}<a href="/changes" data-ga-sec="top_changes">{{ month_label(kd_top.month) }}の新規届出 {{ "{:,}".format(kd_top.n_new) }}件</a>{% endif %}</p>
+  <p class="tour-entry"><button type="button" class="tour-btn" id="tour-start" hidden>はじめての方へ：画面で案内（4ステップ）</button>
+    <a href="/guide/howto/list">写真つきの使い方</a></p>
 </section>
 
 <form class="ct-form" id="ct" action="/search" method="get" autocomplete="off">
@@ -349,6 +351,91 @@
 
   renderAreas(true);
   count();
+})();
+</script>
+<script>
+/* はじめての方への画面の案内（4ステップ）。対象を枠で囲み、説明のカードを出す。詳しい手順は /guide/howto/list */
+(() => {
+  const btn = document.getElementById("tour-start");
+  if (!btn) return;
+  const KEY = "ml_tour_v1";
+  let seen = null;
+  try { seen = localStorage.getItem(KEY); } catch (e) {}
+  if (!seen) btn.classList.add("first");   // まだ見ていない人には目立つ形で
+  btn.hidden = false;
+  const ga = (name, params) => { if (window.gtag) gtag("event", name, Object.assign({ content_group: "トップ" }, params || {})); };
+  const STEPS = [
+    { sel: "table.ct", title: "地域と施設の種類",
+      text: "都道府県（いくつでも）・二次医療圏・市区町村・施設の種類を選びます。何も選ばなければ全国のすべての医療機関が対象です。" },
+    { sel: "#ct-hosp", title: "病床数・設備・実績（病院）",
+      text: "許可病床数の範囲、病床機能、医療機器、救急・承認、実績の件数で病院を絞れます。条件に使った値は結果の表とCSVに列で出ます。" },
+    { sel: ".ct-tools", title: "届出を選ぶ",
+      text: "「届出を探す」に名前の一部（例：地域包括、ICU）を入れると、合う届出が並びます。届け出ている医療機関を探したい届出にチェックを入れます。" },
+    { sel: "#ct-bar", title: "あり／なしを決めて抽出",
+      text: "選んだ届出は下のバーに並びます。「なし」にすると届け出ていない医療機関に絞れます。「リストを抽出する」で結果へ。結果はCSVで保存できます。" },
+  ].filter((s) => document.querySelector(s.sel));
+  let i = 0, ring, card, raf;
+  const place = () => {
+    const el = document.querySelector(STEPS[i].sel);
+    if (!el || !ring) return;
+    const r = el.getBoundingClientRect(), p = 6;
+    const top = Math.max(4, r.top - p), bottom = Math.min(innerHeight - 4, r.bottom + p);
+    Object.assign(ring.style, { left: r.left - p + "px", top: top + "px", width: r.width + 2 * p + "px", height: Math.max(0, bottom - top) + "px" });
+    // カードはふだん画面の下。対象が画面の下の方にある時（下のバーなど）だけ上に出す
+    card.classList.toggle("at-top", r.top > innerHeight / 2);
+  };
+  const onMove = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(place); };
+  const show = () => {
+    const s = STEPS[i], el = document.querySelector(s.sel);
+    if (getComputedStyle(el).position !== "sticky") {
+      window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 70, behavior: "smooth" });
+    }
+    card.querySelector(".tour-step").textContent = `${i + 1} / ${STEPS.length}`;
+    card.querySelector(".tour-title").textContent = s.title;
+    card.querySelector(".tour-text").textContent = s.text;
+    card.querySelector(".tour-prev").hidden = i === 0;
+    const last = i === STEPS.length - 1;
+    card.querySelector(".tour-next").textContent = last ? "終わる" : "次へ";
+    card.querySelector(".tour-more").hidden = !last;
+    place(); setTimeout(place, 400);
+    ga("tour_step", { step: i + 1 });
+  };
+  const end = (how) => {
+    ga("tour_end", { step: i + 1, how });
+    ring.remove(); card.remove(); ring = card = null;
+    window.mlTourOn = false;
+    removeEventListener("scroll", onMove); removeEventListener("resize", onMove); removeEventListener("keydown", onKey);
+    btn.focus();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") end("close");
+    else if (e.key === "ArrowRight") go(1);
+    else if (e.key === "ArrowLeft" && i > 0) go(-1);
+  };
+  const go = (d) => { if (i + d >= STEPS.length) end("done"); else { i += d; show(); } };
+  btn.addEventListener("click", () => {
+    if (ring || !STEPS.length) return;
+    try { localStorage.setItem(KEY, "seen"); } catch (e) {}
+    btn.classList.remove("first");
+    window.mlTourOn = true;
+    const sv = document.getElementById("survey"); if (sv) sv.hidden = true;
+    i = 0;
+    ring = document.createElement("div"); ring.className = "tour-ring";
+    card = document.createElement("div"); card.className = "tour-card";
+    card.setAttribute("role", "dialog"); card.setAttribute("aria-label", "画面の案内");
+    card.innerHTML = `<div class="tour-head"><span class="tour-step"></span><button type="button" class="tour-x" aria-label="案内を閉じる">×</button></div>
+      <p class="tour-title"></p><p class="tour-text"></p>
+      <p class="tour-more" hidden><a href="/guide/howto/list">写真つきの詳しい手順を見る</a></p>
+      <div class="tour-act"><button type="button" class="tour-prev">戻る</button><button type="button" class="btn tour-next">次へ</button></div>`;
+    document.body.append(ring, card);
+    card.querySelector(".tour-x").addEventListener("click", () => end("close"));
+    card.querySelector(".tour-prev").addEventListener("click", () => go(-1));
+    card.querySelector(".tour-next").addEventListener("click", () => go(1));
+    addEventListener("scroll", onMove, { passive: true }); addEventListener("resize", onMove); addEventListener("keydown", onKey);
+    ga("tour_start");
+    show();
+    card.querySelector(".tour-next").focus({ preventScroll: true });
+  });
 })();
 </script>
 {% endblock %}

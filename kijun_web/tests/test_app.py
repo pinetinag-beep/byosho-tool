@@ -847,6 +847,35 @@ def test_guide_articles_and_kijun_desc():
     assert "class=\"summary\"" in r.text and "MedilenZがまとめた" in r.text
 
 
+def test_howto_pages_and_top_tour():
+    """使い方（写真つき）のページ：写真のファイルがあり、手順の番号が写真の印と合う。トップに画面の案内"""
+    import json
+    from pathlib import Path
+    shots_dir = Path(appmod.HERE) / "static" / "howto"
+    sizes = json.loads((shots_dir / "shots.json").read_text(encoding="utf-8"))
+    sm = client.get("/sitemap-static.xml").text
+    used = set()
+    for slug in appmod.HOWTOS:
+        r = client.get(f"/guide/howto/{slug}")
+        assert r.status_code == 200 and "<h1>" in r.text
+        names = re.findall(r'src="/static/howto/([\w-]+)\.webp"', r.text)
+        assert names
+        for n in names:
+            assert (shots_dir / f"{n}.webp").exists() and n in sizes
+            assert client.get(f"/static/howto/{n}.webp").status_code == 200
+        used.update(names)
+        # 手順の番号は 1 から途切れずに続く
+        nums = [int(x) for x in re.findall(r'<span class="hw-num" aria-hidden="true">(\d+)</span>', r.text)]
+        assert nums == list(range(1, len(nums) + 1))
+        assert f"/guide/howto/{slug}" in sm and f"/guide/howto/{slug}" in client.get("/guide").text
+    assert used == set(sizes)   # 撮った写真はどれかのページで使う
+    assert client.get("/guide/howto/nothing").status_code == 404
+    top = client.get("/").text
+    assert 'id="tour-start"' in top and "tour_start" in top and "/guide/howto/list" in top
+    assert "window.mlTourOn" in top and "window.mlTourOn" in client.get("/guide").text   # 案内の間はアンケートを出さない
+    assert "/guide/howto/columns" in client.get("/search", params={"pref": "39", "ftype": "病院"}).text
+
+
 def test_thin_facility_pages_noindex_and_out_of_sitemap():
     import sqlite3
     con = sqlite3.connect(appmod.DB_PATH)

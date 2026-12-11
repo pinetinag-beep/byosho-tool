@@ -1,0 +1,22 @@
+{#- 使い方のページ（howto_*.html）の部品。{% from "_howto.html" import shot, steps_end, howto_nav with context %} -#}
+
+{#- 画面写真。name＝static/howto/{name}.webp（make_howto_shots.py で撮る）。押すと大きく開く -#}
+{% macro shot(name, alt) -%}
+{%- set wh = shots.get(name, [1096, 600]) -%}
+<figure class="hw-shot"><a href="/static/howto/{{ name }}.webp" target="_blank" rel="noopener"><img src="/static/howto/{{ name }}.webp" width="{{ wh[0] }}" height="{{ wh[1] }}" loading="lazy" decoding="async" alt="{{ alt }}"></a></figure>
+{%- endmacro %}
+
+{#- 手順の1行。n＝写真の番号の印と同じ数字 -#}
+{% macro step(n) -%}
+<li><span class="hw-num" aria-hidden="true">{{ n }}</span><div>{{ caller() }}</div></li>
+{%- endmacro %}
+
+{#- ページの下：ほかの使い方へ -#}
+{% macro howto_nav() -%}
+<h2>ほかの使い方</h2>
+<ul class="hw-index">
+  {% for s, h in howtos.items() if s != slug %}<li><a href="/guide/howto/{{ s }}">{{ h[1] }}</a><span class="muted">{{ h[2] }}</span></li>
+  {% endfor %}
+  <li><a href="/guide">施設基準とは・データの見方の解説</a></li>
+</ul>
+{%- endmacro %}

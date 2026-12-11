@@ -258,7 +258,7 @@ td.nowrap, th.nowrap { white-space: nowrap; }
 .db-notes li { margin: 2px 0; }
 .ct-actions { display: flex; gap: 14px; justify-content: center; margin: 22px 0 18px; }
 .ct-actions .btn { min-width: 260px; padding: 12px 24px; font-size: 1.05rem; text-align: center; }
-.ct { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); font-size: 0.9rem; }
+table.ct { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); font-size: 0.9rem; }
 .ct > tbody > tr > th {
   width: 150px; background: var(--brand-dark); color: var(--card); font-size: 0.88rem; font-weight: 700; text-align: center;
   vertical-align: middle; border-bottom: 1px solid rgba(255,255,255,0.18); white-space: normal; padding: 12px 10px;
@@ -793,6 +793,7 @@ th a.sort.on .sort-i { color: var(--brand); }
 .f-meta dd { margin: 0 0 0 auto; color: var(--ink); text-align: right; }
 .f-side .pdf-link { text-align: right; margin: 8px 0 0; font-size: 0.8rem; }
 .f-side .pdf-link a { font-weight: 700; }
+.f-side .pdf-link a.muted { font-weight: 400; }
 @media (max-width: 760px) {
   .f-intro { grid-template-columns: 1fr; gap: 12px; }
   .f-side .pdf-link { text-align: left; }
@@ -971,3 +972,37 @@ table.wtable .zcmp { font-size: 0.78rem; color: var(--ink-muted); }
   table.kj-list td:nth-child(4)::before { content: "算定開始 "; }
   table.kj-list td .small { font-size: inherit; }
 }
+
+/* ── 使い方（/guide/howto/…）：画面の写真と番号つきの手順 ── */
+.hw-index { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+.hw-index li { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.hw-index li a { font-weight: 700; text-decoration: none; }
+.hw-index li a:hover { text-decoration: underline; }
+.hw-index li .muted { font-size: 0.85rem; }
+.hw-shot { margin: 12px 0 8px; }
+.hw-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.hw-steps { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+.hw-steps li { display: flex; gap: 10px; align-items: flex-start; }
+.hw-num { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--card);
+  font-weight: 700; font-size: 0.85rem; line-height: 26px; text-align: center; margin-top: 1px; }
+.hw-tabs td:first-child { white-space: nowrap; font-weight: 700; }
+
+/* ── トップの画面の案内（4ステップ） ── */
+.tour-entry { margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 0.85rem; }
+.tour-btn { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--brand-line); background: var(--card); color: var(--brand-dark); cursor: pointer; }
+.tour-btn:hover { background: var(--brand-soft); }
+.tour-btn.first { background: var(--brand); border-color: var(--brand); color: var(--card); font-weight: 700; }
+.tour-ring { position: fixed; z-index: 1000; border: 3px solid var(--brand); border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 9999px color-mix(in srgb, var(--ink) 45%, transparent); transition: all .25s ease; }
+.tour-card { position: fixed; z-index: 1001; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(440px, calc(100vw - 24px));
+  background: var(--card); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 30%, transparent); }
+.tour-card.at-top { bottom: auto; top: 16px; }
+.tour-head { display: flex; justify-content: space-between; align-items: center; }
+.tour-step { font-size: 0.78rem; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.tour-x { border: 0; background: none; font-size: 1.2rem; line-height: 1; color: var(--ink-muted); cursor: pointer; padding: 2px 6px; }
+.tour-title { margin: 4px 0 4px; font-weight: 700; }
+.tour-text { margin: 0 0 10px; font-size: 0.9rem; }
+.tour-more { margin: 0 0 10px; font-size: 0.88rem; }
+.tour-act { display: flex; justify-content: flex-end; gap: 8px; }
+.tour-prev { font: inherit; border: 1px solid var(--field-line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.tour-prev[hidden] { display: none; }

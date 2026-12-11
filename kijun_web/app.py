@@ -219,7 +219,8 @@ GA_PAGE = {
     "index.html": "トップ", "search.html": "検索結果", "facility.html": "医療機関",
     "kijun_index.html": "施設基準の一覧", "kijun.html": "施設基準", "kubun.html": "入院基本料の区分", "kijun_pref.html": "施設基準×都道府県",
     "pref.html": "都道府県", "guide.html": "使い方", "guide_byosho.html": "解説", "guide_dpc.html": "解説",
-    "guide_nyuin_kubun.html": "解説", "guide_changes.html": "解説", "about.html": "データについて", "method.html": "データについて",
+    "guide_nyuin_kubun.html": "解説", "guide_changes.html": "解説",
+    "howto_list.html": "使い方", "howto_columns.html": "使い方", "howto_facility.html": "使い方", "howto_changes_area.html": "使い方", "about.html": "データについて", "method.html": "データについて",
     "city.html": "市区町村", "area.html": "二次医療圏", "specialty.html": "診療科から探す",
     "404.html": "ページが見つかりません", "compare.html": "比較", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "changes_report.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
     "y_kijun.html": "薬局の施設基準", "y_pref.html": "薬局×都道府県", "y_city.html": "薬局×市区町村",
@@ -2339,6 +2340,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-11", "使い方のページ（リストを作る・列を足して並べ替える・医療機関を調べて比べる・新規届出と地域で見る）を、画面の写真と番号つきの手順で追加しました。トップに、はじめての方向けの画面の案内（4ステップ）を置きました。"),
     ("2026-12-09", "病院のページの概要に、救急の認定・告示（三次救急医療施設・二次救急医療施設・救急告示病院）と承認（特定機能病院・地域医療支援病院）を追加しました（病床機能報告の病院票の、病院の報告のまま）。押すと同じ都道府県の一覧に移り、トップの条件と検索結果の「列を追加する」でも使えます。"),
     ("2026-12-09", "スマホで見た時の施設基準の届出一覧を、1つの届出ずつ詰めた形にしました（いわき市医療センターで画面の長さが約半分に）。"),
     ("2026-12-09", "病院のページを、知りたいことごとのタブ（概要・診療実績・職員・病棟・施設基準・診療時間）に組み直しました。概要に主な数字と病棟の構成（入院料ごとの病棟数・許可病床数）を、データの下に「似ている医療機関」への案内を置きました。PDFも同じ並びです。"),
@@ -2420,7 +2422,7 @@ def contact(request: Request):
 def guide(request: Request):
     with db() as con:
         examples = _examples(con)
-    return render(request, "guide.html", examples=examples, articles=GUIDES)
+    return render(request, "guide.html", examples=examples, articles=GUIDES, howtos=HOWTOS)
 
 
 # 解説ページ（スラッグ → テンプレート・一覧に出す題名）
@@ -2430,6 +2432,38 @@ GUIDES = {
     "nyuin-kubun": ("guide_nyuin_kubun.html", "入院基本料の区分の見方（急性期一般入院料１〜６など）"),
     "changes": ("guide_changes.html", "新規届出・取り下げの見方"),
 }
+
+
+# やりたいこと別の使い方（画面写真つき）。写真は make_howto_shots.py で撮り直す
+HOWTOS = {
+    "list": ("howto_list.html", "条件で医療機関のリストを作る",
+             "地域・病床数・届出の「あり／なし」で絞り込み、CSVで保存する"),
+    "columns": ("howto_columns.html", "リストに列を足して並べ替える",
+                "病床数・職員数・ほかの届出の○を列に足し、多い順に並べる"),
+    "facility": ("howto_facility.html", "医療機関を調べて、似ている医療機関と比べる",
+                 "医療機関のページのタブの見方、PDFでの保存、似ている医療機関との比較"),
+    "changes-area": ("howto_changes_area.html", "新規届出と、地域ごとの医療機関を見る",
+                     "毎月の新規届出・取り下げ、市区町村のページでの絞り込み、歯科・薬局"),
+}
+_HOWTO_SHOTS: dict | None = None
+
+
+def _howto_shots() -> dict:
+    """static/howto/shots.json（写真の名前 → 画面に出す幅・高さ）"""
+    global _HOWTO_SHOTS
+    if _HOWTO_SHOTS is None:
+        try:
+            _HOWTO_SHOTS = json.loads((HERE / "static" / "howto" / "shots.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _HOWTO_SHOTS = {}
+    return _HOWTO_SHOTS
+
+
+@app.get("/guide/howto/{slug}", response_class=HTMLResponse)
+def guide_howto(request: Request, slug: str):
+    if slug not in HOWTOS:
+        raise HTTPException(404)
+    return render(request, HOWTOS[slug][0], slug=slug, howtos=HOWTOS, shots=_howto_shots())
 
 
 @app.get("/guide/{slug}", response_class=HTMLResponse)
@@ -2574,7 +2608,7 @@ def sitemap_part(part: str):
     with db() as con:
         lm, lm_max = _lastmods(con)
         if part == "static":
-            urls = [(p, None) for p in ["/guide"] + [f"/guide/{k}" for k in GUIDES] + ["/method", "/about", "/operator", "/contact", "/privacy"]]
+            urls = [(p, None) for p in ["/guide"] + [f"/guide/{k}" for k in GUIDES] + [f"/guide/howto/{k}" for k in HOWTOS] + ["/method", "/about", "/operator", "/contact", "/privacy"]]
             urls += [(p, lm_max) for p in ["/", "/kijun", "/specialty", "/changes"]]
             for base, t in (("/changes", "kdiff"), ("/shika/changes", "d_kdiff"), ("/yakkyoku/changes", "y_kdiff")):
                 if not cmod.has_table(con, t):

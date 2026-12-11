@@ -62,7 +62,7 @@
   <div><dt>医療機関番号（{{ f.pref_name }}）</dt><dd>{{ f.code }}</dd></div>
   <div><dt>データ時点</dt><dd>{{ pref.as_of_label }}</dd></div>
 </dl>
-<p class="pdf-link"><a href="/facility/{{ f.id }}.pdf" target="_blank" rel="nofollow" data-pdf>PDFで保存（QRコード付き）</a></p>
+<p class="pdf-link"><a href="/facility/{{ f.id }}.pdf" target="_blank" rel="nofollow" data-pdf>PDFで保存（QRコード付き）</a>{% if f.ftype == '病院' %}<br><a class="muted" href="/guide/howto/facility">このページの見方</a>{% endif %}</p>
 </div>
 </div>
 {#- タブは「知りたいこと」ごと（2026年12月）。データの種類（病床機能報告・DPC・外来機能報告）ごとに並べていた時は、
