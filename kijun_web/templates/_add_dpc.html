@@ -1,0 +1,53 @@
+{#- DPCの病気（診断群分類の上6桁）を選ぶ欄。dpc_mode="filter"（トップ：dx＝その病気の退院患者数で絞り込む。件数の下限を入れられる）
+    ／"col"（検索結果の「列を追加する」：dxs＝列を出すだけ）。dpc_chips＝今の選択（{key, head, min}） -#}
+<div class="add-dpc" data-mode="{{ dpc_mode }}">
+  <div class="add-kijun-chips add-dpc-chips">{% for x in dpc_chips %}<span class="chip" data-key="{{ x.key }}">{{ x.head }}{% if dpc_mode == "filter" %}<input type="hidden" name="dx" value="{{ x.key }}"><input type="number" class="dpc-min" name="dxn{{ x.key }}" min="1" step="1" inputmode="numeric" value="{{ fmt_num(x.min) if x.min and x.min > 1 else '' }}" placeholder="10" aria-label="{{ x.head }}の退院患者数の下限"><em>件以上</em>{% else %}<input type="hidden" name="dxs" value="{{ x.key }}">{% endif %}<button type="button" class="chip-x" aria-label="{{ x.head }}を外す">×</button></span>{% endfor %}</div>
+  <div class="add-kijun-in">
+    <input type="search" class="add-dpc-q" placeholder="病気の名前（例：胃がん、心筋梗塞、白内障）" autocomplete="off" role="combobox" aria-expanded="false">
+    <ul class="sx-suggest add-dpc-sug" role="listbox" hidden></ul>
+  </div>
+</div>
+<script>
+/* DPCの病気を選ぶ欄：名前の候補から選ぶとチップを足す（filter は dx と件数の下限、col は dxs で送る） */
+(() => {
+  document.querySelectorAll(".add-dpc:not([data-ready])").forEach((box) => {
+    box.dataset.ready = "1";
+    const q = box.querySelector(".add-dpc-q"), sug = box.querySelector(".add-dpc-sug"),
+          chips = box.querySelector(".add-dpc-chips"), filter = box.dataset.mode === "filter";
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+    let timer, cand = [];
+    const have = () => new Set([...chips.querySelectorAll(".chip")].map((c) => c.dataset.key));
+    function add(x) {
+      if (!x || have().has(x.key)) return;
+      const el = document.createElement("span");
+      el.className = "chip"; el.dataset.key = x.key;
+      el.innerHTML = esc(x.head) + (filter
+        ? `<input type="hidden" name="dx" value="${esc(x.key)}"><input type="number" class="dpc-min" name="dxn${esc(x.key)}" min="1" step="1" inputmode="numeric" placeholder="10" aria-label="退院患者数の下限"><em>件以上</em>`
+        : `<input type="hidden" name="dxs" value="${esc(x.key)}">`) + `<button type="button" class="chip-x" aria-label="外す">×</button>`;
+      chips.appendChild(el);
+      box.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+    chips.addEventListener("click", (e) => {
+      if (e.target.classList.contains("chip-x")) { e.target.closest(".chip").remove(); box.dispatchEvent(new Event("change", {bubbles: true})); }
+    });
+    async function load() {
+      const v = q.value.trim();
+      if (!v) { sug.hidden = true; return; }
+      const res = await fetch(`/dpc/suggest.json?q=${encodeURIComponent(v)}`);
+      cand = res.ok ? await res.json() : [];
+      const h = have();
+      sug.innerHTML = cand.length
+        ? cand.map((x, i) => `<li role="option"><a href="#" data-i="${i}"><span class="nm">${esc(x.head)}</span><span class="ct">${h.has(x.key) ? "追加済み" : (x.n || 0).toLocaleString() + "病院"}</span></a></li>`).join("")
+        : `<li class="none">候補はありません</li>`;
+      sug.hidden = false; q.setAttribute("aria-expanded", "true");
+    }
+    q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 150); });
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (cand[0]) { add(cand[0]); q.value = ""; sug.hidden = true; } } });
+    sug.addEventListener("mousedown", (e) => {
+      const a = e.target.closest("a[data-i]"); if (!a) return;
+      e.preventDefault(); add(cand[+a.dataset.i]); q.value = ""; sug.hidden = true; q.focus();
+    });
+    q.addEventListener("blur", () => setTimeout(() => { sug.hidden = true; q.setAttribute("aria-expanded", "false"); }, 150));
+  });
+})();
+</script>

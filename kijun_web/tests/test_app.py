@@ -314,7 +314,9 @@ def test_facility_page_shows_byosho():
 def test_facility_page_shows_dpc():
     with appmod.db() as con:
         fid = con.execute(
-            "SELECT f.id FROM facilities f JOIN dpc_hosp d ON d.code = f.byosho_code LIMIT 1").fetchone()[0]
+            """SELECT f.id FROM facilities f JOIN dpc_hosp d ON d.facility_id = f.id
+               WHERE d.件数_総数 > 0 AND d.year = (SELECT MAX(year) FROM dpc_hosp) AND f.id IN (SELECT facility_id FROM dpc_mdc)
+               LIMIT 1""").fetchone()[0]
     html = _get(f"/facility/{fid}")
     assert "退院患者の内訳（DPC）" in html and "主要診断群" in html
 
@@ -1185,3 +1187,63 @@ def test_search_sort_by_added_kijun_column():
     assert all(flags[:k]) and not any(flags[k:])
     # 選んでいない届出の列では並べ替えない（元の並び）
     assert client.get(base + "&sort=i99999").status_code == 200
+
+
+def _db():
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def test_dpc_linked_by_facility_and_similar_for_low_pref_codes():
+    """DPCは施設基準の医療機関（facility_id）でつなぐ。都道府県コード01〜09の病院にも「診療実績が似ている」がある
+    （病床機能報告のコードの先頭の0が落ちて、つながっていなかった。2026年12月）。"""
+    con = _db()
+    assert con.execute("SELECT COUNT(*) FROM similar WHERE basis = 'dpc' AND facility_id < '100000000'").fetchone()[0] > 1000
+    # 1つの医療機関に同じ年度の告示番号は1つだけ、1つの告示番号に医療機関は1つだけ
+    assert con.execute("SELECT COUNT(*) FROM (SELECT 1 FROM dpc_hosp GROUP BY year, facility_id HAVING COUNT(*) > 1)").fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM (SELECT 1 FROM dpc_hosp GROUP BY year, kokuji HAVING COUNT(*) > 1)").fetchone()[0] == 0
+    # 病床機能報告とつながらないが、DPCを名前で直接つないだ病院
+    fid = con.execute("SELECT facility_id FROM dpc_hosp WHERE code IS NULL AND year = (SELECT MAX(year) FROM dpc_hosp) LIMIT 1").fetchone()[0]
+    r = client.get(f"/facility/{fid}")
+    assert r.status_code == 200 and "退院患者の内訳（DPC）" in r.text
+
+
+def test_dpc_period_label():
+    assert appmod.dpc_period(2024) == "2024年6月〜2025年5月"   # 令和6年度の集計条件：「1年度は6月から翌5月」
+    assert appmod.dpc_period(2023) == "2023年4月〜2024年3月"
+
+
+def test_dpc_disease_on_facility_page_and_topics():
+    con = _db()
+    fid = con.execute("SELECT facility_id FROM hstats WHERE x_pci IS NOT NULL ORDER BY x_pci DESC LIMIT 1").fetchone()[0]
+    pci = con.execute("SELECT x_pci FROM hstats WHERE facility_id = ?", (fid,)).fetchone()[0]
+    # PCIは急性心筋梗塞の区分03と狭心症・慢性虚血性心疾患の区分02の合計（電子点数表で決めた区分）
+    assert con.execute("SELECT value FROM meta WHERE key = 'dpc_topic_branches'").fetchone()[0].startswith("pci=050030-03+050050-02")
+    n = con.execute("""SELECT SUM(n) FROM dpc_dis WHERE facility_id = ? AND year = (SELECT value FROM meta WHERE key = 'dpc_dis_year')
+                       AND ((dpc6 = '050030' AND branch = '03') OR (dpc6 = '050050' AND branch = '02'))""", (fid,)).fetchone()[0]
+    assert n == pci
+    r = client.get(f"/facility/{fid}")
+    assert "病気・手術ごとの退院患者数" in r.text and "PCI（経皮的冠動脈形成術・ステント留置術など）" in r.text
+    assert "経皮的冠動脈形成術" in r.text   # 手術の区分の名前（電子点数表）
+    assert client.get(f"/facility/{fid}.pdf").status_code == 200
+
+
+def test_dpc_disease_search_condition_column_sort_csv():
+    assert any(x["key"] == "060020" for x in client.get("/dpc/suggest.json?q=" + quote("胃がん")).json())
+    con = _db()
+    n = con.execute("""SELECT COUNT(*) FROM dpc_dis_tot t JOIN facilities f ON f.id = t.facility_id
+                       WHERE t.dpc6 = '060020' AND t.n >= 100 AND f.pref_code = '13'""").fetchone()[0]
+    r = client.get("/search?pref=13&dx=060020:100")
+    assert r.status_code == 200 and f"{n:,} 件" in r.text and "胃の悪性腫瘍の退院患者数（DPC） 100件以上" in r.text
+    # 列だけ（dxs）と並べ替え
+    r = client.get("/search?pref=39&ftype=" + quote("病院") + "&dxs=050030&sort=dx050030&order=desc")
+    assert r.status_code == 200 and "急性心筋梗塞" in r.text
+    top = con.execute("""SELECT f.name FROM dpc_dis_tot t JOIN facilities f ON f.id = t.facility_id
+                         WHERE t.dpc6 = '050030' AND f.pref_code = '39' ORDER BY t.n DESC LIMIT 1""").fetchone()[0]
+    first = re.search(r'<td><a href="/facility/\d+">([^<]+)</a>', r.text).group(1)
+    assert first == top
+    csv = client.get("/search.csv?pref=13&dx=060020:100&add=xpci").text
+    assert "胃の悪性腫瘍（DPC）（件）" in csv and "PCIの退院患者数（DPC）（件）" in csv
+    assert "診断群分類（DPC）電子点数表" in csv

@@ -32,6 +32,7 @@ from .sources import BASE as KOUSEIKYOKU_BASE, BUREAUS, MHLW_URLS
 from .specialties import build as build_specialties
 from . import yakkyoku as ymod
 from . import changes as cmod
+from . import dpc_topics
 from .kijun_req import KIJUN_REQ
 from .kijun_desc import describe as kijun_describe
 
@@ -251,7 +252,7 @@ H_ROLE = [("sanji", "r_sanji", "三次救急医療施設"), ("niji", "r_niji", "
 H_NUMS = [  # (パラメータ, hstats の列, 表示名, 単位)
     ("amb", "amb", "救急車の受入件数", "件"), ("dpc", "dpc_total", "DPC退院患者数", "件"),
     ("dsurg", "dpc_surg", "DPC手術ありの件数", "件"), ("ref", "referral", "紹介率", "%"),
-]
+] + list(dpc_topics.TOPIC_COLS)   # 悪性腫瘍・PCI・アブレーション・人工関節（DPCの疾患別手術別集計）
 
 # 検索結果・CSVに足せる列（「列を追加する」）。(グループ, パラメータ, hstats の列, 表示名, 単位)
 H_ADD = [
@@ -281,7 +282,8 @@ H_ADD = [
     ("実績", "dga", "dpc_ga", "DPC全身麻酔", "件"), ("実績", "dchemo", "dpc_chemo", "DPC化学療法あり", "件"),
     ("実績", "drad", "dpc_rad", "DPC放射線療法あり", "件"), ("実績", "damb", "dpc_amb", "DPC救急車搬送あり", "件"),
     ("実績", "ref", "referral", "紹介率", "%"), ("実績", "bref", "back_ref", "逆紹介率", "%"),
-] + [("救急・承認", k, col, n, "") for k, col, n in H_ROLE]   # 単位が空の列は「○」で表す
+] + [("病気・手術（DPC）", k, col, n, unit) for k, col, n, unit in dpc_topics.TOPIC_COLS] \
+  + [("救急・承認", k, col, n, "") for k, col, n in H_ROLE]   # 単位が空の列は「○」で表す
 H_ADD_KEYS = {k for _, k, _, _, _ in H_ADD}
 # 検索結果を並べ替えられる列（hstats の列・届出数・医療機関名）
 SORT_COLS = {col for _, _, col, _, _ in H_ADD} | {"n_kijun", "name"}
@@ -327,6 +329,10 @@ class Cond:
     roles: list[str] = field(default_factory=list)   # 救急の認定・告示、承認（H_ROLE のキー。いずれも当てはまる）
     nums: dict = field(default_factory=dict)         # 実績の下限（H_NUMS のキー → 値）
     adds: list[str] = field(default_factory=list)    # 結果・CSVに足す列（H_ADD のキー。絞り込みには使わない）
+    # DPCの病気（診断群分類の上6桁）。dx＝その病気の退院患者数の下限で絞り込む（dx=060020 または dx=060020:50）、
+    # dxs＝列を出すだけ
+    dx: dict = field(default_factory=dict)
+    dxs: list[str] = field(default_factory=list)
     sort: str = ""             # 並べ替える列（SORT_COLS）。空なら都道府県・種類・名前の順
     order: str = "desc"        # asc / desc
 
@@ -380,7 +386,10 @@ class Cond:
             # 前に PT・OT・ST を1列にまとめていた wreh は、3つの列として読む（古いURL）
             adds=[v for v in dict.fromkeys(x for a in qp.getlist("add") for x in (("wpt", "wot", "wst") if a == "wreh" else (a,)))
                   if v in H_ADD_KEYS],
-            sort=qp.get("sort", "") if (qp.get("sort", "") in SORT_COLS or re.fullmatch(r"[ib]\d{1,6}", qp.get("sort", ""))) else "",
+            dx=_parse_dx(qp),
+            dxs=[v for v in dict.fromkeys(qp.getlist("dxs")) if DPC6_RE.fullmatch(v)],
+            sort=qp.get("sort", "") if (qp.get("sort", "") in SORT_COLS or re.fullmatch(r"[ib]\d{1,6}", qp.get("sort", ""))
+                                         or re.fullmatch(r"dx\d{4}[\dx]{2}", qp.get("sort", ""))) else "",
             order="asc" if qp.get("order") == "asc" else "desc",
         )
 
@@ -400,8 +409,9 @@ class Cond:
         pairs += [("bmin", _fmt_num(self.bmin)), ("bmax", _fmt_num(self.bmax))]
         pairs += [("fn", f) for f in self.funcs] + [("eq", e) for e in self.eqs] + [("role", r) for r in self.roles]
         pairs += [(k, _fmt_num(v)) for k, v in self.nums.items()]
+        pairs += [("dx", d if v <= 1 else f"{d}:{_fmt_num(v)}") for d, v in self.dx.items()]
         if add:
-            pairs += [("add", a) for a in self.adds]
+            pairs += [("add", a) for a in self.adds] + [("dxs", d) for d in self.dxs if d not in self.dx]
         if self.sort and "sort" not in extra:
             pairs += [("sort", self.sort), ("order", self.order)]
         pairs += list(extra.items())
@@ -424,7 +434,8 @@ class Cond:
     @property
     def has_hosp(self) -> bool:
         """病床・設備・実績の条件があるか。"""
-        return bool(self.bmin is not None or self.bmax is not None or self.funcs or self.eqs or self.roles or self.nums)
+        return bool(self.bmin is not None or self.bmax is not None or self.funcs or self.eqs or self.roles or self.nums
+                    or self.dx)
 
     @property
     def hosp_labels(self) -> list[str]:
@@ -443,6 +454,10 @@ class Cond:
         for k, _, n, unit in H_NUMS:
             if k in self.nums:
                 out.append(f"{n} {_fmt_num(self.nums[k])}{unit}以上")
+        names = dpc_names()
+        for d, v in self.dx.items():
+            out.append(f"{names.get(d, d)}の退院患者数（DPC） {_fmt_num(v)}件以上" if v > 1
+                       else f"{names.get(d, d)}の退院患者数（DPC）が公表されている")
         return out
 
     @property
@@ -455,6 +470,35 @@ def _fmt_num(v: float | None) -> str:
     if v is None:
         return ""
     return str(int(v)) if float(v).is_integer() else str(v)
+
+
+DPC6_RE = re.compile(r"\d{4}[\dx]{2}")
+
+
+def _parse_dx(qp) -> dict:
+    """dx=060020（公表されている＝10件以上）、dx=060020:50 または dx=060020 と dxn060020=50（50件以上）。"""
+    out = {}
+    for v in qp.getlist("dx"):
+        d, _, n = v.partition(":")
+        if not DPC6_RE.fullmatch(d):
+            continue
+        m = _pos_num(n) if n else _pos_num(qp.get(f"dxn{d}"))
+        out[d] = max(m or 1, 1)
+    return out
+
+
+_DPC_NAMES: dict = {}
+
+
+def dpc_names() -> dict[str, str]:
+    """DPCの病気（診断群分類の上6桁）→ 名前。DBは月1回作り直してプロセスを再起動するので、最初に1回だけ読む。"""
+    if not _DPC_NAMES:
+        try:
+            with db() as con:
+                _DPC_NAMES.update((r[0], r[1]) for r in con.execute("SELECT dpc6, name FROM dpc_disname"))
+        except sqlite3.OperationalError:
+            pass
+    return _DPC_NAMES
 
 
 def _hosp_sql(c: Cond) -> tuple[str, list]:
@@ -473,6 +517,8 @@ def _hosp_sql(c: Cond) -> tuple[str, list]:
     cols = dict((k, col) for k, col, _, _ in H_NUMS)
     for k, v in c.nums.items():
         w.append(f"{cols[k]} >= ?"); p.append(v)
+    for d, v in c.dx.items():
+        w.append("facility_id IN (SELECT facility_id FROM dpc_dis_tot WHERE dpc6 = ? AND n >= ?)"); p += [d, v]
     return " AND ".join(w), p
 
 
@@ -491,6 +537,11 @@ def _hosp_cols(c: Cond) -> list[dict]:
         if k in c.adds and col not in have:
             cols.append({"col": col, "label": n, "unit": unit})
             have.add(col)
+    names = dpc_names()
+    for d in list(c.dx) + c.dxs:
+        if f"dx{d}" not in have:
+            cols.append({"col": f"dx{d}", "label": f"{names.get(d, d)}（DPC）", "unit": "件", "dpc6": d})
+            have.add(f"dx{d}")
     return cols
 
 
@@ -504,6 +555,9 @@ def _order_sql(c: Cond, hosp_cols: list[dict]) -> tuple[str, str]:
         return "", f"f.name_search {d}, f.id"
     if c.sort == "n_kijun":
         return "", f"f.n_kijun {d}, {DEFAULT_ORDER}"
+    if c.sort.startswith("dx") and c.sort in {h["col"] for h in hosp_cols}:
+        return (f"LEFT JOIN dpc_dis_tot dxo ON dxo.facility_id = f.id AND dxo.dpc6 = '{c.sort[2:]}'",   # dpc6 は DPC6_RE で確かめた値
+                f"(dxo.n IS NULL), dxo.n {d}, {DEFAULT_ORDER}")
     if c.sort and c.sort in {h["col"] for h in hosp_cols}:
         return ("LEFT JOIN hstats hs ON hs.facility_id = f.id",
                 f"(hs.{c.sort} IS NULL), hs.{c.sort} {d}, {DEFAULT_ORDER}")
@@ -517,14 +571,27 @@ def _order_sql(c: Cond, hosp_cols: list[dict]) -> tuple[str, str]:
     return "", DEFAULT_ORDER
 
 
-def _hosp_values(con, ids: list[str] | None, where: str = "", params: list | None = None) -> dict[str, sqlite3.Row]:
+def _hosp_values(con, ids: list[str] | None, where: str = "", params: list | None = None,
+                 dpc6s: list[str] | None = None) -> dict[str, dict]:
+    """hstats の値（医療機関ID → {列: 値}）。dpc6s があれば、その病気のDPCの退院患者数を「dx＋上6桁」の列で足す。"""
     if ids is not None:
         if not ids:
             return {}
         rows = con.execute(f"SELECT * FROM hstats WHERE facility_id IN ({','.join('?' * len(ids))})", ids)
     else:
         rows = con.execute(f"SELECT h.* FROM hstats h JOIN facilities f ON f.id = h.facility_id WHERE {where}", params or [])
-    return {r["facility_id"]: r for r in rows}
+    out = {r["facility_id"]: dict(r) for r in rows}
+    if dpc6s and cmod.has_table(con, "dpc_dis_tot"):
+        q = f"t.dpc6 IN ({','.join('?' * len(dpc6s))})"
+        if ids is not None:
+            dr = con.execute(f"SELECT t.facility_id, t.dpc6, t.n FROM dpc_dis_tot t WHERE {q} AND t.facility_id IN "
+                             f"({','.join('?' * len(ids))})", dpc6s + ids)
+        else:
+            dr = con.execute(f"SELECT t.facility_id, t.dpc6, t.n FROM dpc_dis_tot t JOIN facilities f ON f.id = t.facility_id "
+                             f"WHERE {q} AND {where}", dpc6s + (params or []))
+        for r in dr:
+            out.setdefault(r["facility_id"], {})[f"dx{r['dpc6']}"] = r["n"]
+    return out
 
 
 def _hosp_fmt(v, unit: str) -> str:
@@ -958,6 +1025,24 @@ def items_suggest(q: str = Query("", max_length=60)):
     return JSONResponse([{k: x[k] for k in ("key", "head", "title", "n")} for x in hits])
 
 
+@app.get("/dpc/suggest.json")
+def dpc_suggest(q: str = Query("", max_length=60)):
+    """DPCの病気（診断群分類の上6桁）の名前の入力候補。「胃がん」のように「がん」を含む語は、
+    分類名称の「悪性」（悪性腫瘍の分類）と残りの語の両方を含むものを探す。"""
+    key = search_key(q.strip())
+    if not key:
+        return JSONResponse([])
+    parts = [x for x in re.split(r"がん|癌|ガン", key) if x]
+    cancer = len(parts) != 1 or parts[0] != key
+    with db() as con:
+        if not cmod.has_table(con, "dpc_disname"):
+            return JSONResponse([])
+        rows = con.execute("SELECT dpc6, name, name_search, cancer, n_fac FROM dpc_disname ORDER BY total DESC").fetchall()
+    hits = [r for r in rows if (key in r["name_search"] or r["dpc6"].startswith(key))
+            or (cancer and r["cancer"] and all(x in r["name_search"] for x in parts))][:20]
+    return JSONResponse([{"key": r["dpc6"], "head": r["name"], "n": r["n_fac"]} for r in hits])
+
+
 @app.get("/search", response_class=HTMLResponse)
 def search(request: Request, page: int = Query(1, ge=1)):
     c = Cond.from_request(request)
@@ -979,7 +1064,7 @@ def search(request: Request, page: int = Query(1, ge=1)):
         sel_cols, marks = _sel_columns(con, c, where, params, ids)
         ex_labels, ex_cols = _ex_labels(con, c), _ex_columns(con, c)
         sh_labels = _item_labels(con, c.sh_items, c.sh_kubuns)
-        hosp_vals = _hosp_values(con, ids) if hosp_cols else {}
+        hosp_vals = _hosp_values(con, ids, dpc6s=[h["dpc6"] for h in hosp_cols if h.get("dpc6")]) if hosp_cols else {}
         hits: dict[str, list[str]] = {}
         if kwhere and ids:
             for h in con.execute(
@@ -1060,7 +1145,9 @@ def _csv_response(header: list[str], rows, filename: str, hosp_years: dict | Non
         if hosp_years:
             by, dy, gy = (hosp_years.get(f"hstats_{k}_year", "") for k in ("byosho", "dpc", "gairai"))
             w.writerow([f"病床・職員・設備・救急車の受入件数・救急の認定・告示と承認（病院の報告）：厚生労働省「病床機能報告」（{reiwa(int(by)) if by else ''}）、"
-                        f"DPC：厚生労働省「{dpc_source(int(dy)) if dy else 'DPC退院患者調査'}」、"
+                        f"DPC：厚生労働省「{dpc_source(int(dy)) if dy else 'DPC退院患者調査'}」"
+                        + ("（病気・手術ごとの退院患者数は疾患別手術別集計と「診断群分類（DPC）電子点数表」。10件未満の区分は公表されないため含まない）"
+                           if any("（DPC）" in h for h in header) else "") + "、"
                         f"紹介率・逆紹介率：厚生労働省「外来機能報告」（{reiwa(int(gy)) if gy else ''}）を加工して作成。"
                         "病床機能報告に載っていない医療機関（多くの診療所）は空欄で、病床・設備・実績を条件にした場合は結果に含まれません"])
             if "病床稼働率（%）" in header:
@@ -1122,7 +1209,7 @@ def search_csv(request: Request):
     hcols = _hosp_cols(c)
     if hcols:
         # 病床・設備・実績の列（条件に使った値と「列を追加する」で選んだ値）を足す
-        hv = _hosp_values(con, None, where, params)
+        hv = _hosp_values(con, None, where, params, dpc6s=[h["dpc6"] for h in hcols if h.get("dpc6")])
         header = header + [f"{h['label']}（{h['unit']}）" if h["unit"] else h["label"] for h in hcols]
         rows = ([*r[1:]] + [_csv_num(hv.get(r[0]), h["col"]) for h in hcols] for r in rows)
     else:
@@ -1139,7 +1226,7 @@ def search_csv(request: Request):
 
 
 def _csv_num(r, col):
-    if r is None or r[col] is None:
+    if r is None or r.get(col) is None:
         return ""
     v = r[col]
     if col.startswith("r_"):   # 救急の認定・承認などは病院票の書き方のまま
@@ -1241,7 +1328,7 @@ def _facility_data(con, fid: str) -> dict:
         b["roles"] = _role_ctx(con, b["code"], b["year"], f["pref_code"])
     return {"f": f, "filings": filings,
             "pref": con.execute("SELECT * FROM prefs WHERE code = ?", (f["pref_code"],)).fetchone(),
-            "byosho": b, "dpc": _dpc_ctx(con, f["byosho_code"]),
+            "byosho": b, "dpc": _dpc_ctx(con, fid),
             "gairai": _gairai_ctx(con, fid), "kd": _kdiff_rows(con, "facility_id = ?", (fid,)),
             "navi": navi_ctx(con, fid), "work_env": _work_env(filings), "plan": _plan_ctx(con, f["byosho_code"])}
 
@@ -1875,7 +1962,15 @@ def dpc_source(year: int) -> str:
     return f"{reiwa(year)}{name}「退院患者調査」"
 
 
-templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_role=H_ROLE)
+def dpc_period(year: int) -> str:
+    """DPCの退院患者調査の集計期間。令和6年度は診療報酬改定が6月施行になったため6月〜翌5月
+    （令和6年度「集計条件について」：「1年度は6月から翌5月のことをいう」）。令和5年度までは4月〜翌3月。"""
+    if year >= 2024:
+        return f"{year}年6月〜{year + 1}年5月"
+    return f"{year}年4月〜{year + 1}年3月"
+
+
+templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, dpc_period=dpc_period, dpc_names=dpc_names, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_role=H_ROLE)
 
 
 def _dpc_kind(t: str | None) -> str:
@@ -1889,12 +1984,56 @@ def _dpc_kind(t: str | None) -> str:
     return t
 
 
-def _dpc_ctx(con, code: str | None) -> dict | None:
-    if not code:
+def _branch_label(ops: list[str], branch: str) -> str:
+    """手術の区分の名前。電子点数表のその区分に入る手術の名前（細目の前まで）を2つまで並べる。"""
+    if branch == "99":
+        return "手術なし"
+    if branch == "97":
+        return "そのほかの手術"
+    base = list(dict.fromkeys(o.split(" ")[0] for o in ops if o))
+    return "・".join(base[:2]) + ("など" if len(base) > 2 else "") if base else f"手術の区分{branch}"
+
+
+def _dpc_dis_ctx(con, fid: str, year: int) -> dict | None:
+    """DPCの疾患別手術別集計：その医療機関の病気（診断群分類の上6桁）ごとの退院患者数と、主な手術の区分。"""
+    if not cmod.has_table(con, "dpc_dis"):
         return None
-    code = str(code).zfill(10)
+    rows = con.execute("SELECT dpc6, branch, n FROM dpc_dis WHERE facility_id = ? AND year = ?", (fid, year)).fetchall()
+    if not rows:
+        return None
+    names = {r["dpc6"]: r for r in con.execute(
+        f"SELECT dpc6, name, cancer FROM dpc_disname WHERE dpc6 IN ({','.join('?' * len({x['dpc6'] for x in rows}))})",
+        list({x["dpc6"] for x in rows}))}
+    ops = {}
+    for t in con.execute(f"""SELECT dpc6, branch, op FROM dpc_tree WHERE year = ? AND dpc6 IN ({','.join('?' * len(names))})
+                             ORDER BY rowid""", [year] + list(names)):
+        ops.setdefault((t["dpc6"], t["branch"]), []).append(t["op"])
+    by = {}
+    for x in rows:
+        by.setdefault(x["dpc6"], []).append((x["branch"], x["n"]))
+    out = []
+    for d6, brs in by.items():
+        nm = names.get(d6)
+        tot = sum(n for _, n in brs)
+        surg = [(b, n) for b, n in brs if b != "99"]
+        surg.sort(key=lambda t: -t[1])
+        out.append({"dpc6": d6, "name": nm["name"] if nm else d6, "cancer": bool(nm and nm["cancer"]), "total": tot,
+                    "nosurg": next((n for b, n in brs if b == "99"), None),
+                    "surg": [{"label": _branch_label(ops.get((d6, b), []), b), "n": n} for b, n in surg[:3]]})
+    out.sort(key=lambda x: -x["total"])
+    t = con.execute("SELECT * FROM hstats WHERE facility_id = ?", (fid,)).fetchone()
+    topics = []
+    if t:
+        topics = [{"key": col, "label": dpc_topics.TOPIC_LABEL[col], "n": t[col],
+                   "def": dpc_topics.PROC_DEFS.get(col[2:], "")} for _, col, label, _ in dpc_topics.TOPIC_COLS if t[col]]
+    return {"rows": out, "topics": topics, "n_cancer": sum(x["total"] for x in out if x["cancer"])}
+
+
+def _dpc_ctx(con, fid: str | None) -> dict | None:
+    if not fid:
+        return None
     try:
-        rows = con.execute("SELECT * FROM dpc_hosp WHERE code = ? ORDER BY year", (code,)).fetchall()
+        rows = con.execute("SELECT * FROM dpc_hosp WHERE facility_id = ? ORDER BY year", (fid,)).fetchall()
     except sqlite3.OperationalError:  # DPCを入れていない古いDB
         return None
     rows = [r for r in rows if _num(r["件数_総数"])]
@@ -1907,7 +2046,7 @@ def _dpc_ctx(con, code: str | None) -> dict | None:
         n = _num(r[col])
         items.append({"label": label, "n": n, "pct": round(n / total * 100, 1) if n is not None and total else None})
     mdc = []
-    for m in con.execute("SELECT mdc, n_surg, n_nosurg FROM dpc_mdc WHERE code = ? AND year = ?", (code, r["year"])):
+    for m in con.execute("SELECT mdc, n_surg, n_nosurg FROM dpc_mdc WHERE facility_id = ? AND year = ?", (fid, r["year"])):
         s, ns = _num(m["n_surg"]), _num(m["n_nosurg"])
         known = (s or 0) + (ns or 0)
         mdc.append({"code": m["mdc"], "label": MDC_LABELS.get(m["mdc"], m["mdc"]), "surg": s, "nosurg": ns,
@@ -1920,7 +2059,9 @@ def _dpc_ctx(con, code: str | None) -> dict | None:
     trend = [{"label": reiwa(x["year"]), "total": _num(x["件数_総数"]),
               **{col: _num(x[col]) for col, _ in DPC_ITEMS}} for x in rows]
     return {
-        "year": r["year"], "label": reiwa(r["year"]), "name": r["dpc_name"], "kind": _dpc_kind(r["dpc_type"]),
+        "dis": _dpc_dis_ctx(con, fid, r["year"]),
+        "year": r["year"], "label": reiwa(r["year"]), "period": dpc_period(r["year"]),
+        "name": r["dpc_name"], "kind": _dpc_kind(r["dpc_type"]),
         "beds": _num(r["dpc_beds"]), "total": total, "procs": items, "mdc": mdc, "trend": trend,
         "sources": "、".join(dpc_source(x["year"]) for x in rows),
         "years": f"{reiwa(rows[0]['year'])}〜{reiwa(r['year'])}" if len(rows) > 1 else reiwa(r["year"]),
@@ -2340,6 +2481,10 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-12", "病院のページの診療実績に「病気・手術ごとの退院患者数」（DPC調査の疾患別手術別集計、令和6年度）を追加しました。悪性腫瘍の退院患者数と、PCI・カテーテルアブレーション・膝の人工関節の退院患者数も出します。トップの条件（病気（DPC）と実績）と検索結果の「列を追加する」でも使え、並べ替え・CSVにも入ります。数え方は「DPCデータの見方」に載せています。"),
+    ("2026-12-12", "DPC調査の病院を、病床機能報告を通さず施設基準の名簿の医療機関に直接つなぐようにしました。令和6年度のDPC調査の病院のうち、医療機関のページにつながる病院が5,973から6,253になりました。"),
+    ("2026-12-12", "【訂正】北海道から福島県まで（都道府県コード01〜09）の病院で、「診療実績が似ている医療機関」が出ていなかった誤りを直しました。"),
+    ("2026-12-12", "【訂正】令和6年度のDPC調査の期間を「4月〜3月」と表示していましたが、正しくは2024年6月〜2025年5月の退院患者でした（令和6年度の調査から6月〜翌年5月に変わっています）。表示を直しました。"),
     ("2026-12-11", "使い方のページ（リストを作る・列を足して並べ替える・医療機関を調べて比べる・新規届出と地域で見る）を、画面の写真と番号つきの手順で追加しました。トップに、はじめての方向けの画面の案内（4ステップ）を置きました。"),
     ("2026-12-09", "病院のページの概要に、救急の認定・告示（三次救急医療施設・二次救急医療施設・救急告示病院）と承認（特定機能病院・地域医療支援病院）を追加しました（病床機能報告の病院票の、病院の報告のまま）。押すと同じ都道府県の一覧に移り、トップの条件と検索結果の「列を追加する」でも使えます。"),
     ("2026-12-09", "スマホで見た時の施設基準の届出一覧を、1つの届出ずつ詰めた形にしました（いわき市医療センターで画面の長さが約半分に）。"),
@@ -2372,7 +2517,7 @@ def method(request: Request):
               "n_hosp": con.execute("SELECT COUNT(*) FROM facilities WHERE ftype = '病院'").fetchone()[0],
               "n_byosho": con.execute("SELECT COUNT(*) FROM facilities WHERE ftype = '病院' AND COALESCE(byosho_code, '') <> ''").fetchone()[0],
               "n_dpc": con.execute("""SELECT COUNT(*) FROM facilities WHERE ftype = '病院'
-                                      AND byosho_code IN (SELECT code FROM dpc_hosp)""").fetchone()[0]
+                                      AND id IN (SELECT facility_id FROM dpc_hosp)""").fetchone()[0]
               if cmod.has_table(con, "dpc_hosp") else 0,
               "n_gairai": con.execute("SELECT COUNT(DISTINCT facility_id) FROM gairai").fetchone()[0]
               if cmod.has_table(con, "gairai") else 0,

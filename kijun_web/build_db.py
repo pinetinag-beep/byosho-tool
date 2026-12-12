@@ -30,8 +30,10 @@ import pyarrow.parquet as pq
 
 try:  # kijun_web.build_db として読まれる場合と、python kijun_web/build_db.py で動かす場合の両方
     from .sources import BUREAU_OF_PREF
+    from . import dpc_topics
 except ImportError:
     from sources import BUREAU_OF_PREF
+    import dpc_topics
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -49,6 +51,8 @@ DPC_HOSP = ROOT / "dpc_hospitals.parquet"
 DPC_MATCH = ROOT / "dpc_match.parquet"
 DPC_PROC = ROOT / "dpc_procedure_stats.parquet"
 DPC_MDC = ROOT / "dpc_mdc_cases.parquet"
+DPC_DIS = ROOT / "dpc_disease_cache.parquet"   # 疾患別手術別集計（病院×病気×手術の区分。build_dpc_disease.py）
+DPC_TREE = ROOT / "dpc_tree_cache.parquet"     # 電子点数表の手術の区分とKコード（同）
 GAIRAI = ROOT / "gairai_form1_annual.parquet"   # 市区町村→二次医療圏の対応に使う（外来機能報告）
 ABBR = HERE / "abbr_order.json"                 # 受理記号の分類と並び順（make_abbr_order.py が作る）
 OUT = HERE / "data" / "kijun.sqlite"
@@ -663,6 +667,12 @@ def _build_hstats(con) -> int:
     role = ("byosho_role" if "byosho_role" in have else
             "(SELECT NULL AS code, NULL AS year, NULL AS sanji, NULL AS niji, NULL AS kokuji, NULL AS tokutei, NULL AS chiiki)")
     surg = "byosho_surg" if "byosho_surg" in have else "(SELECT NULL AS code, NULL AS year, NULL AS 手術総数, NULL AS 全身麻酔手術数, NULL AS ロボット支援手術数)"
+    tcols = [col for _, col, _, _ in dpc_topics.TOPIC_COLS]
+    topic_cols = ", ".join(f"t.{c} AS {c}" for c in tcols)
+    topic = ("dpc_topic" if "dpc_topic" in have else
+             "(SELECT NULL AS facility_id, " + ", ".join(f"NULL AS {c}" for c in tcols) + ")")
+    dpch = ("dpc_hosp" if "dpc_hosp" in have else
+            "(SELECT NULL AS facility_id, NULL AS year, " + ", ".join(f'NULL AS "{c}"' for c in DPC_PROC_COLS) + ")")
     con.execute(f"""
         CREATE TABLE hstats AS
         SELECT f.id AS facility_id,
@@ -687,18 +697,20 @@ def _build_hstats(con) -> int:
                d."件数_総数" AS dpc_total, d."件数_手術有" AS dpc_surg,
                d."件数_化学療法有" AS dpc_chemo, d."件数_放射線療法有" AS dpc_rad,
                d."件数_救急車搬送有" AS dpc_amb, d."件数_全身麻酔" AS dpc_ga,
-               g.referral_rate AS referral, g.back_rate AS back_ref
+               g.referral_rate AS referral, g.back_rate AS back_ref,
+               {topic_cols}
         FROM facilities f
-        JOIN byosho_hosp b ON b.code = substr('0000000000' || f.byosho_code, -10) AND b.year = ?
+        LEFT JOIN byosho_hosp b ON b.code = substr('0000000000' || f.byosho_code, -10) AND b.year = ?
         LEFT JOIN {surg} s ON s.code = b.code AND s.year = b.year
         LEFT JOIN (SELECT code, year, SUM(救急入院患者数) AS emerg,
                           SUM(CASE WHEN 分娩件数 > 0 THEN 分娩件数 END) AS births
                    FROM byosho_ward GROUP BY code, year) w ON w.code = b.code AND w.year = b.year
         LEFT JOIN {wdet} wd ON wd.code = b.code AND wd.year = b.year
         LEFT JOIN {role} r ON r.code = b.code AND r.year = b.year
-        LEFT JOIN dpc_hosp d ON d.code = b.code AND d.year = ?
+        LEFT JOIN {dpch} d ON d.facility_id = f.id AND d.year = ?
         LEFT JOIN gairai g ON g.facility_id = f.id AND g.year = ? AND g.n_first > 0
-        WHERE f.byosho_code IS NOT NULL""", (by, dy, gy))
+        LEFT JOIN {topic} t ON t.facility_id = f.id
+        WHERE b.code IS NOT NULL OR d.facility_id IS NOT NULL""", (by, dy, gy))
     con.execute("CREATE UNIQUE INDEX ix_hs ON hstats(facility_id)")
     con.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)",
                     [("hstats_byosho_year", str(by or "")), ("hstats_dpc_year", str(dy or "")),
@@ -715,11 +727,63 @@ _JIS_PREFS = (
 DPC_PROC_COLS = ["件数_総数", "件数_手術有", "件数_化学療法有", "件数_放射線療法有", "件数_救急車搬送有", "件数_全身麻酔"]
 
 
-def _build_dpc(con) -> int:
-    """DPC（退院患者調査）を病床機能報告の医療機関コード10桁で引けるようにして入れる。
+_KE = str.maketrans({"ヶ": "ケ", "ヵ": "カ", "ｹ": "ケ"})   # 茅ケ崎・茅ヶ崎など、名簿によって書き方が違う
 
-    告示番号 → (施設名, 都道府県) → dpc_match の病床報告施設名 → 病床機能報告の医療機関コード、の順でつなぐ。
-    同じ施設名・都道府県の組が対応表に複数ある、または同じ年度に1つの医療機関コードへ
+
+def _dpc_direct_link(con, h: pd.DataFrame) -> pd.Series:
+    """病床機能報告を通してつながらなかったDPCの病院を、施設基準の医療機関（病院・有床診療所）に名前で直接つなぐ。
+
+    同じ都道府県で、法人名を外した名前が完全一致 → 後ろの一致（4文字以上同士）の順。候補が複数なら
+    DPCの市町村番号（全国地方公共団体コードの上5桁）と医療機関の市区町村が同じものに絞り、1件に決まる時だけつなぐ。
+    同じ医療機関を複数のDPCの病院が取り合う場合はつながない（取り違えを避けるため）。
+    戻り値は h と同じ並びの facility_id（つながらなければ None）。"""
+    fac = pd.read_sql("""SELECT f.id, f.pref_name, f.name, f.city, a.city_order FROM facilities f
+                         LEFT JOIN (SELECT DISTINCT pref_code, city, city_order FROM areas) a
+                                ON a.pref_code = f.pref_code AND a.city = f.city
+                         WHERE f.ftype IN ('病院', '有床診療所')""", con)
+    def full(n):   # 法人名を外さない形（「国立病院機構宇都宮病院」と「宇都宮病院」を分けるため）
+        return re.sub(r"[\s　]", "", unicodedata.normalize("NFKC", n or "")).lower().translate(_KE)
+
+    def tail(n):   # 空白で区切られた最後のまとまり（「大阪府済生会　中津病院」の「中津病院」）
+        parts = unicodedata.normalize("NFKC", n or "").split()
+        return parts[-1].lower().translate(_KE) if len(parts) > 1 else ""
+
+    fac["full"] = fac["name"].map(full)
+    fac["norm"] = fac["name"].map(lambda n: _normalize_hospital(n).translate(_KE))
+    fac["muni"] = fac["city_order"].astype(str).str[:5]
+    by_full, exact, by_pref = {}, {}, {}
+    for fid, pref, fl, norm, muni in fac[["id", "pref_name", "full", "norm", "muni"]].itertuples(index=False):
+        by_full.setdefault((pref, fl), []).append((fid, muni))
+        exact.setdefault((pref, norm), []).append((fid, muni))
+        by_pref.setdefault(pref, []).append((norm, fid, muni))
+
+    def pick(cands, muni):
+        if len(cands) > 1:
+            cands = [c for c in cands if c[1] == muni]
+        return cands[0][0] if len(cands) == 1 else None
+
+    found = {}
+    for name, pref, muni in h[["施設名", "pref", "muni"]].drop_duplicates().itertuples(index=False):
+        norm = _normalize_hospital(name).translate(_KE)
+        fid = pick(by_full.get((pref, full(name)), []), muni) or pick(exact.get((pref, norm), []), muni)
+        if fid is None and len(norm) >= 4:
+            fid = pick([(f, m) for n, f, m in by_pref.get(pref, [])
+                        if len(n) >= 4 and (n.endswith(norm) or norm.endswith(n))], muni)
+        if fid is None and len(t := tail(name)) >= 4:
+            fid = pick([(f, m) for n, f, m in by_pref.get(pref, []) if n.endswith(t) and m == muni], muni)
+        if fid:
+            found[(name, pref, muni)] = fid
+    # 名前が年度で変わった病院は別の組として同じ医療機関につながる。同じ年度の取り合いは _build_dpc で外す
+    return pd.Series([found.get(k) for k in h[["施設名", "pref", "muni"]].itertuples(index=False, name=None)],
+                     index=h.index, dtype=object)
+
+
+def _build_dpc(con) -> int:
+    """DPC（退院患者調査）を施設基準の医療機関（facility_id）と病床機能報告の医療機関コード10桁で引けるようにして入れる。
+
+    1. 告示番号 → (施設名, 都道府県) → dpc_match の病床報告施設名 → 病床機能報告の医療機関コード → その医療機関
+    2. 1でつながらない病院（病床機能報告とつながらない出来高算定病院など）は、施設基準の医療機関に名前で直接つなぐ（_dpc_direct_link）
+    同じ施設名・都道府県の組が対応表に複数ある、または同じ年度に1つの医療機関へ
     複数の告示番号がつながるものは、取り違えを避けるため入れない。
     """
     if not (DPC_HOSP.exists() and DPC_MATCH.exists() and BYOSHO.exists()):
@@ -731,18 +795,37 @@ def _build_dpc(con) -> int:
     m["code"] = [key.get((p, n)) for p, n in m[["都道府県", "病床報告施設名"]].itertuples(index=False)]
     h = pd.read_parquet(DPC_HOSP, columns=["年度", "告示番号", "施設名", "市町村番号", "病院類型", "DPC算定病床数"])
     h["pref"] = h["市町村番号"].map(lambda x: _JIS_PREFS[int(x) // 1000 - 1] if pd.notna(x) else None)
+    h["muni"] = h["市町村番号"].map(lambda x: f"{int(x):05d}" if pd.notna(x) else "")
     h = h.merge(m[["DPC施設名", "都道府県", "code"]], left_on=["施設名", "pref"],
-                right_on=["DPC施設名", "都道府県"], how="inner").dropna(subset=["code"])
-    h = h[~h.duplicated(["年度", "code"], keep=False)]
+                right_on=["DPC施設名", "都道府県"], how="left")
+    by_code = dict(con.execute("SELECT byosho_code, id FROM facilities WHERE byosho_code IS NOT NULL").fetchall())
+    h["facility_id"] = h["code"].map(by_code)
+    h["tier"] = h["facility_id"].notna().map({True: 1, False: 2})
+    rest = h["facility_id"].isna()
+    h.loc[rest, "facility_id"] = _dpc_direct_link(con, h[rest])
+    h = h.dropna(subset=["facility_id"])
+    # 施設概要表に同じ告示番号の病院が2行ある年度がある（令和6年度の大阪警察病院：DPC算定病床数が525と609）。
+    # 同じ医療機関なので1行にし、食い違う病床数は出さない
+    nbeds = h.groupby(["年度", "告示番号", "facility_id"])["DPC算定病床数"].transform("nunique")
+    h.loc[nbeds > 1, "DPC算定病床数"] = None
+    h = h.drop_duplicates(["年度", "告示番号", "facility_id"])
+    # 同じ年度に1つの医療機関へ複数の告示番号がつながったら、確かな方（病床機能報告を通したつなぎ）が1つだけならそれを残し、
+    # 決められなければどれも入れない
+    h = h.sort_values("tier")
+    best = h.groupby(["年度", "facility_id"])["tier"].transform("min")
+    h = h[h["tier"] == best]
+    h = h[~h.duplicated(["年度", "facility_id"], keep=False)]
+    h = h[~h.duplicated(["年度", "告示番号"], keep=False)]
     h = h.rename(columns={"年度": "year", "告示番号": "kokuji", "施設名": "dpc_name",
                           "病院類型": "dpc_type", "DPC算定病床数": "dpc_beds"})
-    h = h[["code", "year", "kokuji", "dpc_name", "dpc_type", "dpc_beds"]]
+    h = h[["facility_id", "code", "year", "kokuji", "dpc_name", "dpc_type", "dpc_beds"]]
     if DPC_PROC.exists():
         p = pd.read_parquet(DPC_PROC, columns=["年度", "告示番号"] + DPC_PROC_COLS)
         p = p.drop_duplicates(["年度", "告示番号"]).rename(columns={"年度": "year", "告示番号": "kokuji"})
         h = h.merge(p, on=["year", "kokuji"], how="left")
     h.to_sql("dpc_hosp", con, index=False)
-    con.execute("CREATE INDEX ix_dh ON dpc_hosp(code, year)")
+    con.execute("CREATE INDEX ix_dh ON dpc_hosp(facility_id, year)")
+    con.execute("CREATE INDEX ix_dh2 ON dpc_hosp(year, kokuji)")
     if DPC_MDC.exists():
         c = pd.read_parquet(DPC_MDC)
         c = c[c["手術有無"].isin(["有り", "無し"])]
@@ -751,11 +834,70 @@ def _build_dpc(con) -> int:
         c = c.pivot_table(index=["年度", "告示番号", "mdc"], columns="手術有無", values="n",
                           aggfunc="first", dropna=False).reset_index()
         c = c.rename(columns={"年度": "year", "告示番号": "kokuji", "有り": "n_surg", "無し": "n_nosurg"})
-        c = c.merge(h[["year", "kokuji", "code"]], on=["year", "kokuji"], how="inner")
+        c = c.merge(h[["year", "kokuji", "facility_id"]], on=["year", "kokuji"], how="inner")
         c = c.dropna(subset=["n_surg", "n_nosurg"], how="all")
-        c[["code", "year", "mdc", "n_surg", "n_nosurg"]].to_sql("dpc_mdc", con, index=False)
-        con.execute("CREATE INDEX ix_dm ON dpc_mdc(code, year)")
+        c[["facility_id", "year", "mdc", "n_surg", "n_nosurg"]].to_sql("dpc_mdc", con, index=False)
+        con.execute("CREATE INDEX ix_dm ON dpc_mdc(facility_id, year)")
     return len(h)
+
+
+def _build_dpc_disease(con) -> int:
+    """DPCの疾患別手術別集計を、医療機関（dpc_hosp の facility_id）ごとに入れる。
+
+    dpc_dis      … 医療機関×年度×病気（診断群分類の上6桁）×手術の区分の退院患者数（公表された区分だけ。10件未満・0件は行が無い）
+    dpc_dis_tot  … 最新年度の、医療機関×病気の退院患者数（公表された区分の合計。検索の条件・列に使う）
+    dpc_disname  … 病気の名前と、公表のある医療機関数・全国の合計（検索の候補）
+    dpc_tree     … 電子点数表の手術の区分に入る手術（Kコード・名前）
+    dpc_topic    … 最新年度の、悪性腫瘍の合計と主な手術（dpc_topics.PROCS）の件数（hstats に入れる）
+    """
+    if not (DPC_DIS.exists() and DPC_TREE.exists()):
+        return 0
+    have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "dpc_hosp" not in have:
+        return 0
+    d = pd.read_parquet(DPC_DIS)
+    d["告示番号"] = d["告示番号"].astype(int)   # dpc_hospitals.parquet の告示番号は数値（先頭の0は無い）
+    link = pd.read_sql("SELECT year, kokuji, facility_id FROM dpc_hosp", con)
+    d = d.merge(link, left_on=["年度", "告示番号"], right_on=["year", "kokuji"], how="inner")
+    d = d.rename(columns={"手術": "branch", "件数": "n", "平均在院日数": "los"})
+    d[["facility_id", "year", "dpc6", "branch", "n", "los"]].to_sql("dpc_dis", con, index=False)
+    con.execute("CREATE INDEX ix_dd ON dpc_dis(facility_id, year)")
+    tree = pd.read_parquet(DPC_TREE).rename(columns={"年度": "year", "手術": "branch", "Kコード": "kcode", "術式名": "op"})
+    tree[["year", "dpc6", "branch", "kcode", "op"]].to_sql("dpc_tree", con, index=False)
+    con.execute("CREATE INDEX ix_dt ON dpc_tree(year, dpc6, branch)")
+    y = int(d["year"].max())
+    last = d[d["year"] == y]
+    names = (pd.read_parquet(DPC_DIS, columns=["年度", "dpc6", "疾患名"]).sort_values("年度")
+             .drop_duplicates("dpc6", keep="last").set_index("dpc6")["疾患名"])
+    tot = last.groupby(["facility_id", "dpc6"], as_index=False)["n"].sum()
+    tot.to_sql("dpc_dis_tot", con, index=False)
+    con.execute("CREATE INDEX ix_ddt ON dpc_dis_tot(dpc6, n)")
+    con.execute("CREATE INDEX ix_ddt2 ON dpc_dis_tot(facility_id)")
+    dn = tot.groupby("dpc6").agg(n_fac=("facility_id", "nunique"), total=("n", "sum")).reset_index()
+    dn["name"] = dn["dpc6"].map(names)
+    dn["mdc"] = dn["dpc6"].str[:2]
+    dn["cancer"] = [int(dpc_topics.is_cancer(a, b)) for a, b in dn[["dpc6", "name"]].itertuples(index=False)]
+    dn["name_search"] = dn["name"].map(search_key)
+    dn[["dpc6", "name", "name_search", "mdc", "cancer", "n_fac", "total"]].to_sql("dpc_disname", con, index=False)
+    # 悪性腫瘍の合計と主な手術
+    cancer = set(dn.loc[dn["cancer"] == 1, "dpc6"])
+    topic = last[last["dpc6"].isin(cancer)].groupby("facility_id")["n"].sum().rename("x_cancer").to_frame()
+    tr = tree[tree["year"] == y]
+    tree_rows = list(tr[["dpc6", "branch", "kcode"]].itertuples(index=False, name=None))
+    used = []
+    for key, label, dpc6s, prefixes, _ in dpc_topics.PROCS:
+        brs = dpc_topics.proc_branches(tree_rows, set(dpc6s), prefixes)
+        if not brs:
+            raise SystemExit(f"{label}: {y}年度の電子点数表に、{prefixes}だけの手術の区分が無い（電子点数表の版が変わった？）")
+        used.append(f"{key}=" + "+".join(f"{a}-{b}" for a, b in brs))
+        sel = last[[(a, b) in set(brs) for a, b in last[["dpc6", "branch"]].itertuples(index=False)]]
+        topic = topic.join(sel.groupby("facility_id")["n"].sum().rename(f"x_{key}"), how="outer")
+    topic = topic.reset_index()
+    topic.to_sql("dpc_topic", con, index=False)
+    con.execute("CREATE UNIQUE INDEX ix_dtp ON dpc_topic(facility_id)")
+    con.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)",
+                    [("dpc_dis_year", str(y)), ("dpc_topic_branches", " ".join(used))])
+    return len(d)
 
 
 def _build_kijun_rel(con, top: int = 12) -> int:
@@ -822,8 +964,8 @@ def _build_similar_vec(con, rows: list, basis: str, top: int = 5) -> None:
         m = w.to_numpy(np.float32)
     else:
         mdc = pd.read_sql("""SELECT f.id, f.pref_code, f.area, x.mdc, COALESCE(x.n_surg, 0) + COALESCE(x.n_nosurg, 0) AS n
-                             FROM dpc_mdc x JOIN facilities f ON f.byosho_code = x.code
-                             WHERE x.year = (SELECT MAX(year) FROM dpc_mdc y WHERE y.code = x.code)""", con)
+                             FROM dpc_mdc x JOIN facilities f ON f.id = x.facility_id
+                             WHERE x.year = (SELECT MAX(year) FROM dpc_mdc y WHERE y.facility_id = x.facility_id)""", con)
         if mdc.empty:
             return
         w = mdc.pivot_table(index=["id", "pref_code", "area"], columns="mdc", values="n", aggfunc="sum", fill_value=0)
@@ -1089,7 +1231,10 @@ def build(src: Path = SRC, out: Path = OUT) -> dict:
     fac["name_search"] = fac["name"].map(search_key)
     fac["address_search"] = fac["address"].map(search_key)
     fac["byosho_code"], fac["byosho_name"] = _byosho_link(fac)
-    code_of = fac.set_index("facility_id")["byosho_code"].dropna().to_dict()
+    code_of = fac.set_index("facility_id")["byosho_code"].dropna().to_dict()   # 区分の参考値は病床機能報告の元のコードで引く
+    # DBには10桁にそろえて入れる（病床機能報告の元のコードは先頭の0が落ちて9桁のものがあり、
+    # 都道府県コード01〜09の病院でDPCの分野ごとの件数とつながらず「診療実績が似ている」が出ていなかった。2026年12月）
+    fac["byosho_code"] = fac["byosho_code"].map(lambda c: str(c).zfill(10) if c else None)
     kubun_ref, kubun_ref_year = _kubun_ref()
     fac["city"], fac["area"], areas = _city_area(fac)
 
@@ -1182,6 +1327,7 @@ def build(src: Path = SRC, out: Path = OUT) -> dict:
     n_kubuns = _build_kubuns(con)
     n_byosho_rows = _build_byosho(con)
     n_dpc_rows = _build_dpc(con)
+    n_dpc_dis_rows = _build_dpc_disease(con)
     n_gairai_rows = _build_gairai(con)
     n_hstats = _build_hstats(con)
     n_kijun_rel = _build_kijun_rel(con)
@@ -1207,6 +1353,7 @@ def build(src: Path = SRC, out: Path = OUT) -> dict:
         "n_kubuns": str(n_kubuns),
         "n_byosho_rows": str(n_byosho_rows),
         "n_dpc_rows": str(n_dpc_rows),
+        "n_dpc_dis_rows": str(n_dpc_dis_rows),
         "n_gairai_rows": str(n_gairai_rows),
         "n_hstats": str(n_hstats),
         "n_kijun_rel": str(n_kijun_rel),

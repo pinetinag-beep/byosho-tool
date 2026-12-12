@@ -90,6 +90,11 @@
       </div>
       <p class="ct-hint">紹介率＝紹介患者数÷初診患者数</p></td>
     </tr>
+    <tr>
+      <th scope="row">病気（DPC）<small>年間の退院患者数</small></th>
+      <td>{% set dn = dpc_names() %}{% set dchips = [] %}{% for d, v in cond.dx.items() %}{% set _ = dchips.append({"key": d, "head": dn.get(d, d), "min": v}) %}{% endfor %}
+        {% with dpc_mode="filter", dpc_chips=dchips %}{% include "_add_dpc.html" %}{% endwith %}</td>
+    </tr>
   </table>
   {% endif %}
 

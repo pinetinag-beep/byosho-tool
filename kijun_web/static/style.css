@@ -696,6 +696,11 @@ input[type=search] {
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--brand-line); border-radius: 999px; background: var(--brand-soft); color: var(--brand-dark); font-size: 0.85rem; font-weight: 700; }
 .chip-x { border: 0; background: none; color: var(--brand-dark); font-size: 0.95rem; line-height: 1; padding: 2px 6px; cursor: pointer; border-radius: 999px; }
 .chip-x:hover { background: var(--card); color: var(--ink); }
+/* DPCの病気を選ぶ欄（トップは件数の下限つき） */
+.add-dpc { display: grid; gap: 6px; }
+.add-dpc .chip .dpc-min { width: 4.6em; padding: 2px 6px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; font-weight: 400; }
+.add-dpc .chip em { font-style: normal; font-weight: 400; color: var(--ink-muted); font-size: 0.78rem; }
+table.dpc-dis td.small { color: var(--ink-muted); }
 
 /* トップの下のバー：選んだ届出のチップ（あり／なし）と「すべて／いずれか」 */
 .ct-bar { flex-direction: column; align-items: stretch; }

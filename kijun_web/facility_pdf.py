@@ -291,7 +291,7 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
                 if sg["has_mask"]:
                     story.append(_p("＊は年間10件以下で件数が公表されていないもの。", S_SMALL))
             if d:
-                story.append(_p(f"退院患者の内訳（DPC、{d['label']}・{d['year']}年4月〜{d['year'] + 1}年3月の退院患者）", S_H3))
+                story.append(_p(f"退院患者の内訳（DPC、{d['label']}・{d['period']}の退院患者）", S_H3))
                 story.append(_p(d["kind"] + (f"　DPC算定病床数 {d['beds']:,}床" if d.get("beds") else ""), S_SMALL))
                 story.append(_facts([("退院患者数（年間）", _num(d["total"], " 件"))]
                                     + [(x["label"], f"{x['n']:,} 件（{x['pct']}%）" if x["n"] is not None else "—") for x in d["procs"]], cols=3))
@@ -301,6 +301,18 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
                                         [[m["label"], _num(m["surg"]), _num(m["nosurg"]), _num(m["known"]) + ("＋" if m["partial"] else "")]
                                          for m in d["mdc"]], [6, 1.3, 1.3, 1.3], 1))
                     story.append(_p("「—」は10件未満のため公表されていない件数（「＋」の付いた計は公表されている件数だけの合計）。", S_SMALL))
+                dd = d.get("dis")
+                if dd:
+                    story.append(_p(f"病気・手術ごとの退院患者数（DPC、{d['label']}・疾患別手術別集計）", S_H3))
+                    if dd["topics"]:
+                        story.append(_facts([(x["label"], f"{int(x['n']):,} 件") for x in dd["topics"]], cols=4))
+                    story.append(_table(["病気（診断群分類）", "退院患者数", "主な手術の区分"],
+                                        [[x["name"] + ("（悪性腫瘍）" if x["cancer"] else ""), f"{x['total']:,}",
+                                          "、".join(f"{s['label']} {s['n']:,}" for s in x["surg"]) or "—"]
+                                         for x in dd["rows"][:30]], [5, 1.3, 5]))
+                    story.append(_p("10件未満の区分は公表されないため含まない。1人の患者は、行った手術のうち主な1つの区分にだけ数える。"
+                                    + ("件数の多い30の病気まで。" if len(dd["rows"]) > 30 else ""), S_SMALL))
+                    sources.append(f"出典：「診断群分類（DPC）電子点数表」（厚生労働省）（{src_urls.get('DPC電子点数表', '')}）を加工して作成（手術の区分の名前）")
                 sources.append(f"出典：{d['sources']}（厚生労働省）（{src_urls['DPC']}）を加工して作成")
             if g:
                 story.append(_p(f"外来（{g['label']}）", S_H3))

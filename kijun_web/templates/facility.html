@@ -205,7 +205,7 @@
 {% endif %}
 
 {% if dpc %}{% set d = dpc %}
-<h2>退院患者の内訳（DPC）<small class="h-sub">{{ d.label }}・{{ d.year }}年4月〜{{ d.year + 1 }}年3月の退院患者　<a href="/guide/dpc">見方</a></small></h2>
+<h2>退院患者の内訳（DPC）<small class="h-sub">{{ d.label }}・{{ d.period }}の退院患者　<a href="/guide/dpc">見方</a></small></h2>
 <p class="muted small"><span class="tag">{{ d.kind }}</span>{% if d.beds %}　DPC算定病床数 {{ "{:,}".format(d.beds) }}床{% endif %}</p>
 <div class="facts facts-3">
   <div class="fact"><div class="k">退院患者数（年間）</div><div class="v">{{ "{:,}".format(d.total) }} <small>件</small></div></div>
@@ -224,6 +224,19 @@
   </tr>{% endfor %}</tbody>
 </table></div>
 <p class="note small">「—」は10件未満のため公表されていない件数です（「＋」の付いた計は、公表されている件数だけの合計です）。</p>
+{% endif %}
+{% if d.dis %}{% set dd = d.dis %}
+<h3 id="dpc-dis">病気・手術ごとの退院患者数<small class="h-sub">疾患別手術別集計　<a href="/guide/dpc#disease">数え方</a></small></h3>
+{% if dd.topics %}<div class="facts">{% for x in dd.topics %}<div class="fact"{% if x.def %} title="{{ x.def }}"{% endif %}><div class="k">{{ x.label }}</div><div class="v">{{ "{:,}".format(x.n|int) }} <small>件</small></div></div>{% endfor %}</div>{% endif %}
+<div class="table-wrap"><table class="near dpc-dis" data-fold="10" data-ga-sec="facility_dpc_disease">
+  <thead><tr><th>病気（診断群分類）</th><th class="num">退院患者数</th><th>主な手術の区分</th></tr></thead>
+  <tbody>{% for x in dd.rows %}<tr>
+    <td><a href="/search?{{ {'pref': f.pref_code, 'ftype': '病院', 'dxs': x.dpc6, 'sort': 'dx' ~ x.dpc6, 'order': 'desc'}|urlencode }}">{{ x.name }}</a>{% if x.cancer %} <span class="tag">悪性腫瘍</span>{% endif %}</td>
+    <td class="num">{{ "{:,}".format(x.total) }}</td>
+    <td class="small">{% for s in x.surg %}{{ s.label }} {{ "{:,}".format(s.n) }}{% if not loop.last %}、{% endif %}{% else %}—{% endfor %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+<p class="note small">10件未満の区分は公表されないため含みません。1人の患者は、行った手術のうち主な1つの区分にだけ数えます。</p>
 {% endif %}
 {% if sim_has.dpc %}<p class="sim-next" data-ga-sec="facility_similar_inline"><a href="#similar" data-simgo="dpc">診療実績が似ている医療機関 ›</a></p>{% endif %}
 {% if d.trend|length > 1 %}
