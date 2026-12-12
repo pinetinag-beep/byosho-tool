@@ -27,7 +27,7 @@ from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse, Plai
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .build_db import OUT as DEFAULT_DB, SURG_ORGAN_KEYS, search_key
+from .build_db import OUT as DEFAULT_DB, search_key
 from .sources import BASE as KOUSEIKYOKU_BASE, BUREAUS, MHLW_URLS
 from .specialties import build as build_specialties
 from . import yakkyoku as ymod
@@ -253,9 +253,17 @@ H_NUMS = [  # (パラメータ, hstats の列, 表示名, 単位)
     ("amb", "amb", "救急車の受入件数", "件"), ("dpc", "dpc_total", "DPC退院患者数", "件"),
     ("dsurg", "dpc_surg", "DPC手術ありの件数", "件"), ("ref", "referral", "紹介率", "%"),
 ] + list(dpc_topics.TOPIC_COLS)   # 悪性腫瘍・PCI・アブレーション・人工関節（DPCの疾患別手術別集計）
-# 部位ごとの手術件数（病床機能報告の様式2）。トップでは「手術（部位ごと）」の行にまとめて出す
-H_SURG_ORG = [(f"so_{k}", f"so_{k}", o) for o, k in SURG_ORGAN_KEYS.items()]   # (パラメータ, hstats の列, 部位)
-H_SURG = [(k, col, f"{o}の手術", "件") for k, col, o in H_SURG_ORG]
+MDC_LABELS = {  # 主要診断群（MDC）の名称。厚生労働省の定義どおり
+    "MDC01": "神経系疾患", "MDC02": "眼科系疾患", "MDC03": "耳鼻咽喉科系疾患", "MDC04": "呼吸器系疾患",
+    "MDC05": "循環器系疾患", "MDC06": "消化器系疾患、肝臓・胆道・膵臓疾患", "MDC07": "筋骨格系疾患",
+    "MDC08": "皮膚・皮下組織の疾患", "MDC09": "乳房の疾患", "MDC10": "内分泌・栄養・代謝に関する疾患",
+    "MDC11": "腎・尿路系疾患及び男性生殖器系疾患", "MDC12": "女性生殖器系疾患及び産褥期疾患・異常妊娠分娩",
+    "MDC13": "血液・造血器・免疫臓器の疾患", "MDC14": "新生児疾患、先天性奇形", "MDC15": "小児疾患",
+    "MDC16": "外傷・熱傷・中毒", "MDC17": "精神疾患", "MDC18": "その他",
+}
+# DPCの主要診断群（MDC）ごとの手術ありの退院患者数。トップでは「手術あり（DPC・分野ごと）」の行にまとめて出す
+H_SURG_MDC = [(f"dm{m[3:]}", f"dm{m[3:]}", n) for m, n in MDC_LABELS.items()]   # (パラメータ, hstats の列, MDCの名称)
+H_SURG = [(k, col, f"DPC手術あり（{n}）", "件") for k, col, n in H_SURG_MDC]
 H_NUM_ALL = H_NUMS + H_SURG   # 下限で絞り込む数値の条件すべて
 
 # 検索結果・CSVに足せる列（「列を追加する」）。(グループ, パラメータ, hstats の列, 表示名, 単位)
@@ -286,7 +294,7 @@ H_ADD = [
     ("実績", "dga", "dpc_ga", "DPC全身麻酔", "件"), ("実績", "dchemo", "dpc_chemo", "DPC化学療法あり", "件"),
     ("実績", "drad", "dpc_rad", "DPC放射線療法あり", "件"), ("実績", "damb", "dpc_amb", "DPC救急車搬送あり", "件"),
     ("実績", "ref", "referral", "紹介率", "%"), ("実績", "bref", "back_ref", "逆紹介率", "%"),
-] + [("手術（部位ごと）", k, col, n, unit) for k, col, n, unit in H_SURG] \
+] + [("手術あり（DPC・分野ごと）", k, col, n, unit) for k, col, n, unit in H_SURG] \
   + [("病気・手術（DPC）", k, col, n, unit) for k, col, n, unit in dpc_topics.TOPIC_COLS] \
   + [("救急・承認", k, col, n, "") for k, col, n in H_ROLE]   # 単位が空の列は「○」で表す
 H_ADD_KEYS = {k for _, k, _, _, _ in H_ADD}
@@ -1949,14 +1957,6 @@ def _gairai_ctx(con, facility_id: str) -> dict | None:
 
 
 # ── DPC（厚生労働省のDPC退院患者調査）。病院ページに出す ───────────────
-MDC_LABELS = {  # 主要診断群（MDC）の名称。厚生労働省の定義どおり
-    "MDC01": "神経系疾患", "MDC02": "眼科系疾患", "MDC03": "耳鼻咽喉科系疾患", "MDC04": "呼吸器系疾患",
-    "MDC05": "循環器系疾患", "MDC06": "消化器系疾患、肝臓・胆道・膵臓疾患", "MDC07": "筋骨格系疾患",
-    "MDC08": "皮膚・皮下組織の疾患", "MDC09": "乳房の疾患", "MDC10": "内分泌・栄養・代謝に関する疾患",
-    "MDC11": "腎・尿路系疾患及び男性生殖器系疾患", "MDC12": "女性生殖器系疾患及び産褥期疾患・異常妊娠分娩",
-    "MDC13": "血液・造血器・免疫臓器の疾患", "MDC14": "新生児疾患、先天性奇形", "MDC15": "小児疾患",
-    "MDC16": "外傷・熱傷・中毒", "MDC17": "精神疾患", "MDC18": "その他",
-}
 DPC_ITEMS = [("件数_手術有", "手術あり"), ("件数_全身麻酔", "全身麻酔"), ("件数_化学療法有", "化学療法あり"),
              ("件数_放射線療法有", "放射線療法あり"), ("件数_救急車搬送有", "救急車による搬送")]
 
@@ -1975,7 +1975,7 @@ def dpc_period(year: int) -> str:
     return f"{year}年4月〜{year + 1}年3月"
 
 
-templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, dpc_period=dpc_period, dpc_names=dpc_names, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_surg_org=H_SURG_ORG, h_role=H_ROLE)
+templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, dpc_period=dpc_period, dpc_names=dpc_names, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_surg_mdc=H_SURG_MDC, h_role=H_ROLE)
 
 
 def _dpc_kind(t: str | None) -> str:
@@ -2515,7 +2515,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
-    ("2026-12-12", "トップの検索条件に「手術（部位ごと）」を加えました。眼・心臓や血管・腹部など12の部位ごとに、年間の手術件数（病床機能報告）が何件以上の病院かで絞り込めます。検索結果の「列を追加する」でも部位ごとの件数を出せ、並べ替え・CSVにも入ります。"),
+    ("2026-12-12", "トップの検索条件に「手術あり（DPC・分野ごと）」を加えました。神経系・循環器系・消化器系など18の主要診断群（MDC）ごとに、DPCの手術ありの退院患者数が何件以上の病院かで絞り込めます。検索結果の「列を追加する」でも分野ごとの件数を出せ、並べ替え・CSVにも入ります。"),
     ("2026-12-12", "病院のページの「病気・手術ごとの退院患者数」に令和4・5年度を加え、病気ごとの前の年度の数と、悪性腫瘍・PCI・カテーテルアブレーション・膝の人工関節の年度ごとの推移を出すようにしました。令和4・5年度は診断群分類が今と違い、急性心筋梗塞のPCIがほかの手術と同じ区分に入っているため、PCIは令和6年度だけです。"),
     ("2026-12-12", "病院のページの診療実績に「病気・手術ごとの退院患者数」（DPC調査の疾患別手術別集計、令和6年度）を追加しました。悪性腫瘍の退院患者数と、PCI・カテーテルアブレーション・膝の人工関節の退院患者数も出します。トップの条件（病気（DPC）と実績）と検索結果の「列を追加する」でも使え、並べ替え・CSVにも入ります。数え方は「DPCデータの見方」に載せています。"),
     ("2026-12-12", "DPC調査の病院を、病床機能報告を通さず施設基準の名簿の医療機関に直接つなぐようにしました。令和6年度のDPC調査の病院のうち、医療機関のページにつながる病院が5,973から6,253になりました。"),

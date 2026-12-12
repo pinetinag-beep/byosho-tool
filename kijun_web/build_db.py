@@ -521,9 +521,6 @@ SURG_COLS = ["手術総数", "全身麻酔手術数", "人工心肺手術数", "
              "脳血管内手術数", "ロボット支援手術数"]
 SURG_ORGANS = ["皮膚・皮下組織", "筋骨格系・四肢・体幹", "神経系・頭蓋", "眼", "耳鼻咽喉", "顔面・口腔・頸部", "胸部",
                "心・脈管", "腹部", "尿路系・副腎", "性器", "歯科"]
-# hstats の部位ごとの手術件数の列名（so_〜。検索条件・「列を追加する」で使う）
-SURG_ORGAN_KEYS = dict(zip(SURG_ORGANS, ["skin", "msk", "neuro", "eye", "ent", "face", "chest",
-                                         "cardio", "abd", "uro", "genital", "dental"]))
 
 
 # 病棟の職員の偏差値（同じ入院料の全国の病棟と比べた位置）。計算方法は /method#ward-score に書いている
@@ -670,10 +667,14 @@ def _build_hstats(con) -> int:
     role = ("byosho_role" if "byosho_role" in have else
             "(SELECT NULL AS code, NULL AS year, NULL AS sanji, NULL AS niji, NULL AS kokuji, NULL AS tokutei, NULL AS chiiki)")
     surg = ("byosho_surg" if "byosho_surg" in have else
-            "(SELECT NULL AS code, NULL AS year, NULL AS 手術総数, NULL AS 全身麻酔手術数, NULL AS ロボット支援手術数, "
-            + ", ".join(f'NULL AS "手術_{o}"' for o in SURG_ORGANS) + ")")
-    # 部位ごとの手術件数。-1（＊＝年間10件以下で公表されない）は値なしにする
-    organ_cols = ", ".join(f'CASE WHEN s."手術_{o}" >= 0 THEN s."手術_{o}" END AS so_{k}' for o, k in SURG_ORGAN_KEYS.items())
+            "(SELECT NULL AS code, NULL AS year, NULL AS 手術総数, NULL AS 全身麻酔手術数, NULL AS ロボット支援手術数)")
+    # DPCの主要診断群（MDC01〜18）ごとの手術ありの退院患者数（dm01〜dm18）。
+    # 「－」（10件未満または0件）は値なしのまま（0にしない）
+    dms = [f"{i:02d}" for i in range(1, 19)]
+    mdc_cols = ", ".join(f"m.dm{i} AS dm{i}" for i in dms)
+    mdc = (("(SELECT facility_id, " + ", ".join(f"MAX(CASE WHEN mdc = 'MDC{i}' THEN n_surg END) AS dm{i}" for i in dms)
+            + f" FROM dpc_mdc WHERE year = {int(dy)} GROUP BY facility_id)") if "dpc_mdc" in have and dy else
+           "(SELECT NULL AS facility_id, " + ", ".join(f"NULL AS dm{i}" for i in dms) + ")")
     tcols = [col for _, col, _, _ in dpc_topics.TOPIC_COLS]
     topic_cols = ", ".join(f"t.{c} AS {c}" for c in tcols)
     topic = ("dpc_topic" if "dpc_topic" in have else
@@ -698,7 +699,7 @@ def _build_hstats(con) -> int:
                CASE WHEN s."手術総数" >= 0 THEN s."手術総数" END AS surg_total,
                CASE WHEN s."全身麻酔手術数" >= 0 THEN s."全身麻酔手術数" END AS surg_ga,
                CASE WHEN s."ロボット支援手術数" >= 0 THEN s."ロボット支援手術数" END AS surg_robot,
-               {organ_cols},
+               {mdc_cols},
                w.births AS births, w.emerg AS emerg,
                {wcols},
                r.sanji AS r_sanji, r.niji AS r_niji, r.kokuji AS r_kokuji, r.tokutei AS r_tokutei, r.chiiki AS r_chiiki,
@@ -718,6 +719,7 @@ def _build_hstats(con) -> int:
         LEFT JOIN {dpch} d ON d.facility_id = f.id AND d.year = ?
         LEFT JOIN gairai g ON g.facility_id = f.id AND g.year = ? AND g.n_first > 0
         LEFT JOIN {topic} t ON t.facility_id = f.id
+        LEFT JOIN {mdc} m ON m.facility_id = f.id
         WHERE b.code IS NOT NULL OR d.facility_id IS NOT NULL""", (by, dy, gy))
     con.execute("CREATE UNIQUE INDEX ix_hs ON hstats(facility_id)")
     con.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)",

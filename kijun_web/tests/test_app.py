@@ -367,24 +367,25 @@ def test_hospital_conditions_filter_and_show_values():
     assert 'name="bmin" min="0" step="1" inputmode="numeric" value="200"' in top and 'value="robot" checked' in top
 
 
-def test_surgery_by_organ_condition():
-    """部位ごとの手術件数（病床機能報告の様式2）で絞り込み、値を結果・CSVに出す。"""
+def test_dpc_mdc_surgery_condition():
+    """DPCの主要診断群（MDC）ごとの手術ありの退院患者数で絞り込み、値を結果・CSVに出す。"""
     con = _db()
     n = con.execute("""SELECT COUNT(*) FROM hstats h JOIN facilities f ON f.id = h.facility_id
-                       WHERE f.pref_code = '13' AND h.so_cardio >= 500""").fetchone()[0]
+                       WHERE f.pref_code = '13' AND h.dm05 >= 500""").fetchone()[0]
     assert n > 0
-    html = _get("/search?pref=13&so_cardio=500")
-    assert "心・脈管の手術 500件以上" in html and f"{n:,} 件" in html
-    csv_text = client.get("/search.csv?pref=13&so_cardio=500").text
-    assert "心・脈管の手術（件）" in csv_text and len(csv_text.strip().splitlines()) >= n + 1
-    top = _get("/?pref=13&so_cardio=500")
-    assert 'name="so_cardio" min="0" step="1" inputmode="numeric" value="500"' in top and "1件入力中" in top
-    # 近森病院の値は病床機能報告（様式2）の「心・脈管」の手術件数と同じ
-    by = con.execute("SELECT value FROM meta WHERE key = 'hstats_byosho_year'").fetchone()[0]
-    v = con.execute("""SELECT s."手術_心・脈管" FROM byosho_surg s JOIN facilities f
-                       ON s.code = substr('0000000000' || f.byosho_code, -10) WHERE f.id = '390110406' AND s.year = ?""",
-                    (int(by),)).fetchone()[0]
-    assert con.execute("SELECT so_cardio FROM hstats WHERE facility_id = '390110406'").fetchone()[0] == v
+    html = _get("/search?pref=13&dm05=500")
+    assert "DPC手術あり（循環器系疾患） 500件以上" in html and f"{n:,} 件" in html
+    csv_text = client.get("/search.csv?pref=13&dm05=500").text
+    assert "DPC手術あり（循環器系疾患）（件）" in csv_text and len(csv_text.strip().splitlines()) >= n + 1
+    top = _get("/?pref=13&dm05=500")
+    assert 'name="dm05" min="0" step="1" inputmode="numeric" value="500"' in top and "1件入力中" in top
+    # 近森病院の値はDPCの最新年度の「循環器系疾患・手術あり」の退院患者数と同じ
+    dy = int(con.execute("SELECT value FROM meta WHERE key = 'hstats_dpc_year'").fetchone()[0])
+    v = con.execute("""SELECT n_surg FROM dpc_mdc WHERE facility_id = '390110406' AND year = ? AND mdc = 'MDC05'""",
+                    (dy,)).fetchone()[0]
+    assert v and con.execute("SELECT dm05 FROM hstats WHERE facility_id = '390110406'").fetchone()[0] == v
+    # 「－」（10件未満または0件）は0にしない
+    assert con.execute("SELECT COUNT(*) FROM hstats WHERE dm17 = 0").fetchone()[0] == 0
 
 
 def test_analytics_page_groups_and_events():
