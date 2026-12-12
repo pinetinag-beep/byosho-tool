@@ -4,8 +4,9 @@
 {% if ex and (ex.beds or ex.specs or ex.days) %}
 <div class="loc-filters">
 {% if ex.beds %}{% set b = ex.beds %}
+<p class="loc-label">許可病床数</p>
 <div class="table-wrap"><table class="loc-beds">
-  <thead><tr><th class="num">許可病床数の合計</th>{% for key, label, n in b.funcs %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
+  <thead><tr><th class="num">合計</th>{% for key, label, n in b.funcs %}<th class="num">{{ label }}</th>{% endfor %}</tr></thead>
   <tbody><tr><td class="num">{{ "{:,}".format(b.total) }}床</td>{% for key, label, n in b.funcs %}<td class="num">{% if n %}<button type="button" class="flt" data-flt="fn:{{ key }}" data-flt-label="{{ label }}の病床がある病院">{{ "{:,}".format(n) }}床</button>{% else %}0床{% endif %}</td>{% endfor %}</tr></tbody>
 </table></div>
 <p class="muted small">{{ reiwa(meta.hstats_byosho_year|int) if meta.hstats_byosho_year }}、病院{{ b.n_hosp }}件の合計。{% if b.funcs|map(attribute=2)|sum != b.total %}4つの機能の合計には休棟中などの病床を含みません。{% endif %}</p>

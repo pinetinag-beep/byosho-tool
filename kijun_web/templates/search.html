@@ -64,7 +64,7 @@
       {% with dpc_mode="col", dpc_chips=dchips %}{% include "_add_dpc.html" %}{% endwith %}</fieldset>
     {% for g, items in add_groups %}
     <fieldset><legend>{{ g }}</legend>
-      {% for a in items %}<label><input type="checkbox" name="add" value="{{ a.key }}"{% if a.key in cond.adds %} checked{% endif %}>{{ a.label }}</label>{% endfor %}
+      {% for a in items %}<label><input type="checkbox" name="add" value="{{ a.key }}"{% if a.key in cond.adds %} checked{% endif %}>{{ a.short }}</label>{% endfor %}
     </fieldset>
     {% endfor %}
     <p class="add-cols-foot"><button type="submit" class="btn">列を表示する</button>

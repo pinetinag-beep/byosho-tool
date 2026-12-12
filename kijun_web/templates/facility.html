@@ -229,12 +229,12 @@
 <h3 id="dpc-dis">病気・手術ごとの退院患者数<small class="h-sub">疾患別手術別集計　<a href="/guide/dpc#disease">数え方</a></small></h3>
 {% if dd.topics %}<div class="facts">{% for x in dd.topics %}<div class="fact"{% if x.def %} title="{{ x.def }}"{% endif %}><div class="k">{{ x.label }}</div><div class="v">{{ "{:,}".format(x.n|int) }} <small>件</small></div></div>{% endfor %}</div>{% endif %}
 <div class="table-wrap"><table class="near dpc-dis" data-fold="10" data-ga-sec="facility_dpc_disease">
-  <thead><tr><th>病気（診断群分類）</th>{% for yl in dd.years %}<th class="num muted">{{ yl }}</th>{% endfor %}<th class="num">{% if dd.years %}{{ dd.label }}{% else %}退院患者数{% endif %}</th><th>主な手術の区分{% if dd.years %}（{{ dd.label }}）{% endif %}</th></tr></thead>
+  <thead><tr><th>病気（診断群分類）</th>{% for yl in dd.years %}<th class="num muted">{{ yl }}</th>{% endfor %}<th class="num">{% if dd.years %}{{ dd.label }}{% else %}退院患者数{% endif %}</th><th class="dd-surg">主な手術の区分{% if dd.years %}（{{ dd.label }}）{% endif %}</th></tr></thead>
   <tbody>{% for x in dd.rows %}<tr>
-    <td><a href="/search?{{ {'pref': f.pref_code, 'ftype': '病院', 'dxs': x.dpc6, 'sort': 'dx' ~ x.dpc6, 'order': 'desc'}|urlencode }}">{{ x.name }}</a>{% if x.cancer %} <span class="tag">悪性腫瘍</span>{% endif %}</td>
+    <td><a href="/search?{{ {'pref': f.pref_code, 'ftype': '病院', 'dxs': x.dpc6, 'sort': 'dx' ~ x.dpc6, 'order': 'desc'}|urlencode }}">{{ x.name }}</a>{% if x.cancer %} <span class="tag">悪性腫瘍</span>{% endif %}{% if x.surg %}<span class="dd-surg-sp">{% for s in x.surg %}{{ s.label }} {{ "{:,}".format(s.n) }}{% if not loop.last %}、{% endif %}{% endfor %}</span>{% endif %}</td>
     {% for v in x.past %}<td class="num muted">{{ "{:,}".format(v) if v is not none else '—' }}</td>{% endfor %}
     <td class="num"><b>{{ "{:,}".format(x.total) }}</b></td>
-    <td class="small">{% for s in x.surg %}{{ s.label }} {{ "{:,}".format(s.n) }}{% if not loop.last %}、{% endif %}{% else %}—{% endfor %}</td>
+    <td class="small dd-surg">{% for s in x.surg %}{{ s.label }} {{ "{:,}".format(s.n) }}{% if not loop.last %}、{% endif %}{% else %}—{% endfor %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
 <p class="note small">10件未満の区分は公表されないため含みません。1人の患者は、行った手術のうち主な1つの区分にだけ数えます。{% if dd.years %}前の年度は、診断群分類の改定で病気の名前が変わったものは「—」にしています。{% endif %}</p>

@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from kijun_web.gaiji import fix as fix_gaiji
+
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "navi_cache.parquet"
 PAGE = "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/newpage_43373.html"
@@ -285,8 +287,9 @@ def _facilities(path: Path, digit: str) -> pd.DataFrame:
     df = df.astype(str).drop_duplicates(["都道府県コード", "医療機関番号"])
     pref = df["都道府県コード"].str.zfill(2)
     code = df["医療機関番号"].str.zfill(7)
+    # 名簿の外字（私用領域の文字）は漢字に直してから突き合わせる（kijun_web/gaiji.py）
     return pd.DataFrame({"facility_id": pref + digit + code, "pref": pref,
-                         "name": df["医療機関名称"], "address": df["住所"]})
+                         "name": df["医療機関名称"].map(fix_gaiji), "address": df["住所"].map(fix_gaiji)})
 
 
 def build(d: Path) -> pd.DataFrame:

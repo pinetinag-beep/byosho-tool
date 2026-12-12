@@ -954,10 +954,10 @@ def test_local_and_kijun_pref_aggregates():
     assert "都道府県別の順位" in r.text and "二次医療圏ごとの届出医療機関数" in r.text
     assert "都道府県別の順位" not in client.get(appmod.kijun_url("外来感染対策向上加算", "東京都") + "?page=2").text
     r = client.get(appmod.city_url("高知県", "高知市"))
-    assert "許可病床数の合計" in r.text and "診療科で絞り込む" in r.text and "割合が高い施設基準" in r.text and "data-tags=\"sp:" in r.text and "件の一覧" in r.text
+    assert "<p class=\"loc-label\">許可病床数</p>" in r.text and "診療科で絞り込む" in r.text and "割合が高い施設基準" in r.text and "data-tags=\"sp:" in r.text and "件の一覧" in r.text
     assert "酸素の購入単価" not in r.text.split("割合が高い施設基準")[1].split("</table>")[0]
     r = client.get(appmod.area_url("高知県", "中央"))
-    assert "許可病床数の合計" in r.text and "割合が高い施設基準" in r.text
+    assert "<p class=\"loc-label\">許可病床数</p>" in r.text and "割合が高い施設基準" in r.text
 
 
 def test_shika_yakkyoku_city_aggregates():
@@ -1288,3 +1288,24 @@ def test_dpc_disease_search_condition_column_sort_csv():
     csv = client.get("/search.csv?pref=13&dx=060020:100&add=xpci").text
     assert "胃の悪性腫瘍（DPC）（件）" in csv and "PCIの退院患者数（DPC）（件）" in csv
     assert "診断群分類（DPC）電子点数表" in csv
+
+
+def test_gaiji_replaced():
+    """名簿の外字（私用領域の文字）は漢字か〓に置き換わり、名前で探せる（例：榊原記念病院）。"""
+    import re
+    from kijun_web import gaiji
+    con = _db()
+    pua = re.compile("[-]")
+    for t in ("facilities", "d_fac", "y_fac"):
+        assert not any(pua.search(n or "") or pua.search(a or "")
+                       for n, a in con.execute(f"SELECT name, address FROM {t}")), t
+    assert gaiji.fix("原記念病院") == "榊原記念病院" and gaiji.fix("") == "〓"
+    r = client.get("/facilities/suggest.json?q=榊原記念病院").json()
+    assert any("榊原記念病院" in x["name"] for x in r)
+
+
+def test_add_cols_short_labels():
+    """「列を追加する」の手術あり（DPC・分野ごと）は分野名だけを出し、表とCSVの見出しは正式な名前のまま。"""
+    html = _get("/search?pref=39&add=dm05")
+    assert '<input type="checkbox" name="add" value="dm05" checked>循環器系疾患</label>' in html
+    assert "DPC手術あり（循環器系疾患）" in html

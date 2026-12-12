@@ -30,10 +30,10 @@ import pyarrow.parquet as pq
 
 try:  # kijun_web.build_db として読まれる場合と、python kijun_web/build_db.py で動かす場合の両方
     from .sources import BUREAU_OF_PREF
-    from . import dpc_topics
+    from . import dpc_topics, gaiji
 except ImportError:
     from sources import BUREAU_OF_PREF
-    import dpc_topics
+    import dpc_topics, gaiji
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -158,6 +158,15 @@ CREATE INDEX ix_kp ON kijun_pref(kijun_id, pref_code);
 CREATE INDEX ix_fk ON fac_kubun(kubun_id, facility_id);
 CREATE INDEX ix_fk_fac ON fac_kubun(facility_id);
 """
+
+
+def _fix_gaiji(fac: pd.DataFrame, label: str) -> None:
+    """名簿の名前・住所の外字（私用領域の文字）を漢字に置き換える（kijun_web/gaiji.py）。対応の分からない外字は〓にして、一覧を出す。"""
+    unk = gaiji.unknown_in(fac["name"]) | gaiji.unknown_in(fac["address"])
+    for c in ("name", "address"):
+        fac[c] = fac[c].astype(str).map(gaiji.fix)
+    if unk:
+        print(f"  {label}：確かめられていない外字 {len(unk)}字（〓で表示）：" + " ".join(f"U+{ord(ch):04X}" for ch in sorted(unk)))
 
 
 def search_key(s) -> str:
@@ -1093,6 +1102,8 @@ def _build_kdiff(con, table: str = "kdiff", path: Path = KDIFF, kijun_table: str
     kid = dict(con.execute(f"SELECT name, id FROM {kijun_table}").fetchall())
     d["kijun_id"] = d["受理届出名称"].map(kid).astype("Int64")
     d["start_date"] = d["算定開始年月日"].map(wareki_to_iso)
+    for c in ("医療機関名称", "住所"):   # 外字を漢字に（医療機関のページと同じ名前にする）
+        d[c] = d[c].map(gaiji.fix)
     con.executemany(
         f"INSERT INTO {table} VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         d[["新年月", "旧年月", "都道府県コード", "都道府県名", "facility_id", "医療機関名称", "住所", "施設種別", "種類",
@@ -1177,6 +1188,7 @@ def _build_other(con, x: str, path: Path, fetched: Path, digit: str, pat1: str, 
             .agg(pref_code=("都道府県コード", "first"), pref_name=("都道府県名", "first"), code=("医療機関番号", "first"),
                  name=("医療機関名称", "first"), address=("住所", "first"), n_kijun=("受理届出名称", "nunique"))
             .reset_index())
+    _fix_gaiji(fac, {"y": "薬局", "d": "歯科"}.get(x, x))
     fac["kihon"] = fac["facility_id"].map(first(pat1))
     fac["chiiki"] = fac["facility_id"].map(first(pat2))
     fac["name_search"] = fac["name"].map(search_key)
@@ -1263,6 +1275,7 @@ def build(src: Path = SRC, out: Path = OUT) -> dict:
     for c in fac.columns:
         if isinstance(fac[c].dtype, pd.CategoricalDtype):
             fac[c] = fac[c].astype(str)
+    _fix_gaiji(fac, "医科")
     fac["name_search"] = fac["name"].map(search_key)
     fac["address_search"] = fac["address"].map(search_key)
     fac["byosho_code"], fac["byosho_name"] = _byosho_link(fac)
