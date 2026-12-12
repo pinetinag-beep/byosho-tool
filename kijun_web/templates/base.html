@@ -30,6 +30,8 @@ if (/(^|\.)medilenz\.jp$/.test(location.hostname)) {
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { dataLayer.push(arguments); };
   gtag("js", new Date());
+  // アンケートに答えた人は、答え（来訪者の目的）をユーザープロパティとして以後のページの閲覧にも付ける
+  try { const r = localStorage.getItem("ml_role"); if (/^[a-z_]+$/.test(r || "")) gtag("set", "user_properties", { visitor_role: r }); } catch (e) {}
   // ページの種類（トップ・検索結果・医療機関ページなど）をコンテンツグループとして送る
   gtag("config", "{{ ga_id }}", { content_group: {{ ga_page|tojson }} });
   {% block ga_events %}{% endblock %}
@@ -155,6 +157,8 @@ window.mlMark = function (el, q) {
   };
   const wire = (box, where) => {
     box.querySelectorAll(".survey-opts button").forEach(b => b.addEventListener("click", () => {
+      ls("ml_role", b.dataset.v);
+      if (window.gtag) gtag("set", "user_properties", { visitor_role: b.dataset.v });
       ga("survey_answer", { visitor_role: b.dataset.v, survey_place: where() });
       finish(box, "answered");
     }));
