@@ -91,6 +91,16 @@
       <p class="ct-hint">紹介率＝紹介患者数÷初診患者数</p></td>
     </tr>
     <tr>
+      <th scope="row">手術（部位ごと）<small>年間・以上</small></th>
+      {% set nsurg = h_surg_org|selectattr(0, 'in', cond.nums)|list|length %}
+      <td><details class="ct-acc" {% if nsurg %}open{% endif %}>
+        <summary><span class="ct-acc-open">{{ h_surg_org|length }}部位を表示する</span><span class="ct-acc-close">閉じる</span><span class="ct-acc-n" {% if not nsurg %}hidden{% endif %}>{{ nsurg }}件入力中</span></summary>
+        <div class="ct-nums">
+        {% for k, col, organ in h_surg_org %}<label><span>{{ organ }}</span><input type="number" name="{{ k }}" min="0" step="1" inputmode="numeric" value="{{ fmt_num(cond.nums[k]) if k in cond.nums else '' }}"><em>件以上</em></label>{% endfor %}
+        </div>
+      </details></td>
+    </tr>
+    <tr>
       <th scope="row">病気（DPC）<small>年間の退院患者数</small></th>
       <td>{% set dn = dpc_names() %}{% set dchips = [] %}{% for d, v in cond.dx.items() %}{% set _ = dchips.append({"key": d, "head": dn.get(d, d), "min": v}) %}{% endfor %}
         {% with dpc_mode="filter", dpc_chips=dchips %}{% include "_add_dpc.html" %}{% endwith %}</td>
@@ -305,7 +315,16 @@
   renderChips();
   table.addEventListener("change", count);
   const hospTable = document.getElementById("ct-hosp");
-  if (hospTable) { hospTable.addEventListener("change", count); hospTable.addEventListener("input", count); }
+  if (hospTable) {
+    hospTable.addEventListener("change", count); hospTable.addEventListener("input", count);
+    hospTable.addEventListener("input", (e) => {   // 手術（部位ごと）：閉じていても入力した数が分かるように
+      const d = e.target.closest("details.ct-acc");
+      if (!d) return;
+      const n = [...d.querySelectorAll("input[type=number]")].filter((i) => i.value !== "").length;
+      const b = d.querySelector(".ct-acc-n");
+      b.textContent = `${n}件入力中`; b.hidden = !n;
+    });
+  }
   // 区分ごとに「n件選択中」を出す（閉じていても選んだものが分かるように）
   table.addEventListener("change", (e) => {
     const tr = e.target.closest("tr[data-sec]");

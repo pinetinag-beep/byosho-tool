@@ -27,7 +27,7 @@ from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse, Plai
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .build_db import OUT as DEFAULT_DB, search_key
+from .build_db import OUT as DEFAULT_DB, SURG_ORGAN_KEYS, search_key
 from .sources import BASE as KOUSEIKYOKU_BASE, BUREAUS, MHLW_URLS
 from .specialties import build as build_specialties
 from . import yakkyoku as ymod
@@ -253,6 +253,10 @@ H_NUMS = [  # (パラメータ, hstats の列, 表示名, 単位)
     ("amb", "amb", "救急車の受入件数", "件"), ("dpc", "dpc_total", "DPC退院患者数", "件"),
     ("dsurg", "dpc_surg", "DPC手術ありの件数", "件"), ("ref", "referral", "紹介率", "%"),
 ] + list(dpc_topics.TOPIC_COLS)   # 悪性腫瘍・PCI・アブレーション・人工関節（DPCの疾患別手術別集計）
+# 部位ごとの手術件数（病床機能報告の様式2）。トップでは「手術（部位ごと）」の行にまとめて出す
+H_SURG_ORG = [(f"so_{k}", f"so_{k}", o) for o, k in SURG_ORGAN_KEYS.items()]   # (パラメータ, hstats の列, 部位)
+H_SURG = [(k, col, f"{o}の手術", "件") for k, col, o in H_SURG_ORG]
+H_NUM_ALL = H_NUMS + H_SURG   # 下限で絞り込む数値の条件すべて
 
 # 検索結果・CSVに足せる列（「列を追加する」）。(グループ, パラメータ, hstats の列, 表示名, 単位)
 H_ADD = [
@@ -282,7 +286,8 @@ H_ADD = [
     ("実績", "dga", "dpc_ga", "DPC全身麻酔", "件"), ("実績", "dchemo", "dpc_chemo", "DPC化学療法あり", "件"),
     ("実績", "drad", "dpc_rad", "DPC放射線療法あり", "件"), ("実績", "damb", "dpc_amb", "DPC救急車搬送あり", "件"),
     ("実績", "ref", "referral", "紹介率", "%"), ("実績", "bref", "back_ref", "逆紹介率", "%"),
-] + [("病気・手術（DPC）", k, col, n, unit) for k, col, n, unit in dpc_topics.TOPIC_COLS] \
+] + [("手術（部位ごと）", k, col, n, unit) for k, col, n, unit in H_SURG] \
+  + [("病気・手術（DPC）", k, col, n, unit) for k, col, n, unit in dpc_topics.TOPIC_COLS] \
   + [("救急・承認", k, col, n, "") for k, col, n in H_ROLE]   # 単位が空の列は「○」で表す
 H_ADD_KEYS = {k for _, k, _, _, _ in H_ADD}
 # 検索結果を並べ替えられる列（hstats の列・届出数・医療機関名）
@@ -382,7 +387,7 @@ class Cond:
             funcs=[v for v in dict.fromkeys(qp.getlist("fn")) if v in {k for k, _, _ in H_FUNCS}],
             eqs=[v for v in dict.fromkeys(qp.getlist("eq")) if v in {k for k, _, _ in H_EQUIP}],
             roles=[v for v in dict.fromkeys(qp.getlist("role")) if v in {k for k, _, _ in H_ROLE}],
-            nums={k: n for k, _, _, _ in H_NUMS if (n := _pos_num(qp.get(k))) is not None},
+            nums={k: n for k, _, _, _ in H_NUM_ALL if (n := _pos_num(qp.get(k))) is not None},
             # 前に PT・OT・ST を1列にまとめていた wreh は、3つの列として読む（古いURL）
             adds=[v for v in dict.fromkeys(x for a in qp.getlist("add") for x in (("wpt", "wot", "wst") if a == "wreh" else (a,)))
                   if v in H_ADD_KEYS],
@@ -451,7 +456,7 @@ class Cond:
         out += [f"{names[e]}あり" for e in self.eqs]
         names = dict((k, n) for k, _, n in H_ROLE)
         out += [names[r] for r in self.roles]
-        for k, _, n, unit in H_NUMS:
+        for k, _, n, unit in H_NUM_ALL:
             if k in self.nums:
                 out.append(f"{n} {_fmt_num(self.nums[k])}{unit}以上")
         names = dpc_names()
@@ -514,7 +519,7 @@ def _hosp_sql(c: Cond) -> tuple[str, list]:
     w += [f"{cols[e]} > 0" for e in c.eqs]
     cols = dict((k, col) for k, col, _ in H_ROLE)
     w += [f"{cols[r]} = 1" for r in c.roles]
-    cols = dict((k, col) for k, col, _, _ in H_NUMS)
+    cols = dict((k, col) for k, col, _, _ in H_NUM_ALL)
     for k, v in c.nums.items():
         w.append(f"{cols[k]} >= ?"); p.append(v)
     for d, v in c.dx.items():
@@ -531,7 +536,7 @@ def _hosp_cols(c: Cond) -> list[dict]:
         cols += [{"col": col, "label": f"{n}の病床数", "unit": "床"} for k, col, n in H_FUNCS if k in c.funcs]
         cols += [{"col": col, "label": n, "unit": "台"} for k, col, n in H_EQUIP if k in c.eqs]
         cols += [{"col": col, "label": n, "unit": ""} for k, col, n in H_ROLE if k in c.roles]
-        cols += [{"col": col, "label": n, "unit": unit} for k, col, n, unit in H_NUMS if k in c.nums]
+        cols += [{"col": col, "label": n, "unit": unit} for k, col, n, unit in H_NUM_ALL if k in c.nums]
     have = {x["col"] for x in cols}
     for _, k, col, n, unit in H_ADD:
         if k in c.adds and col not in have:
@@ -1970,7 +1975,7 @@ def dpc_period(year: int) -> str:
     return f"{year}年4月〜{year + 1}年3月"
 
 
-templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, dpc_period=dpc_period, dpc_names=dpc_names, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_role=H_ROLE)
+templates.env.globals.update(mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, dpc_period=dpc_period, dpc_names=dpc_names, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_surg_org=H_SURG_ORG, h_role=H_ROLE)
 
 
 def _dpc_kind(t: str | None) -> str:
@@ -2510,6 +2515,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-12", "トップの検索条件に「手術（部位ごと）」を加えました。眼・心臓や血管・腹部など12の部位ごとに、年間の手術件数（病床機能報告）が何件以上の病院かで絞り込めます。検索結果の「列を追加する」でも部位ごとの件数を出せ、並べ替え・CSVにも入ります。"),
     ("2026-12-12", "病院のページの「病気・手術ごとの退院患者数」に令和4・5年度を加え、病気ごとの前の年度の数と、悪性腫瘍・PCI・カテーテルアブレーション・膝の人工関節の年度ごとの推移を出すようにしました。令和4・5年度は診断群分類が今と違い、急性心筋梗塞のPCIがほかの手術と同じ区分に入っているため、PCIは令和6年度だけです。"),
     ("2026-12-12", "病院のページの診療実績に「病気・手術ごとの退院患者数」（DPC調査の疾患別手術別集計、令和6年度）を追加しました。悪性腫瘍の退院患者数と、PCI・カテーテルアブレーション・膝の人工関節の退院患者数も出します。トップの条件（病気（DPC）と実績）と検索結果の「列を追加する」でも使え、並べ替え・CSVにも入ります。数え方は「DPCデータの見方」に載せています。"),
     ("2026-12-12", "DPC調査の病院を、病床機能報告を通さず施設基準の名簿の医療機関に直接つなぐようにしました。令和6年度のDPC調査の病院のうち、医療機関のページにつながる病院が5,973から6,253になりました。"),
