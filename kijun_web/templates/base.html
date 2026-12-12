@@ -22,8 +22,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css?v={{ css_version }}">
 {% if ga_id %}<script>
-// Google アナリティクス：本番のドメイン（medilenz.jp）で開いた時だけ読み込む
-if (/(^|\.)medilenz\.jp$/.test(location.hostname)) {
+// Google アナリティクス：本番のドメイン（medilenz.jp）で、ブラウザのタイムゾーンが日本の時だけ読み込む
+// （日本以外からの機械的なアクセスを数えないため）
+let mlTz = "";
+try { mlTz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+if (/(^|\.)medilenz\.jp$/.test(location.hostname) && /^Asia\/Tokyo$/.test(mlTz)) {
   const s = document.createElement("script");
   s.async = true; s.src = "https://www.googletagmanager.com/gtag/js?id={{ ga_id }}";
   document.head.appendChild(s);
