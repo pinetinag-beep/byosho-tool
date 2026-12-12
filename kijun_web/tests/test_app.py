@@ -1299,9 +1299,12 @@ def test_gaiji_replaced():
     for t in ("facilities", "d_fac", "y_fac"):
         assert not any(pua.search(n or "") or pua.search(a or "")
                        for n, a in con.execute(f"SELECT name, address FROM {t}")), t
-    assert gaiji.fix("原記念病院") == "榊原記念病院" and gaiji.fix("") == "〓"
+    assert gaiji.fix("原記念病院") == "榊原記念病院" and gaiji.fix("") == "〓"
+    assert gaiji.fix("つるぎ町半田中") == "つるぎ町半田中藪"
     r = client.get("/facilities/suggest.json?q=榊原記念病院").json()
     assert any("榊原記念病院" in x["name"] for x in r)
+    r = client.get("/facilities/suggest.json?q=柗本内科").json()
+    assert any("柗本内科クリニック" in x["name"] for x in r)
 
 
 def test_add_cols_short_labels():
