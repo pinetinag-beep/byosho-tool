@@ -289,6 +289,9 @@ def _to_num(val):
 
 # ── 疾患別手術別集計（施設別 MDCxx） ──────────────────────────────────────────
 def load_surgery_detail(path: str, year: int) -> pd.DataFrame:
+    """【2026年12月・使わない】手術の区分99（手術なし）を「件数_総計」、97（定義テーブルに
+    ない手術）を「件数_手術有」に入れていて、名前と中身が合っていない。Streamlit版の
+    dpc_surgery_detail.parquet は build_dpc_surgery_detail.py で作り直している。"""
     xl = pd.ExcelFile(path)
     # MDCxxシートを取得（シート名の末尾スペースを除去して照合）
     mdc_sheets = [s for s in xl.sheet_names if re.match(r"^MDC\d{2}$", s.strip())]

@@ -39,6 +39,8 @@ TOPIC_COLS = [("xcancer", "x_cancer", "悪性腫瘍の退院患者数（DPC）",
     [(f"x{k}", f"x_{k}", f"{short}の退院患者数（DPC）", "件") for k, _, _, _, short in PROCS]
 # 医療機関ページの数字の見出し（長い正式な名前）
 TOPIC_LABEL = {"x_cancer": "悪性腫瘍の退院患者数", **{f"x_{k}": label for k, label, _, _, _ in PROCS}}
+# 年度ごとの推移の表の見出し（短い名前）
+TOPIC_SHORT = {"x_cancer": "悪性腫瘍", **{f"x_{k}": short for k, _, _, _, short in PROCS}}
 
 
 def proc_branches(tree_rows, dpc6s, prefixes) -> list[tuple[str, str]]:

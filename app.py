@@ -1045,6 +1045,15 @@ _DPC_SURG_MTIME: float = DPC_PARQUET_SURG.stat().st_mtime if DPC_PARQUET_SURG.ex
 #   _load_dpc_surgery_by_disease()  … 選んだ1疾患ぶん（DPC疾患別検索）
 #   _load_dpc_surgery_for()         … 1病院×1年度ぶん（病院詳細ページ）
 
+def _dpc_surg_cols(sel: str, cols) -> tuple:
+    """DPC疾患別検索の「手術有無」の選択から、件数・平均在院日数の列名を返す。"""
+    if sel == "手術あり" and "件数_手術有" in cols:
+        return "件数_手術有", "在院日数_手術有"
+    if sel == "手術なし" and "件数_手術なし" in cols:
+        return "件数_手術なし", "在院日数_手術なし"
+    return "件数_総計", "在院日数_総計"
+
+
 @st.cache_data(show_spinner=False)
 def _load_dpc_disease_index(_mtime: float = 0.0):
     """DPC疾患別検索の選択肢（MDC・疾患名）と年度・列名だけを返す軽量インデックス。
@@ -1532,18 +1541,11 @@ def _render_dpc_search_tab():
     _ds_cnt_col_base = next((c for c in _ds_all_cols if "件数" in c and "総計" in c), None)
     _ds_los_col_base = next((c for c in _ds_all_cols if "在院" in c and "総計" in c), None)
 
-    # 件数_総計 = Excelコード99 = 手術なし件数（真の総計ではない）
-    # 件数_手術有 = Excelコード97 = 手術あり件数
-    # 真の総計 = 件数_総計(code99) + 件数_手術有(code97)
-    if _ds_surg_sel == "手術あり" and _ds_has_surg_detail:
-        _ds_cnt_col = "件数_手術有"
-        _ds_los_col = "在院日数_手術有" if "在院日数_手術有" in _ds_all_cols else _ds_los_col_base
-    elif _ds_surg_sel == "手術なし":
-        _ds_cnt_col = _ds_cnt_col_base  # 件数_総計 = code99 = 手術なし
-        _ds_los_col = _ds_los_col_base
-    else:  # すべて
-        _ds_cnt_col = "_ds_cnt_total"
-        _ds_los_col = _ds_los_col_base
+    # dpc_surgery_detail.parquet（build_dpc_surgery_detail.py）の列:
+    #   件数_総計 = 公表された手術の区分（10件以上）の合計
+    #   件数_手術有 = そのうち区分99（手術なし）以外 / 件数_手術なし = 区分99
+    # （2026年12月までは区分99を「件数_総計」、区分97だけを「件数_手術有」に入れていた）
+    _ds_cnt_col, _ds_los_col = _dpc_surg_cols(_ds_surg_sel, _ds_all_cols)
 
     if _ds_cnt_col_base and _ds_disease_sel:
         # 選択した疾患（複数可）でフィルター（最新年度のみ）
@@ -1553,21 +1555,14 @@ def _render_dpc_search_tab():
         if "年度" in _ds_filtered.columns:
             _ds_filtered = _ds_filtered[_ds_filtered["年度"] == _ds_filtered["年度"].max()]
 
-        # すべて: 真の総計 = 手術なし(code99) + 手術あり(code97)
-        if _ds_surg_sel == "すべて":
-            _ds_filtered["_ds_cnt_total"] = (
-                _ds_filtered["件数_総計"].fillna(0)
-                + (_ds_filtered["件数_手術有"].fillna(0) if _ds_has_surg_detail else 0)
-            )
-
-        # 手術有無データがない疾患（MDC06以外）の場合は警告
-        if _ds_surg_sel != "すべて" and _ds_has_surg_detail:
-            _surg_avail = _ds_filtered["件数_手術有"].notna().any() if "件数_手術有" in _ds_filtered.columns else False
-            if not _surg_avail:
+        # 選んだ手術有無の区分が、どの病院でも公表されていない（10件未満）場合
+        if _ds_surg_sel != "すべて" and _ds_cnt_col in _ds_filtered.columns:
+            if not _ds_filtered[_ds_cnt_col].notna().any():
                 st.info(
-                    "選択した疾患には手術有無別データが公表されていません。"
-                    "「すべて」に切り替えると患者総数で比較できます。"
+                    f"選択した疾患の「{_ds_surg_sel}」の件数は、どの病院でも公表されていません（10件未満）。"
+                    "「すべて」に切り替えると公表された件数の合計で比較できます。"
                 )
+        st.caption("件数は公表された手術の区分（10件以上）の合計です。10件未満・0件の区分（「－」）は含みません。")
 
         # 告示番号単位で集計
         _ds_agg: dict = {_ds_cnt_col: "sum", "施設名": "first"}
@@ -1911,24 +1906,11 @@ def _run_dpc_distance_search(_origin, _dd_addr, _dd_max, _dd_mode, _dpc_sel):
         st.warning("DPCデータの列構成が不正です。")
         return
 
-    if _ds_surg_sel == "手術あり" and _ds_has_surg_detail:
-        _ds_cnt_col = "件数_手術有"
-        _ds_los_col = "在院日数_手術有" if "在院日数_手術有" in _ds_all_cols else _ds_los_col_base
-    elif _ds_surg_sel == "手術なし":
-        _ds_cnt_col = _ds_cnt_col_base
-        _ds_los_col = _ds_los_col_base
-    else:
-        _ds_cnt_col = "_ds_cnt_total"
-        _ds_los_col = _ds_los_col_base
+    _ds_cnt_col, _ds_los_col = _dpc_surg_cols(_ds_surg_sel, _ds_all_cols)
 
     _ds_filtered = _load_dpc_surgery_by_disease(tuple(_ds_disease_sel), _DPC_SURG_MTIME).copy()
     if "年度" in _ds_filtered.columns:
         _ds_filtered = _ds_filtered[_ds_filtered["年度"] == _ds_filtered["年度"].max()]
-    if _ds_surg_sel == "すべて":
-        _ds_filtered["_ds_cnt_total"] = (
-            _ds_filtered["件数_総計"].fillna(0)
-            + (_ds_filtered["件数_手術有"].fillna(0) if _ds_has_surg_detail else 0)
-        )
 
     _ds_result = _ds_filtered.groupby("告示番号", as_index=False).agg(
         **{_ds_cnt_col: (_ds_cnt_col, "sum"), "施設名": ("施設名", "first")}
@@ -7482,29 +7464,22 @@ if tab_dpc is not None and _is_dpc and _dpc_ban is not None:
             st.markdown("<br>", unsafe_allow_html=True)
             st.markdown('<div class="section-header">疾患別手術件数（MDC別）</div>', unsafe_allow_html=True)
             st.markdown(_source_tag(_dpc_source(year)), unsafe_allow_html=True)
-            _cnt_col  = next((c for c in _dp_surg.columns if "件数" in c and "総計" in c), None)
-            _surg_col = next((c for c in _dp_surg.columns if "件数" in c and "手術" in c), None)
-            _los_col  = next((c for c in _dp_surg.columns if "在院" in c and "総計" in c), None)
-            if _cnt_col:
-                _sdisp = _dp_surg[["疾患名","MDC","dpc6"] + [c for c in [_cnt_col,_surg_col,_los_col] if c]].copy()
+            # 件数は公表された手術の区分（10件以上）の合計。「－」（10件未満と0件）の区分は含まない
+            _cnt_col = "件数_総計" if "件数_総計" in _dp_surg.columns else None
+            if _cnt_col and "件数_手術なし" in _dp_surg.columns:
+                _sdisp = _dp_surg[["疾患名", "MDC", "dpc6", "件数_総計", "件数_手術有",
+                                   "件数_手術なし", "在院日数_総計"]].copy()
                 _sdisp = _sdisp.dropna(subset=[_cnt_col])
                 _sdisp = _sdisp[_sdisp[_cnt_col] > 0].copy()
-                # 件数_総計=code99=手術なし、真の総計=手術なし+手術あり
-                if _surg_col and _surg_col in _sdisp.columns:
-                    _sdisp["_真の総計"] = (_sdisp[_cnt_col].fillna(0) + _sdisp[_surg_col].fillna(0)).astype(int)
-                    _sdisp["手術実施率"] = (
-                        _sdisp[_surg_col] / _sdisp["_真の総計"].replace(0, float("nan"))
-                    ).map(lambda x: f"{x*100:.1f}%" if pd.notna(x) else "-")
-                    _disp_cnt_col = "_真の総計"
-                else:
-                    _sdisp[_cnt_col] = _sdisp[_cnt_col].astype(int)
-                    _disp_cnt_col = _cnt_col
-                if _los_col:
-                    _sdisp["平均在院日数"] = _sdisp[_los_col].map(lambda x: f"{x:.1f}日" if pd.notna(x) else "-")
-                _sdisp = _sdisp.rename(columns={_disp_cnt_col: "件数", "dpc6": "DPC6桁コード"})
-                _show = ["DPC6桁コード","疾患名","件数"]
-                if "手術実施率" in _sdisp.columns: _show.append("手術実施率")
-                if "平均在院日数" in _sdisp.columns: _show.append("平均在院日数")
+                _sdisp["件数_総計"] = _sdisp["件数_総計"].astype(int)
+                for _c in ("件数_手術有", "件数_手術なし"):
+                    _sdisp[_c] = _sdisp[_c].map(lambda x: f"{int(x):,}" if pd.notna(x) else "－")
+                _sdisp["平均在院日数"] = _sdisp["在院日数_総計"].map(lambda x: f"{x:.1f}日" if pd.notna(x) else "-")
+                _sdisp = _sdisp.rename(columns={"件数_総計": "件数", "件数_手術有": "うち手術あり",
+                                                "件数_手術なし": "うち手術なし", "dpc6": "DPC6桁コード"})
+                _show = ["DPC6桁コード", "疾患名", "件数", "うち手術あり", "うち手術なし", "平均在院日数"]
+                st.caption("件数・平均在院日数は、公表された手術の区分（10件以上）の分の合計・平均です。"
+                           "「－」は10件未満または0件。")
 
                 st.download_button(
                     "📥 CSV ダウンロード（全MDC分）",

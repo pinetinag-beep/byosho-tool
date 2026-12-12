@@ -229,14 +229,25 @@
 <h3 id="dpc-dis">病気・手術ごとの退院患者数<small class="h-sub">疾患別手術別集計　<a href="/guide/dpc#disease">数え方</a></small></h3>
 {% if dd.topics %}<div class="facts">{% for x in dd.topics %}<div class="fact"{% if x.def %} title="{{ x.def }}"{% endif %}><div class="k">{{ x.label }}</div><div class="v">{{ "{:,}".format(x.n|int) }} <small>件</small></div></div>{% endfor %}</div>{% endif %}
 <div class="table-wrap"><table class="near dpc-dis" data-fold="10" data-ga-sec="facility_dpc_disease">
-  <thead><tr><th>病気（診断群分類）</th><th class="num">退院患者数</th><th>主な手術の区分</th></tr></thead>
+  <thead><tr><th>病気（診断群分類）</th>{% for yl in dd.years %}<th class="num muted">{{ yl }}</th>{% endfor %}<th class="num">{% if dd.years %}{{ dd.label }}{% else %}退院患者数{% endif %}</th><th>主な手術の区分{% if dd.years %}（{{ dd.label }}）{% endif %}</th></tr></thead>
   <tbody>{% for x in dd.rows %}<tr>
     <td><a href="/search?{{ {'pref': f.pref_code, 'ftype': '病院', 'dxs': x.dpc6, 'sort': 'dx' ~ x.dpc6, 'order': 'desc'}|urlencode }}">{{ x.name }}</a>{% if x.cancer %} <span class="tag">悪性腫瘍</span>{% endif %}</td>
-    <td class="num">{{ "{:,}".format(x.total) }}</td>
+    {% for v in x.past %}<td class="num muted">{{ "{:,}".format(v) if v is not none else '—' }}</td>{% endfor %}
+    <td class="num"><b>{{ "{:,}".format(x.total) }}</b></td>
     <td class="small">{% for s in x.surg %}{{ s.label }} {{ "{:,}".format(s.n) }}{% if not loop.last %}、{% endif %}{% else %}—{% endfor %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
-<p class="note small">10件未満の区分は公表されないため含みません。1人の患者は、行った手術のうち主な1つの区分にだけ数えます。</p>
+<p class="note small">10件未満の区分は公表されないため含みません。1人の患者は、行った手術のうち主な1つの区分にだけ数えます。{% if dd.years %}前の年度は、診断群分類の改定で病気の名前が変わったものは「—」にしています。{% endif %}</p>
+{% if dd.ttrend %}
+<details class="wardlist">
+  <summary>悪性腫瘍・主な手術の年度ごとの推移（{{ dd.ttrend|length }}年度）</summary>
+  <div class="table-wrap"><table class="trend">
+    <thead><tr><th>調査年度</th>{% for col, lab in dd.tcols %}<th class="num">{{ lab }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for t in dd.ttrend %}<tr><td class="nowrap">{{ t.label }}</td>{% for col, lab in dd.tcols %}<td class="num">{{ "{:,}".format(t[col]|int) if t[col] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% if dd.ttrend|selectattr('x_pci', 'none')|list %}<p class="note small">「—」の年度は、その年度の診断群分類で急性心筋梗塞のPCIがほかの手術と同じ区分に入っていて分けられないため、出していません。</p>{% endif %}
+</details>
+{% endif %}
 {% endif %}
 {% if sim_has.dpc %}<p class="sim-next" data-ga-sec="facility_similar_inline"><a href="#similar" data-simgo="dpc">診療実績が似ている医療機関 ›</a></p>{% endif %}
 {% if d.trend|length > 1 %}

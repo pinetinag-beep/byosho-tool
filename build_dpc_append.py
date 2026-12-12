@@ -39,7 +39,8 @@ TABLES = [
     ("mdc_cases",       "dpc_mdc_cases.parquet",       load_mdc_cases),
     ("mdc_ratio",       "dpc_mdc_ratio.parquet",       load_mdc_ratio),
     ("readmission",     "dpc_readmission.parquet",     load_readmission),
-    ("surgery_detail",  "dpc_surgery_detail.parquet",  load_surgery_detail),
+    # dpc_surgery_detail.parquet は build_dpc_surgery_detail.py で dpc_disease_cache.parquet から作る
+    # （load_surgery_detail は手術の区分99・97だけを「総計」「手術有」の名前で入れていたため使わない）
 ]
 
 JOBS = [(2022, "DPC_file_R4"), (2023, "DPC_file_R5"), (2024, "DPC_file_R6")]

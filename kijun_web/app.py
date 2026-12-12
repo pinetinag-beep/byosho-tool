@@ -2021,12 +2021,41 @@ def _dpc_dis_ctx(con, fid: str, year: int) -> dict | None:
                     "nosurg": next((n for b, n in brs if b == "99"), None),
                     "surg": [{"label": _branch_label(ops.get((d6, b), []), b), "n": n} for b, n in surg[:3]]})
     out.sort(key=lambda x: -x["total"])
+    # 前の年度の同じ病気の退院患者数。電子点数表の改定で名前（＝含む範囲）が変わった病気は比べない
+    years = [r[0] for r in con.execute(
+        "SELECT DISTINCT year FROM dpc_dis WHERE facility_id = ? AND year < ? ORDER BY year", (fid, year))]
+    if years:
+        past = {}
+        for x in con.execute(f"""SELECT year, dpc6, SUM(n) AS n FROM dpc_dis WHERE facility_id = ? AND year IN
+                                 ({','.join('?' * len(years))}) GROUP BY year, dpc6""", [fid] + years):
+            past[(x["year"], x["dpc6"])] = x["n"]
+        same = _dpc_same_name(con, years)
+        for x in out:
+            x["past"] = [past.get((yy, x["dpc6"])) if x["dpc6"] in same.get(yy, ()) else None for yy in years]
     t = con.execute("SELECT * FROM hstats WHERE facility_id = ?", (fid,)).fetchone()
     topics = []
     if t:
         topics = [{"key": col, "label": dpc_topics.TOPIC_LABEL[col], "n": t[col],
                    "def": dpc_topics.PROC_DEFS.get(col[2:], "")} for _, col, label, _ in dpc_topics.TOPIC_COLS if t[col]]
-    return {"rows": out, "topics": topics, "n_cancer": sum(x["total"] for x in out if x["cancer"])}
+    ttrend = []
+    if cmod.has_table(con, "dpc_topic_y"):
+        for r in con.execute("SELECT * FROM dpc_topic_y WHERE facility_id = ? ORDER BY year", (fid,)):
+            ttrend.append({"label": reiwa(r["year"]), **{col: r[col] for _, col, _, _ in dpc_topics.TOPIC_COLS}})
+    return {"rows": out, "topics": topics, "n_cancer": sum(x["total"] for x in out if x["cancer"]),
+            "years": [reiwa(yy) for yy in years], "label": reiwa(year),
+            "ttrend": ttrend if len(ttrend) > 1 else [],
+            "tcols": [(col, dpc_topics.TOPIC_SHORT[col]) for _, col, _, _ in dpc_topics.TOPIC_COLS]}
+
+
+def _dpc_same_name(con, years: list[int]) -> dict[int, set[str]]:
+    """前の年度で、最新年度と病気の名前が同じ診断群分類（上6桁）。"""
+    if not cmod.has_table(con, "dpc_dname_y"):
+        return {}
+    out = {}
+    for r in con.execute(f"""SELECT a.year, a.dpc6 FROM dpc_dname_y a JOIN dpc_disname b ON a.dpc6 = b.dpc6 AND a.name = b.name
+                            WHERE a.year IN ({','.join('?' * len(years))})""", years):
+        out.setdefault(r["year"], set()).add(r["dpc6"])
+    return out
 
 
 def _dpc_ctx(con, fid: str | None) -> dict | None:
@@ -2481,6 +2510,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-12", "病院のページの「病気・手術ごとの退院患者数」に令和4・5年度を加え、病気ごとの前の年度の数と、悪性腫瘍・PCI・カテーテルアブレーション・膝の人工関節の年度ごとの推移を出すようにしました。令和4・5年度は診断群分類が今と違い、急性心筋梗塞のPCIがほかの手術と同じ区分に入っているため、PCIは令和6年度だけです。"),
     ("2026-12-12", "病院のページの診療実績に「病気・手術ごとの退院患者数」（DPC調査の疾患別手術別集計、令和6年度）を追加しました。悪性腫瘍の退院患者数と、PCI・カテーテルアブレーション・膝の人工関節の退院患者数も出します。トップの条件（病気（DPC）と実績）と検索結果の「列を追加する」でも使え、並べ替え・CSVにも入ります。数え方は「DPCデータの見方」に載せています。"),
     ("2026-12-12", "DPC調査の病院を、病床機能報告を通さず施設基準の名簿の医療機関に直接つなぐようにしました。令和6年度のDPC調査の病院のうち、医療機関のページにつながる病院が5,973から6,253になりました。"),
     ("2026-12-12", "【訂正】北海道から福島県まで（都道府県コード01〜09）の病院で、「診療実績が似ている医療機関」が出ていなかった誤りを直しました。"),

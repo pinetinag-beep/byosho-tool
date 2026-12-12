@@ -895,8 +895,33 @@ def _build_dpc_disease(con) -> int:
     topic = topic.reset_index()
     topic.to_sql("dpc_topic", con, index=False)
     con.execute("CREATE UNIQUE INDEX ix_dtp ON dpc_topic(facility_id)")
+    # 年度ごとの推移：それぞれの年度の電子点数表で数える。対象のどの病気にもその手術だけの区分がある年度だけ
+    # （令和4・5年度＝2022年改定版は、急性心筋梗塞のPCIがほかの手術と同じ区分に入っていて分けられない）
+    ynames = (pd.read_parquet(DPC_DIS, columns=["年度", "dpc6", "疾患名"]).drop_duplicates(["年度", "dpc6"])
+              .rename(columns={"年度": "year"}))
+    ynames["cancer"] = [dpc_topics.is_cancer(a, b) for a, b in ynames[["dpc6", "疾患名"]].itertuples(index=False)]
+    ynames.rename(columns={"疾患名": "name"})[["year", "dpc6", "name"]].to_sql("dpc_dname_y", con, index=False)
+    tys, used_y = [], []
+    for yy in sorted(d["year"].unique()):
+        dy = d[d["year"] == yy]
+        cy = set(ynames.loc[(ynames["year"] == yy) & ynames["cancer"], "dpc6"])
+        ty = dy[dy["dpc6"].isin(cy)].groupby("facility_id")["n"].sum().rename("x_cancer").to_frame()
+        rows_y = list(tree.loc[tree["year"] == yy, ["dpc6", "branch", "kcode"]].itertuples(index=False, name=None))
+        for key, label, dpc6s, prefixes, _ in dpc_topics.PROCS:
+            brs = dpc_topics.proc_branches(rows_y, set(dpc6s), prefixes)
+            if {a for a, _ in brs} != set(dpc6s):
+                ty[f"x_{key}"] = None
+                continue
+            used_y.append(f"{yy}:{key}=" + "+".join(f"{a}-{b}" for a, b in brs))
+            sel = dy[[(a, b) in set(brs) for a, b in dy[["dpc6", "branch"]].itertuples(index=False)]]
+            ty = ty.join(sel.groupby("facility_id")["n"].sum().rename(f"x_{key}"), how="outer")
+        ty["year"] = int(yy)
+        tys.append(ty.reset_index())
+    pd.concat(tys, ignore_index=True).to_sql("dpc_topic_y", con, index=False)
+    con.execute("CREATE INDEX ix_dtpy ON dpc_topic_y(facility_id, year)")
     con.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)",
-                    [("dpc_dis_year", str(y)), ("dpc_topic_branches", " ".join(used))])
+                    [("dpc_dis_year", str(y)), ("dpc_topic_branches", " ".join(used)),
+                     ("dpc_topic_branches_y", " ".join(used_y))])
     return len(d)
 
 

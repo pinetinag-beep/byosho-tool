@@ -1230,6 +1230,26 @@ def test_dpc_disease_on_facility_page_and_topics():
     assert client.get(f"/facility/{fid}.pdf").status_code == 200
 
 
+def test_dpc_disease_past_years_and_trend():
+    """令和4・5年度も入れ、病気ごとに前の年度の列と、悪性腫瘍・主な手術の年度ごとの推移を出す。
+    2022年改定の電子点数表では急性心筋梗塞のPCIが区分97にまとまっているので、PCIは令和6年度だけ。"""
+    con = _db()
+    ys = [r[0] for r in con.execute("SELECT DISTINCT year FROM dpc_topic_y ORDER BY year")]
+    assert ys[:2] == [2022, 2023]
+    assert con.execute("SELECT COUNT(x_pci) FROM dpc_topic_y WHERE year < 2024").fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(x_abl) FROM dpc_topic_y WHERE year = 2022").fetchone()[0] > 100
+    # 名前が変わった病気（020350 脈絡膜の疾患→網脈絡膜の疾患）は前の年度の名前が今と違う
+    old = con.execute("SELECT name FROM dpc_dname_y WHERE year = 2022 AND dpc6 = '020350'").fetchone()
+    new = con.execute("SELECT name FROM dpc_disname WHERE dpc6 = '020350'").fetchone()
+    assert old and new and old[0] != new[0]
+    fid = con.execute("""SELECT facility_id FROM dpc_topic_y WHERE year = 2022 AND x_cancer > 1000
+                         AND facility_id IN (SELECT facility_id FROM dpc_topic_y WHERE year = 2024) LIMIT 1""").fetchone()[0]
+    r = client.get(f"/facility/{fid}")
+    assert "悪性腫瘍・主な手術の年度ごとの推移" in r.text and "令和4年度" in r.text
+    assert "急性心筋梗塞のPCIがほかの手術と同じ区分" in r.text
+    assert client.get(f"/facility/{fid}.pdf").status_code == 200
+
+
 def test_dpc_disease_search_condition_column_sort_csv():
     assert any(x["key"] == "060020" for x in client.get("/dpc/suggest.json?q=" + quote("胃がん")).json())
     con = _db()
