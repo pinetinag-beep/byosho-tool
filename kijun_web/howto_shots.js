@@ -102,7 +102,7 @@ async function shot(page, name, from, to, pad = 24, padB = pad) {
   await page.waitForTimeout(200);
   await page.check('input[name=item][value="170"]');
   await scrollTo(page, ".ct-tools", 110);
-  await mark(page, [{ sel: "#ct-filter", n: 6, side: "r" }, { sel: 'label:has(> input[value="170"])', n: 7, pad: 4, side: "r" }]);
+  await mark(page, [{ sel: "#ct-filter", n: 11, side: "r" }, { sel: 'label:has(> input[value="170"])', n: 12, pad: 4, side: "r" }]);
   await shot(page, "list-3-find", ["h2.ct-h", 1], ["#ct-items tr[data-sec]:not([hidden])", 0], 20);
   await unmark(page);
 
@@ -117,8 +117,8 @@ async function shot(page, name, from, to, pad = 24, padB = pad) {
   await page.evaluate(() => window.scrollTo(0, document.querySelector("#ct-items").getBoundingClientRect().top + scrollY - 200));
   await page.waitForTimeout(200);
   await mark(page, [
-    { sel: "#ct-chips .chip2", n: 8, i: exI },
-    { sel: '#ct-bar button[type="submit"]', n: 9 },
+    { sel: "#ct-chips .chip2", n: 13, i: exI },
+    { sel: '#ct-bar button[type="submit"]', n: 14 },
   ]);
   await shot(page, "list-4-bar", "#ct-bar", "#ct-bar", 30);
   await unmark(page);
@@ -126,12 +126,43 @@ async function shot(page, name, from, to, pad = 24, padB = pad) {
   await Promise.all([page.waitForNavigation({ waitUntil: "networkidle" }), page.click('#ct-bar button[type="submit"]')]);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(200);
-  await mark(page, [{ sel: ".cond-summary", n: 10, pad: 4 }, { sel: ".result-head .btn", n: 11 }]);
+  await mark(page, [{ sel: ".cond-summary", n: 15, pad: 4 }, { sel: ".result-head .btn", n: 16 }]);
   await shot(page, "list-5-result", "h1", ["table.results tbody tr", 4], 20);
   await unmark(page);
   const listUrl = page.url().replace(BASE, "");
 
+  // ── 1b. 病気・治療で探す（高知県・病院・PCIの多い順） ──
+  await go("/");
+  await page.check('input[name=pref][value="39"]');
+  await page.waitForSelector("#area-box label");
+  await page.check('input[name=ftype][value="病院"]');
+  const dRow = "#ct-hosp tr:has(.add-dpc)", dq = "#ct-hosp .add-dpc-q", dSug = "#ct-hosp .add-dpc-sug li a";
+  await scrollTo(page, dRow, 160);
+  await page.fill(dq, "PCI");
+  await page.waitForSelector(dSug);
+  await page.waitForTimeout(300);
+  await mark(page, [{ sel: dq, n: 6, side: "r" }, { sel: dSug, n: 7, pad: 2, side: "lo" }]);
+  await shot(page, "list-dpc-1", dRow, "#ct-hosp .add-dpc-sug", 16);
+  await unmark(page);
+
+  await page.locator(dSug).first().dispatchEvent("mousedown");
+  await page.waitForSelector("#ct-hosp .dpc-min");
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await page.waitForTimeout(300);
+  await scrollTo(page, dRow, 160);
+  await mark(page, [{ sel: "#ct-hosp .add-dpc-chips .chip", n: 8, pad: 3 }]);
+  await shot(page, "list-dpc-2", dRow, dRow, 16);
+  await unmark(page);
+
+  await Promise.all([page.waitForNavigation({ waitUntil: "networkidle" }), page.click('#ct-bar button[type="submit"]')]);
+  await scrollTo(page, ".result-head", 90);
+  const pciTh = await page.evaluate(() => [...document.querySelectorAll("table.results thead th")].findIndex((t) => t.textContent.includes("PCI")));
+  await mark(page, [{ sel: ".sort-note", n: 9, pad: 7, text: true, side: "ro" }, { sel: "table.results thead th", n: 10, pad: 2, i: pciTh, side: "r" }]);
+  await shot(page, "list-dpc-3", ".result-head", ["table.results tbody tr", 5], 8, 20);
+  await unmark(page);
+
   // ── 2. 列を足す・並べ替える ──
+  await go(listUrl);
   await page.click("details.add-cols > summary");
   await page.fill("#add-kijun-q", "緩和ケア病棟");
   await page.waitForSelector("#add-kijun-sug li a");
@@ -142,7 +173,7 @@ async function shot(page, name, from, to, pad = 24, padB = pad) {
   await mark(page, [
     { sel: "fieldset.add-kijun", n: 1, pad: 3, side: "r" },
     { sel: "details.add-cols fieldset:not(.add-kijun)", n: 2, pad: 3, side: "r" },
-    { sel: "p.add-cols-foot .btn", n: 3 },
+    { sel: "p.add-cols-foot .btn", n: 3, pad: 2, side: "lo" },
   ]);
   await shot(page, "cols-1-add", "details.add-cols", "details.add-cols", 26);
   await unmark(page);
@@ -154,7 +185,7 @@ async function shot(page, name, from, to, pad = 24, padB = pad) {
   await mark(page, [
     { sel: "table.results thead th[aria-sort]", n: 4, pad: 2 },
     { sel: "table.results thead th:last-child", n: 5, pad: 2, side: "r" },
-    { sel: ".sort-note", n: 6, pad: 3 },
+    { sel: ".sort-note", n: 6, pad: 7, text: true, side: "ro" },
   ]);
   await shot(page, "cols-2-sort", ".result-head", ["table.results tbody tr", 7], 20);
   await unmark(page);
@@ -183,16 +214,24 @@ async function shot(page, name, from, to, pad = 24, padB = pad) {
   await shot(page, "fac-3-overview", 'section[data-panel="overview"]', ".facts", 16);
   await unmark(page);
 
+  await page.click('nav.ftabs button[data-tab="care"]');
+  await page.waitForTimeout(300);
+  await scrollTo(page, "#dpc-tx", 80);
+  await mark(page, [{ sel: "table.dpc-tx tbody tr", n: 8, pad: 2, side: "t" },
+    { sel: "table.dpc-tx thead th:last-child", n: 9, pad: 0, side: "t" }]);
+  await shot(page, "fac-dpc", "#dpc-tx", ["table.dpc-tx tbody tr", 5], 20);
+  await unmark(page);
+
   await page.click('nav.ftabs button[data-tab="staff"]');
   await page.waitForTimeout(300);
   await scrollTo(page, ".wmode", 160);
-  await mark(page, [{ sel: ".wmode", n: 8, pad: 4 }]);
+  await mark(page, [{ sel: ".wmode", n: 10, pad: 4 }]);
   await shot(page, "fac-4-staff", ".wmode", ['section[data-panel="staff"] table[data-mode] tbody tr', 3], 70);
   await unmark(page);
 
   await scrollTo(page, "#similar", 80);
-  await mark(page, [{ sel: "[data-simtab]", n: 9, pad: 3 },
-    { sel: ".sim-panel:not([hidden]) input[type=checkbox]:checked", n: 10, pad: 3, side: "lo" }]);
+  await mark(page, [{ sel: "[data-simtab]", n: 11, pad: 3 },
+    { sel: ".sim-panel:not([hidden]) input[type=checkbox]:checked", n: 12, pad: 3, side: "lo" }]);
   await shot(page, "fac-5-similar", "#similar", [".sim-panel:not([hidden]) table tbody tr", 3], 20);
   await unmark(page);
 

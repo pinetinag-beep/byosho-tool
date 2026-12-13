@@ -8,7 +8,7 @@
   <p class="lead">地域・施設の種類・届出項目を選んで、医療機関のリストを作れます（CSVでダウンロード可、無料・登録不要）。何も選ばなければすべての医療機関が出ます。
     <span class="muted small">地方厚生局の名簿（{{ meta.as_of_max_label }}までの公表分）、医療機関 {{ "{:,}".format(meta.n_facilities|int) }} 件・届出 {{ "{:,}".format(meta.n_filings|int) }} 件。</span>
     {% if kd_top and kd_top.month %}<a href="/changes" data-ga-sec="top_changes">{{ month_label(kd_top.month) }}の新規届出 {{ "{:,}".format(kd_top.n_new) }}件</a>{% endif %}</p>
-  <p class="tour-entry"><button type="button" class="tour-btn" id="tour-start" hidden>はじめての方へ：画面で案内（4ステップ）</button>
+  <p class="tour-entry"><button type="button" class="tour-btn" id="tour-start" hidden>はじめての方へ：画面で案内（5ステップ）</button>
     <a href="/guide/howto/list">写真つきの使い方</a></p>
 </section>
 
@@ -364,7 +364,7 @@
 })();
 </script>
 <script>
-/* はじめての方への画面の案内（4ステップ）。対象を枠で囲み、説明のカードを出す。詳しい手順は /guide/howto/list */
+/* はじめての方への画面の案内（5ステップ）。対象を枠で囲み、説明のカードを出す。詳しい手順は /guide/howto/list */
 (() => {
   const btn = document.getElementById("tour-start");
   if (!btn) return;
@@ -378,7 +378,9 @@
     { sel: "table.ct", title: "地域と施設の種類",
       text: "都道府県（いくつでも）・二次医療圏・市区町村・施設の種類を選びます。何も選ばなければ全国のすべての医療機関が対象です。" },
     { sel: "#ct-hosp", title: "病床数・設備・実績（病院）",
-      text: "許可病床数の範囲、病床機能、医療機器、救急・承認、実績の件数で病院を絞れます。条件に使った値は結果の表とCSVに列で出ます。" },
+      text: "許可病床数の範囲、病床機能、医療機器、救急・承認、救急車の受入などの実績で病院を絞れます。条件に使った値は結果の表とCSVに列で出ます。" },
+    { sel: "#ct-hosp tr:has(.add-dpc)", title: "病気・治療の患者数で探す",
+      text: "「PCI」「胃がん」「人工関節」のように入れて候補から選ぶと、その患者数の多い順に病院が並びます。「〇人以上」に数を入れると、それ以上の病院に絞り込みます。" },
     { sel: ".ct-tools", title: "届出を選ぶ",
       text: "「届出を探す」に名前の一部（例：地域包括、ICU）を入れると、合う届出が並びます。届け出ている医療機関を探したい届出にチェックを入れます。" },
     { sel: "#ct-bar", title: "あり／なしを決めて抽出",
