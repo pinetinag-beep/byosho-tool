@@ -4,6 +4,7 @@
 
 使い方:
     python build_dpc_disease.py --year 2024 --dir <疾患別手術別集計_MDC*.xlsx を置いたフォルダ> --tree <電子点数表.xlsx>
+    python build_dpc_disease.py --year 2024 --tree <電子点数表.xlsx> --tree-only   （電子点数表の表だけ）
 
 - ファイルは厚生労働省「DPCの評価・検証等に係る調査「退院患者調査」の結果報告」（中央社会保険医療協議会 DPC評価分科会）の
   「（７）疾患別手術別集計_MDCxx」と、「診断群分類（DPC）電子点数表」（その年度の診療報酬改定の版）。
@@ -84,30 +85,42 @@ def parse_tree(path: Path, year: int) -> pd.DataFrame:
     if hd[6] != "点数表名称" or hd[7] != "Ｋコード":
         raise SystemExit(f"{path.name}: 「６）手術」の見出しが想定と違う（{hd[:8]}）")
     rows = []
-    for r in wb[sheet].iter_rows(min_row=3, values_only=True):
+    for no, r in enumerate(wb[sheet].iter_rows(min_row=3, values_only=True), start=3):
         if not r[0]:
             continue
         d6, br = str(r[0]) + str(r[1]), str(r[5])
-        for i in range(6, 14, 2):
+        # 1行が1つの決まり。手術１〜５は「すべて行った」組み合わせ（手術２以降は加算や同時に行う手術）
+        for j, i in enumerate(range(6, min(len(r) - 1, 16), 2), start=1):
             if r[i] and r[i + 1]:
-                rows.append((year, d6, names.get(d6, ""), br, str(r[i + 1]), str(r[i]).replace("　", " ")))
+                rows.append((year, d6, names.get(d6, ""), br, str(r[i + 1]), str(r[i]).replace("　", " "), no, j))
     wb.close()
-    return pd.DataFrame(rows, columns=["年度", "dpc6", "疾患名", "手術", "Kコード", "術式名"]).drop_duplicates()
+    return pd.DataFrame(rows, columns=["年度", "dpc6", "疾患名", "手術", "Kコード", "術式名", "行", "順"])
 
 
 def _replace_year(path: Path, new: pd.DataFrame, year: int) -> pd.DataFrame:
     if path.exists():
         old = pd.read_parquet(path)
         new = pd.concat([old[old["年度"] != year], new], ignore_index=True)
+    for c in ("行", "順"):
+        if c in new.columns and new[c].notna().all():
+            new[c] = new[c].astype(int)
     return new.sort_values(list(new.columns[:4])).reset_index(drop=True)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--year", type=int, required=True, help="調査の年度（令和6年度なら2024）")
-    ap.add_argument("--dir", type=Path, required=True)
+    ap.add_argument("--dir", type=Path)
     ap.add_argument("--tree", type=Path, required=True)
+    ap.add_argument("--tree-only", action="store_true", help="電子点数表の表だけを作り直す")
     args = ap.parse_args()
+    if args.tree_only:
+        tree = parse_tree(args.tree, args.year)
+        _replace_year(TREE_OUT, tree, args.year).to_parquet(TREE_OUT, index=False, compression="zstd")
+        print(f"{args.year}年度: 電子点数表 {len(tree):,}行 → {TREE_OUT.name}")
+        return 0
+    if not args.dir:
+        raise SystemExit("--dir が要る")
     files = sorted(args.dir.glob("*MDC*.xlsx"))
     if not files:
         raise SystemExit(f"{args.dir} に MDC の集計表が無い")

@@ -303,15 +303,18 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
                     story.append(_p("「—」は10件未満のため公表されていない件数（「＋」の付いた計は公表されている件数だけの合計）。", S_SMALL))
                 dd = d.get("dis")
                 if dd:
-                    story.append(_p(f"病気・手術ごとの退院患者数（DPC、{d['label']}・疾患別手術別集計）", S_H3))
-                    if dd["topics"]:
-                        story.append(_facts([(x["label"], f"{int(x['n']):,} 件") for x in dd["topics"]], cols=4))
-                    if dd.get("ttrend"):
-                        story.append(_table(["調査年度"] + [lab for _, lab in dd["tcols"]],
-                                            [[t["label"]] + [f"{int(t[c]):,}" if t[c] is not None else "—" for c, _ in dd["tcols"]]
-                                             for t in dd["ttrend"]], [1.4] + [1.6] * len(dd["tcols"]), 1))
-                        if any(t["x_pci"] is None for t in dd["ttrend"]):
-                            story.append(_p("PCIの「—」の年度は、その年度の診断群分類で急性心筋梗塞のPCIがほかの手術と同じ区分に入っていて分けられないため出していない。", S_SMALL))
+                    tx = dd.get("tx")
+                    if tx:
+                        story.append(_p(f"治療ごとの退院患者数（DPC、{tx['label']}・多い順）", S_H3))
+                        tys = tx.get("years") or []
+                        story.append(_table(["治療"] + tys + [tx["label"] if tys else "退院患者数", f"{f['pref_name']}内"],
+                                            [[x["name"]] + [f"{v:,}" if v is not None else "—" for v in x["past"]]
+                                             + [f"{x['n']:,}", f"{x['rank']}位／{x['n_pref']}"] for x in tx["rows"][:20]],
+                                            [7] + [1.2] * len(tys) + [1.3, 1.6], 1))
+                        story.append(_p("電子点数表で、ほかの手術と区分が分かれている治療だけを数える（1人の患者は主な1つの区分にだけ数える）。"
+                                        "「—」は10人未満か、その年度の点数表で分けられないもの。"
+                                        + ("多い20の治療まで。" if len(tx["rows"]) > 20 else ""), S_SMALL))
+                    story.append(_p(f"病気ごとの退院患者数（DPC、{d['label']}・疾患別手術別集計）", S_H3))
                     ys = dd.get("years") or []
                     story.append(_table(["病気（診断群分類）"] + ys + [dd["label"] if ys else "退院患者数", "主な手術の区分"],
                                         [[x["name"] + ("（悪性腫瘍）" if x["cancer"] else "")]

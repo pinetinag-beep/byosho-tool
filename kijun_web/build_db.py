@@ -737,6 +737,162 @@ def _build_hstats(con) -> int:
     return con.execute("SELECT COUNT(*) FROM hstats").fetchone()[0]
 
 
+def _short_disease(name: str) -> str:
+    """病気の名前の括弧書きを外した短い名前（「急性心筋梗塞（続発性合併症を含む。）、再発性心筋梗塞」→「急性心筋梗塞、再発性心筋梗塞」）"""
+    t = re.sub(r"（[^）]*）", "", name or "").replace("\u3000", " ").strip()
+    return re.sub(r"\s+", " ", t) or (name or "")
+
+
+def _build_dpc_keys(con) -> int:
+    """DPCで探せる項目（病気・治療・分野・まとめ）と、医療機関ごとの最新年度の退院患者数を1つの形で入れる。
+
+    dpc_item     … 項目：key（URLの dx= の値）、kind（tx＝治療、grp＝まとめ、dis＝病気、mdc＝分野の手術あり）、
+                   名前・短い名前・説明・手術の名前・検索用の文字・公表のある医療機関数・全国の合計
+    dpc_key_fac  … 医療機関×項目の退院患者数（公表された区分だけを足す。値の無い医療機関は行が無い＝0とはしない）
+    dpc_key_y    … 治療の年度ごとの退院患者数（その年度の電子点数表で、同じ手術の組が数えられる年度だけ）
+    治療（tx）は、電子点数表で手術の組だけが入る区分の件数の合計（dpc_topics.components）。
+    """
+    have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"dpc_dis", "dpc_tree", "dpc_disname", "hstats"} <= have:
+        return 0
+    y = int(con.execute("SELECT value FROM meta WHERE key = 'dpc_dis_year'").fetchone()[0])
+    tree = pd.read_sql("SELECT year, dpc6, branch, op, row, pos FROM dpc_tree", con)
+    dis = pd.read_sql("SELECT facility_id, year, dpc6, branch, n FROM dpc_dis", con)
+    dn = pd.read_sql("SELECT dpc6, name, mdc, n_fac, total FROM dpc_disname", con).set_index("dpc6")
+    rows_y = {int(yy): list(t[["dpc6", "branch", "op", "row", "pos"]].itertuples(index=False, name=None))
+              for yy, t in tree.groupby("year")}
+    items, vals, yvals, legacy = [], [], [], {}
+    last = dis[dis["year"] == y]
+    by_branch = {k: g for k, g in last.groupby(["dpc6", "branch"])}
+    by_ydb = {k: g for k, g in dis.groupby(["year", "dpc6", "branch"])}
+    # 治療。同じ手術の組が複数の病気で数えられる時は1つにまとめる（例：腹腔鏡下胆嚢摘出術は「胆嚢炎等」と「胆嚢疾患」）
+    bstems, _ = dpc_topics._branch_stems(rows_y[y])
+    nat = last.groupby(["dpc6", "branch"])["n"].sum().to_dict()
+    groups, used_labels, tx_groups = {}, set(), {}
+    for d6, stems, brs in dpc_topics.components(rows_y[y]):
+        if d6 in dn.index and any((d6, b) in by_branch for b in brs):
+            groups.setdefault(stems, []).append((d6, brs))
+    for stems, parts in groups.items():
+        parts.sort()
+        d6s = [d for d, _ in parts]
+        # 手術の並び：全国の件数のおおよその多さ（区分の件数を、その区分に入る手術の数で割って足す。並べ方だけに使う）
+        weight = {x: 0.0 for x in stems}
+        for d6, brs in parts:
+            for b in brs:
+                ss = bstems.get((d6, b), set())
+                for x in ss:
+                    weight[x] += nat.get((d6, b), 0) / len(ss)
+        ordered_units = sorted(stems, key=lambda x: (-weight[x], x))
+        all_units = {dpc_topics.op_unit(op) for dd, _b, op, _r, _p in rows_y[y] if dd in d6s}
+        ordered = dpc_topics.op_groups(ordered_units, all_units)
+        v = pd.concat([by_branch[(d6, b)] for d6, brs in parts for b in brs if (d6, b) in by_branch]
+                      ).groupby("facility_id")["n"].sum()
+        key = dpc_topics.tx_key(d6s[0], list(stems) + d6s)
+        dnames = [dn.at[d, "name"] for d in d6s]
+        disease = "、".join(_short_disease(x) for x in dnames)
+        label = dpc_topics.TX_LABELS.get(key)
+        used_labels.add(key)
+        items.append({"key": key, "kind": "tx", "name": label or dpc_topics.tx_name(ordered),
+                      "short": label or (ordered[0] + ("など" if len(ordered) > 1 else "") + f"（{disease}）"),
+                      "sub": "／".join(dnames), "ops": "\t".join(ordered), "dpc6": " ".join(d6s),
+                      "branches": " ".join(f"{d}-{'+'.join(b)}" for d, b in parts), "mdc": dn.at[d6s[0], "mdc"]})
+        vals.append(pd.DataFrame({"key": key, "facility_id": v.index, "n": v.values}))
+        for gk, *_r, gstems in dpc_topics.TX_GROUPS:
+            if set(gstems) & {dpc_topics.op_stem(u) for u in stems}:
+                tx_groups.setdefault(gk, []).append((key, v, dnames))
+        if "050070" in d6s and "経皮的カテーテル心筋焼灼術" in ordered:
+            legacy["abl"] = key
+        if "070230" in d6s and "人工関節置換術" in ordered:
+            legacy["tkr"] = key
+        # 年度ごと（同じ手術の組が、その年度の電子点数表でも、どの病気でも数えられる年度だけ）
+        for yy, rows in rows_y.items():
+            b2 = {d: dpc_topics.branches_for(rows, d, stems) for d in d6s}
+            if not all(b2.values()):
+                continue
+            dy = [by_ydb[(yy, d, x)] for d, bb in b2.items() for x in bb if (yy, d, x) in by_ydb]
+            if dy:
+                g = pd.concat(dy).groupby("facility_id")["n"].sum()
+                yvals.append(pd.DataFrame({"facility_id": g.index, "year": yy, "key": key, "n": g.values}))
+    miss = set(dpc_topics.TX_LABELS) - used_labels
+    if miss:
+        print(f"  ※ 治療の呼び名のうち、今の電子点数表の手術の組に無いもの（呼び名を見直す）: {sorted(miss)}")
+    # 病気をまたいだ治療のまとめ（帝王切開術など）
+    for gk, gname, gsub, _st in dpc_topics.TX_GROUPS:
+        parts = tx_groups.get(gk, [])
+        if not parts:
+            continue
+        v = pd.concat([pv for _k, pv, _d in parts]).groupby(level=0).sum()
+        dl = "、".join(dict.fromkeys(_short_disease(x) for _k, _v, ds in parts for x in ds))
+        items.append({"key": gk, "kind": "grp", "name": gname, "short": gname, "sub": f"{gsub}（{dl}）",
+                      "ops": "", "dpc6": " ".join(sorted({d for k2, _v, _d in parts for d in k2[1:7].split()})),
+                      "branches": "", "mdc": "12"})
+        vals.append(pd.DataFrame({"key": gk, "facility_id": v.index, "n": v.values}))
+    # 病気ごとの手術あり（区分99＝手術なし 以外の合計。97＝定義テーブルにない手術を含む）
+    sv = last[last["branch"] != "99"].groupby(["dpc6", "facility_id"], as_index=False)["n"].sum()
+    for d6, r in dn.iterrows():
+        items.append({"key": f"s{d6}", "kind": "dsurg", "name": f"{r['name']}（手術あり）",
+                      "short": f"{_short_disease(r['name'])}（手術あり）", "sub": r["name"], "ops": "", "dpc6": d6,
+                      "branches": "", "mdc": r["mdc"]})
+    vals.append(pd.DataFrame({"key": "s" + sv["dpc6"], "facility_id": sv["facility_id"], "n": sv["n"]}))
+    # まとめ（悪性腫瘍の合計・PCI）：hstats の値（dpc_topics）
+    hs = pd.read_sql("SELECT facility_id, x_cancer, x_pci, dpc_surg, " +
+                     ", ".join(f"dm{i:02d}" for i in range(1, 19)) + " FROM hstats", con)
+    grp = [("cancer", "x_cancer", "悪性腫瘍（がん）すべて", "悪性腫瘍（すべて）",
+            "悪性腫瘍の病気の退院患者数の合計（手術をしなかった患者を含む）"),
+           ("pci", "x_pci", "PCI（経皮的冠動脈インターベンション）", "PCI",
+            "急性心筋梗塞、狭心症・慢性虚血性心疾患で、経皮的冠動脈形成術・ステント留置術などの区分の退院患者")]
+    for key, col, name, short, sub in grp:
+        items.append({"key": key, "kind": "grp", "name": name, "short": short, "sub": sub, "ops": "", "dpc6": "",
+                      "branches": "", "mdc": "05" if key == "pci" else ""})
+        v = hs[["facility_id", col]].dropna()
+        vals.append(pd.DataFrame({"key": key, "facility_id": v["facility_id"], "n": v[col]}))
+    # 分野（主要診断群）ごとの手術あり、すべての分野の手術あり
+    mdc_name = {"01": "神経系疾患", "02": "眼科系疾患", "03": "耳鼻咽喉科系疾患", "04": "呼吸器系疾患", "05": "循環器系疾患",
+                "06": "消化器系疾患、肝臓・胆道・膵臓疾患", "07": "筋骨格系疾患", "08": "皮膚・皮下組織の疾患", "09": "乳房の疾患",
+                "10": "内分泌・栄養・代謝に関する疾患", "11": "腎・尿路系疾患及び男性生殖器系疾患",
+                "12": "女性生殖器系疾患及び産褥期疾患・異常妊娠分娩", "13": "血液・造血器・免疫臓器の疾患",
+                "14": "新生児疾患、先天性奇形", "15": "小児疾患", "16": "外傷・熱傷・中毒", "17": "精神疾患", "18": "その他"}
+    for m, plain in dpc_topics.MDC_PLAIN.items():
+        key = f"m{m}"
+        items.append({"key": key, "kind": "mdc", "name": f"{plain}の手術あり", "short": f"{plain}の手術あり",
+                      "sub": f"{mdc_name[m]}（MDC{m}）", "ops": "", "dpc6": "", "branches": "", "mdc": m})
+        v = hs[["facility_id", f"dm{m}"]].dropna()
+        vals.append(pd.DataFrame({"key": key, "facility_id": v["facility_id"], "n": v[f"dm{m}"]}))
+    items.append({"key": "mall", "kind": "mdc", "name": "手術あり（すべての分野）", "short": "手術あり（すべての分野）",
+                  "sub": "DPCの退院患者のうち手術をした患者", "ops": "", "dpc6": "", "branches": "", "mdc": ""})
+    v = hs[["facility_id", "dpc_surg"]].dropna()
+    vals.append(pd.DataFrame({"key": "mall", "facility_id": v["facility_id"], "n": v["dpc_surg"]}))
+    # 病気
+    tot = pd.read_sql("SELECT facility_id, dpc6, n FROM dpc_dis_tot", con)
+    for d6, r in dn.iterrows():
+        items.append({"key": d6, "kind": "dis", "name": r["name"], "short": _short_disease(r["name"]),
+                      "sub": "", "ops": "", "dpc6": d6, "branches": "", "mdc": r["mdc"]})
+    vals.append(tot.rename(columns={"dpc6": "key"})[["key", "facility_id", "n"]])
+    val = pd.concat(vals, ignore_index=True)
+    val = val[val["n"] > 0]   # 公表値が0（分野の手術あり0件など）は「無し」と同じに扱わず、そのまま除く（－は元から行が無い）
+    val["n"] = val["n"].astype(int)
+    agg = val.groupby("key").agg(n_fac=("facility_id", "nunique"), total=("n", "sum"))
+    it = pd.DataFrame(items).set_index("key").join(agg, how="inner").reset_index()
+    it["n_fac"] = it["n_fac"].astype(int)
+    it["total"] = it["total"].astype(int)
+    cset = set(pd.read_sql("SELECT dpc6 FROM dpc_disname WHERE cancer = 1", con)["dpc6"])
+    it["cancer"] = [int(k == "cancer" or any(d in cset for d in str(d6).split()))
+                    for k, d6 in it[["key", "dpc6"]].itertuples(index=False)]
+    it["search"] = [search_key(" ".join(x)) for x in
+                    it[["name", "sub", "ops"]].astype(str).itertuples(index=False, name=None)]
+    it.to_sql("dpc_item", con, index=False)
+    con.execute("CREATE UNIQUE INDEX ix_di ON dpc_item(key)")
+    val[val["key"].isin(set(it["key"]))].to_sql("dpc_key_fac", con, index=False)
+    con.execute("CREATE INDEX ix_dkf ON dpc_key_fac(key, n)")
+    con.execute("CREATE INDEX ix_dkf2 ON dpc_key_fac(facility_id)")
+    yv = pd.concat(yvals, ignore_index=True) if yvals else pd.DataFrame(columns=["facility_id", "year", "key", "n"])
+    yv.to_sql("dpc_key_y", con, index=False)
+    con.execute("CREATE INDEX ix_dky ON dpc_key_y(facility_id, year)")
+    con.executemany("INSERT OR REPLACE INTO meta VALUES (?,?)",
+                    [("dpc_legacy", " ".join(f"{k}={v}" for k, v in legacy.items()))])
+    return len(it)
+
+
 _JIS_PREFS = (
     "北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 "
     "新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 "
@@ -881,8 +1037,9 @@ def _build_dpc_disease(con) -> int:
     d = d.rename(columns={"手術": "branch", "件数": "n", "平均在院日数": "los"})
     d[["facility_id", "year", "dpc6", "branch", "n", "los"]].to_sql("dpc_dis", con, index=False)
     con.execute("CREATE INDEX ix_dd ON dpc_dis(facility_id, year)")
-    tree = pd.read_parquet(DPC_TREE).rename(columns={"年度": "year", "手術": "branch", "Kコード": "kcode", "術式名": "op"})
-    tree[["year", "dpc6", "branch", "kcode", "op"]].to_sql("dpc_tree", con, index=False)
+    tree = pd.read_parquet(DPC_TREE).rename(columns={"年度": "year", "手術": "branch", "Kコード": "kcode", "術式名": "op",
+                                                     "行": "row", "順": "pos"})
+    tree[["year", "dpc6", "branch", "kcode", "op", "row", "pos"]].to_sql("dpc_tree", con, index=False)
     con.execute("CREATE INDEX ix_dt ON dpc_tree(year, dpc6, branch)")
     y = int(d["year"].max())
     last = d[d["year"] == y]
@@ -1378,6 +1535,7 @@ def build(src: Path = SRC, out: Path = OUT) -> dict:
     n_dpc_dis_rows = _build_dpc_disease(con)
     n_gairai_rows = _build_gairai(con)
     n_hstats = _build_hstats(con)
+    n_dpc_items = _build_dpc_keys(con)
     n_kijun_rel = _build_kijun_rel(con)
     n_similar = _build_similar(con)
     n_yakkyoku = _build_yakkyoku(con)
@@ -1404,6 +1562,7 @@ def build(src: Path = SRC, out: Path = OUT) -> dict:
         "n_dpc_dis_rows": str(n_dpc_dis_rows),
         "n_gairai_rows": str(n_gairai_rows),
         "n_hstats": str(n_hstats),
+        "n_dpc_items": str(n_dpc_items),
         "n_kijun_rel": str(n_kijun_rel),
         "n_similar": str(n_similar),
         "n_yakkyoku": str(n_yakkyoku),
