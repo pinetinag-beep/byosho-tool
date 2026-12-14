@@ -23,7 +23,7 @@
         <div class="ct-region">
           <span class="ct-rname">{{ name }}</span>
           <div class="ct-checks">
-            {% for p in ps %}<label><input type="checkbox" name="pref" value="{{ p.code }}" {% if p.code in cond.prefs %}checked{% endif %}>{{ p.name }}</label>{% endfor %}
+            {% for p in ps %}<label><input type="checkbox" name="pref" value="{{ p.code }}" {% if p.code in cond.prefs %}checked{% endif %}><span>{{ p.name }}</span></label>{% endfor %}
           </div>
         </div>
         {% endfor %}
@@ -40,7 +40,7 @@
     <tr>
       <th scope="row">施設の種類</th>
       <td><div class="ct-checks">
-        {% for t in ftypes %}<label><input type="checkbox" name="ftype" value="{{ t }}" {% if t in cond.ftypes %}checked{% endif %}>{{ t }}<small>{{ "{:,}".format(type_counts.get(t, 0)) }}</small></label>{% endfor %}
+        {% for t in ftypes %}<label><input type="checkbox" name="ftype" value="{{ t }}" {% if t in cond.ftypes %}checked{% endif %}><span>{{ t }}<small>{{ "{:,}".format(type_counts.get(t, 0)) }}</small></span></label>{% endfor %}
       </div></td>
     </tr>
     <tr>
@@ -68,19 +68,19 @@
     <tr>
       <th scope="row">病床機能<small>その病床を持つ</small></th>
       <td><div class="ct-checks">
-        {% for k, col, name in h_funcs %}<label><input type="checkbox" name="fn" value="{{ k }}" {% if k in cond.funcs %}checked{% endif %}>{{ name }}<small>{{ "{:,}".format(hosp_counts.get(col, 0)) }}</small></label>{% endfor %}
+        {% for k, col, name in h_funcs %}<label{% if name|length > 10 %} class="w2"{% endif %}><input type="checkbox" name="fn" value="{{ k }}" {% if k in cond.funcs %}checked{% endif %}><span>{{ name }}<small>{{ "{:,}".format(hosp_counts.get(col, 0)) }}</small></span></label>{% endfor %}
       </div></td>
     </tr>
     <tr>
       <th scope="row">医療機器<small>1台以上ある</small></th>
       <td><div class="ct-checks">
-        {% for k, col, name in h_equip %}<label><input type="checkbox" name="eq" value="{{ k }}" {% if k in cond.eqs %}checked{% endif %}>{{ name }}<small>{{ "{:,}".format(hosp_counts.get(col, 0)) }}</small></label>{% endfor %}
+        {% for k, col, name in h_equip %}<label{% if name|length > 10 %} class="w2"{% endif %}><input type="checkbox" name="eq" value="{{ k }}" {% if k in cond.eqs %}checked{% endif %}><span>{{ name }}<small>{{ "{:,}".format(hosp_counts.get(col, 0)) }}</small></span></label>{% endfor %}
       </div></td>
     </tr>
     <tr>
       <th scope="row">救急・承認<small>病院の報告</small></th>
       <td><div class="ct-checks">
-        {% for k, col, name in h_role %}<label><input type="checkbox" name="role" value="{{ k }}" {% if k in cond.roles %}checked{% endif %}>{{ name }}<small>{{ "{:,}".format(hosp_counts.get(col, 0)) }}</small></label>{% endfor %}
+        {% for k, col, name in h_role %}<label{% if name|length > 10 %} class="w2"{% endif %}><input type="checkbox" name="role" value="{{ k }}" {% if k in cond.roles %}checked{% endif %}><span>{{ name }}<small>{{ "{:,}".format(hosp_counts.get(col, 0)) }}</small></span></label>{% endfor %}
       </div></td>
     </tr>
     <tr>
@@ -187,7 +187,7 @@
   const areaWait = document.getElementById("area-wait"), cityWait = document.getElementById("city-wait");
   let areaData = [], loadedPref = "";
   const checks = (name, list, sel) => list.map((x) =>
-    `<label><input type="checkbox" name="${name}" value="${esc(x.name)}" ${sel.includes(x.name) ? "checked" : ""}>${esc(x.name)}<small>${x.n.toLocaleString()}</small></label>`).join("");
+    `<label><input type="checkbox" name="${name}" value="${esc(x.name)}" ${sel.includes(x.name) ? "checked" : ""}><span>${esc(x.name)}<small>${x.n.toLocaleString()}</small></span></label>`).join("");
   function renderCities(sel) {
     const a = [...areaBox.querySelectorAll("input:checked")].map((i) => i.value);
     const one = a.length === 1 ? areaData.find((x) => x.name === a[0]) : null;

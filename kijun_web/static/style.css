@@ -267,7 +267,17 @@ table.ct { width: 100%; border-collapse: collapse; background: var(--card); bord
 .ct > tbody > tr > td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .ct input[type=checkbox], .ct-tools input[type=radio], .ct-tools input[type=checkbox] { accent-color: var(--brand); }
 .ct-checks { display: flex; flex-wrap: wrap; gap: 6px 18px; }
-.ct-checks label, .ct-all { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.ct-checks label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+/* トップの条件の表：チェックボックスを同じ幅の列に並べ、行が変わっても縦の位置をそろえる（長い名前は2列分＝.w2） */
+table.ct .ct-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5em, 1fr)); gap: 6px 14px; }
+table.ct .ct-region .ct-checks { grid-template-columns: repeat(auto-fill, minmax(5.2em, 1fr)); gap: 6px 6px; }
+/* 「神奈川県」など4文字の県名が途中で折れないよう、県名だけ少し小さくして1行に */
+table.ct .ct-region .ct-checks label { white-space: nowrap; font-size: .9em; gap: 4px; }
+table.ct .ct-checks label { display: flex; align-items: flex-start; white-space: normal; line-height: 1.45; }
+table.ct .ct-checks label input { flex: none; margin-top: 3px; }
+table.ct .ct-checks label.w2 { grid-column: span 2; }
+table.ct .ct-checks small { margin-left: 4px; white-space: nowrap; }
+.ct-all { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
 .ct-checks small { color: var(--ink-faint); font-size: 0.72rem; }
 .ct-all { margin-bottom: 8px; color: var(--ink-muted); font-size: 0.85rem; }
 .ct-region { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--line); }
@@ -335,6 +345,10 @@ mark { background: var(--mark); color: inherit; padding: 0; border-radius: 2px; 
   .ct > tbody > tr > th small { display: inline; margin-left: 8px; }
   .ct > tbody > tr > td { padding: 10px 12px; }
   .ct-region { grid-template-columns: 1fr; gap: 2px; }
+  table.ct .ct-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  table.ct .ct-region .ct-checks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  table.ct .ct-checks label.w2 { grid-column: 1 / -1; }
+  .add-cols form fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ct-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
   .ct-items.full .ct-grid, .ct-items.finding .ct-grid, .ct-grid-wide { grid-template-columns: 1fr; }
   .ct-bar .btn { padding: 9px 14px; }
@@ -639,10 +653,11 @@ table.mix tr.idle td { color: var(--ink-muted); }
 .add-cols-edit { margin-left: 10px; font-weight: 400; font-size: .85em; text-decoration: underline; }
 .add-cols[open] .add-cols-edit { display: none; }
 .add-cols form { padding: 0 14px 12px; }
-.add-cols fieldset { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.add-cols fieldset { border: 0; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5em, 1fr)); gap: 4px 14px; }
+.add-cols fieldset.add-kijun { display: block; }
 .add-cols legend { width: 100%; font-size: .8em; font-weight: 700; color: var(--ink-muted); padding: 0; margin-bottom: 2px; }
-.add-cols label { display: inline-flex; align-items: center; gap: 4px; font-size: .9em; max-width: 100%; }
-.add-cols label input { flex: none; }
+.add-cols label { display: flex; align-items: flex-start; gap: 4px; font-size: .9em; line-height: 1.45; }
+.add-cols label input { flex: none; margin-top: 3px; }
 .add-cols-foot { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 
 /* 届出項目の「届け出ていない」 */
