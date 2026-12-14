@@ -1039,9 +1039,13 @@ def _build_dpc(con) -> int:
     h = h.rename(columns={"年度": "year", "告示番号": "kokuji", "施設名": "dpc_name",
                           "病院類型": "dpc_type", "DPC算定病床数": "dpc_beds"})
     h = h[["facility_id", "code", "year", "kokuji", "dpc_name", "dpc_type", "dpc_beds"]]
+    # 年度の途中で合併・移転した病院は、同じ告示番号が2行ある（合併の前の月の行と後の月の行。施設概要表の
+    # 「合併分割医療機関の取扱い」）。足すとその告示番号の1年分になるので、件数は合計する（病気ごとの件数と同じ。
+    # 「－」は公表された方だけの合計）
     if DPC_PROC.exists():
         p = pd.read_parquet(DPC_PROC, columns=["年度", "告示番号"] + DPC_PROC_COLS)
-        p = p.drop_duplicates(["年度", "告示番号"]).rename(columns={"年度": "year", "告示番号": "kokuji"})
+        p = p.groupby(["年度", "告示番号"], as_index=False)[DPC_PROC_COLS].sum(min_count=1)
+        p = p.rename(columns={"年度": "year", "告示番号": "kokuji"})
         h = h.merge(p, on=["year", "kokuji"], how="left")
     h.to_sql("dpc_hosp", con, index=False)
     con.execute("CREATE INDEX ix_dh ON dpc_hosp(facility_id, year)")
@@ -1050,6 +1054,7 @@ def _build_dpc(con) -> int:
         c = pd.read_parquet(DPC_MDC)
         c = c[c["手術有無"].isin(["有り", "無し"])]
         mdcs = [f"MDC{i:02d}" for i in range(1, 19)]
+        c = c.groupby(["年度", "告示番号", "手術有無"], as_index=False)[mdcs].sum(min_count=1)
         c = c.melt(id_vars=["年度", "告示番号", "手術有無"], value_vars=mdcs, var_name="mdc", value_name="n")
         c = c.pivot_table(index=["年度", "告示番号", "mdc"], columns="手術有無", values="n",
                           aggfunc="first", dropna=False).reset_index()

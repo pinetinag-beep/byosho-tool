@@ -39,7 +39,8 @@ BUREAU_OF_PREF = {p: (b, title, BASE + path) for b, title, path, prefs in BUREAU
 # 厚生労働省のデータ（病院ページの病床機能報告・DPC・外来機能報告）
 MHLW_URLS = {
     "病床機能報告": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000055891.html",
-    "DPC": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000049343.html",
+    # 退院患者調査の結果は令和3年度分から中医協のDPC評価分科会のページに載る（旧ページ 0000049343.html は令和2年度分まで）
+    "DPC": "https://www.mhlw.go.jp/stf/shingi/shingi-chuo_128164.html",
     "DPC電子点数表": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000198757_00008.html",
     "外来機能報告": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/open_data_00021.html",
     "医療情報ネット": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/newpage_43373.html",

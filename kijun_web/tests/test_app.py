@@ -1360,6 +1360,31 @@ def test_dpc_disease_parquet_has_no_duplicates_and_transfusion_column():
     assert (nt["手術"] == "97").all() and (nt["件数_輸血以外"] <= nt["件数"]).all()
 
 
+def test_dpc_merged_hospitals_add_up():
+    """年度の途中で合併・移転した病院は同じ告示番号が2行ある（合併の前の月と後の月）。退院患者数・分野ごとの件数も
+    病気ごとの件数と同じく合計するので、どの病院・年度でも病気ごと・分野ごとの合計が退院患者数を超えない。"""
+    import pandas as pd
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    p = pd.read_parquet(root / "dpc_procedure_stats.parquet", columns=["年度", "告示番号", "件数_総数"])
+    dup = p[p.duplicated(["年度", "告示番号"], keep=False)]
+    assert len(dup) >= 2   # 令和6年度の大阪警察病院・北光記念病院→カレス記念病院など
+    con = _db()
+    want = dup.groupby(["年度", "告示番号"])["件数_総数"].sum()
+    got = {(y, k): n for y, k, n in con.execute("SELECT year, kokuji, 件数_総数 FROM dpc_hosp")}
+    checked = [(y, k) for (y, k) in want.index if (y, k) in got]
+    assert checked
+    for y, k in checked:
+        assert got[(y, k)] == want[(y, k)], (y, k)
+    over = con.execute("""SELECT COUNT(*) FROM dpc_hosp h JOIN (SELECT facility_id, year, SUM(n) s FROM dpc_dis GROUP BY 1, 2) d
+                          USING (facility_id, year) WHERE d.s > h.件数_総数""").fetchone()[0]
+    assert over == 0
+    over = con.execute("""SELECT COUNT(*) FROM dpc_hosp h JOIN (SELECT facility_id, year,
+                          SUM(COALESCE(n_surg, 0) + COALESCE(n_nosurg, 0)) s FROM dpc_mdc GROUP BY 1, 2) m
+                          USING (facility_id, year) WHERE m.s > h.件数_総数""").fetchone()[0]
+    assert over == 0
+
+
 def test_dpc_surgery_excludes_transfusion_only():
     """病気の「手術あり」は区分01〜と区分97のうち輸血以外の件数の合計（輸血だけの入院は手術なし。①⑧の定義）。"""
     con = _db()

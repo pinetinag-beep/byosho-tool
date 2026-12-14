@@ -30,7 +30,7 @@ SOURCES = [
     {
         "title": "DPC導入の影響評価に係る調査（令和6年度以降は「DPCの評価・検証等に係る調査」）「退院患者調査」",
         "publisher": "厚生労働省",
-        "url": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000049343.html",
+        "url": "https://www.mhlw.go.jp/stf/shingi/shingi-chuo_128164.html",
         "period": "令和4〜6年度",
     },
     {
