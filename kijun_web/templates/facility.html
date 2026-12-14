@@ -229,7 +229,7 @@
 {% if dd.tx %}{% set tx = dd.tx %}
 <h3 id="dpc-tx">治療ごとの退院患者数<small class="h-sub">{{ tx.label }}・多い順　<a href="/guide/dpc#disease">数え方</a></small></h3>
 <div class="table-wrap"><table class="near dpc-tx" data-fold="10" data-ga-sec="facility_dpc_treatment">
-  <thead><tr><th>治療</th>{% for yl in tx.years %}<th class="num muted past">{{ yl }}</th>{% endfor %}<th class="num">{% if tx.years %}{{ tx.label }}{% else %}退院患者数{% endif %}</th><th class="num">{{ f.pref_name }}内</th></tr></thead>
+  <thead><tr><th>治療</th>{% for yl in tx.years %}<th class="num muted past">{{ yl }}<small class="per">{{ tx.year_periods[loop.index0]|replace("〜", "〜<wbr>")|safe }}</small></th>{% endfor %}<th class="num">{% if tx.years %}{{ tx.label }}<small class="per">{{ tx.period|replace("〜", "〜<wbr>")|safe }}</small>{% else %}件数{% endif %}</th><th class="num">{{ f.pref_name }}内</th></tr></thead>
   <tbody>{% for x in tx.rows %}<tr>
     <td><b>{{ x.name }}</b><span class="dd-sub">{{ x.sub }}</span></td>
     {% for v in x.past %}<td class="num muted past">{{ "{:,}".format(v) if v is not none else '—' }}</td>{% endfor %}
@@ -237,19 +237,19 @@
     <td class="num nowrap"><a href="{{ x.href }}" title="{{ f.pref_name }}でこの治療の多い病院を見る">{{ x.rank }}位<span class="muted">／{{ x.n_pref }}</span></a></td>
   </tr>{% endfor %}</tbody>
 </table></div>
-<p class="note small">電子点数表で、ほかの手術と区分が分かれている治療だけを数えています（1人の患者は主な1つの区分にだけ数えます）。「—」は10人未満か、その年度の点数表で分けられないものです。順位を押すと、{{ f.pref_name }}の病院をこの治療の多い順に並べます。</p>
+<p class="note small">電子点数表で、ほかの手術と区分が分かれている治療だけを数えています（1回の入院は主な1つの区分にだけ数えます）。「—」は10件未満か、その年度の点数表で分けられないものです。順位を押すと、{{ f.pref_name }}の病院をこの治療の多い順に並べます。</p>
 {% endif %}
-<h3 id="dpc-dis">病気ごとの退院患者数<small class="h-sub">{{ dd.label }}{% if dd.n_cancer %}・悪性腫瘍 計{{ "{:,}".format(dd.n_cancer) }}人{% endif %}</small></h3>
+<h3 id="dpc-dis">病気ごとの退院患者数<small class="h-sub">{{ dd.label }}{% if dd.n_cancer %}・悪性腫瘍 計{{ "{:,}".format(dd.n_cancer) }}件{% endif %}{% if dd.n_tumor %}・良性も含む腫瘍 計{{ "{:,}".format(dd.n_tumor) }}件{% endif %}</small></h3>
 <div class="table-wrap"><table class="near dpc-dis" data-fold="10" data-ga-sec="facility_dpc_disease">
-  <thead><tr><th>病気（診断群分類）</th>{% for yl in dd.years %}<th class="num muted">{{ yl }}</th>{% endfor %}<th class="num">{% if dd.years %}{{ dd.label }}{% else %}退院患者数{% endif %}</th><th class="dd-surg">主な手術の区分{% if dd.years %}（{{ dd.label }}）{% endif %}</th></tr></thead>
+  <thead><tr><th>病気（診断群分類）</th>{% for yl in dd.years %}<th class="num muted past">{{ yl }}<small class="per">{{ dd.year_periods[loop.index0]|replace("〜", "〜<wbr>")|safe }}</small></th>{% endfor %}<th class="num">{% if dd.years %}{{ dd.label }}<small class="per">{{ dd.period|replace("〜", "〜<wbr>")|safe }}</small>{% else %}件数{% endif %}</th><th class="dd-surg">主な手術の区分{% if dd.years %}（{{ dd.label }}）{% endif %}</th></tr></thead>
   <tbody>{% for x in dd.rows %}<tr>
-    <td><a href="/search?{{ {'pref': f.pref_code, 'ftype': '病院', 'dxs': x.dpc6, 'sort': 'dx' ~ x.dpc6, 'order': 'desc'}|urlencode }}">{{ x.name }}</a>{% if x.cancer %} <span class="tag">悪性腫瘍</span>{% endif %}{% if x.surg %}<span class="dd-surg-sp">{% for s in x.surg %}{{ s.label }} {{ "{:,}".format(s.n) }}{% if not loop.last %}、{% endif %}{% endfor %}</span>{% endif %}</td>
-    {% for v in x.past %}<td class="num muted">{{ "{:,}".format(v) if v is not none else '—' }}</td>{% endfor %}
+    <td><a href="/search?{{ {'pref': f.pref_code, 'ftype': '病院', 'dxs': x.dpc6, 'sort': 'dx' ~ x.dpc6, 'order': 'desc'}|urlencode }}">{{ x.name }}</a>{% if x.cancer == 1 %} <span class="tag">悪性腫瘍</span>{% elif x.cancer == 2 %} <span class="tag" title="がんと良性の腫瘍をまとめた分類">良性を含む腫瘍</span>{% endif %}{% if x.surg %}<span class="dd-surg-sp">{% for s in x.surg %}{{ s.label }} {{ "{:,}".format(s.n) }}{% if not loop.last %}、{% endif %}{% endfor %}</span>{% endif %}</td>
+    {% for v in x.past %}<td class="num muted past">{{ "{:,}".format(v) if v is not none else '—' }}</td>{% endfor %}
     <td class="num"><b>{{ "{:,}".format(x.total) }}</b></td>
     <td class="small dd-surg">{% for s in x.surg %}{{ s.label }} {{ "{:,}".format(s.n) }}{% if not loop.last %}、{% endif %}{% else %}—{% endfor %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
-<p class="note small">10件未満の区分は公表されないため含みません。1人の患者は、行った手術のうち主な1つの区分にだけ数えます。{% if dd.years %}前の年度は、診断群分類の改定で病気の名前が変わったものは「—」にしています。{% endif %}</p>
+<p class="note small">件数は退院ごと（同じ人が何度も入院すると、その回数だけ数えます）で、1回の入院は行った手術のうち主な1つの区分にだけ数えます。10件未満の区分は公表されないため含みません。「そのほかの手術」は輸血だけの入院を除いた件数です。DPCの対象外の病棟（回復期リハビリテーション病棟など）との間で移った入院や、在院日数1日以下の入院は含まれません（<a href="/guide/dpc#exclude">集計の対象</a>）。{% if dd.years %}前の年度は、診断群分類の改定で病気の名前が変わったものは「—」にしています。{% endif %}</p>
 {% endif %}
 {% if sim_has.dpc %}<p class="sim-next" data-ga-sec="facility_similar_inline"><a href="#similar" data-simgo="dpc">診療実績が似ている医療機関 ›</a></p>{% endif %}
 {% if d.trend|length > 1 %}

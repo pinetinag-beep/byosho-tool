@@ -1,7 +1,7 @@
-{#- DPCの病気・治療を選ぶ欄。dpc_mode="filter"（トップ：dx＝その人数の多い順に並べる。人数を入れるとそれ以上に絞り込む）
+{#- DPCの病気・治療を選ぶ欄。dpc_mode="filter"（トップ：dx＝その件数の多い順に並べる。件数を入れるとそれ以上に絞り込む）
     ／"col"（検索結果の「列を追加する」：dxs＝列を出すだけ）。dpc_chips＝今の選択（{key, head, min}） -#}
 <div class="add-dpc" data-mode="{{ dpc_mode }}">
-  <div class="add-kijun-chips add-dpc-chips">{% for x in dpc_chips %}<span class="chip" data-key="{{ x.key }}">{{ x.head }}{% if dpc_mode == "filter" %}<input type="hidden" name="dx" value="{{ x.key }}"><input type="number" class="dpc-min" name="dxn{{ x.key }}" min="1" step="1" inputmode="numeric" value="{{ fmt_num(x.min) if x.min and x.min > 1 else '' }}" placeholder="—" aria-label="{{ x.head }}の人数の下限（空欄なら絞り込まない）"><em>人以上</em>{% else %}<input type="hidden" name="dxs" value="{{ x.key }}">{% endif %}<button type="button" class="chip-x" aria-label="{{ x.head }}を外す">×</button></span>{% endfor %}</div>
+  <div class="add-kijun-chips add-dpc-chips">{% for x in dpc_chips %}<span class="chip" data-key="{{ x.key }}">{{ x.head }}{% if dpc_mode == "filter" %}<input type="hidden" name="dx" value="{{ x.key }}"><input type="number" class="dpc-min" name="dxn{{ x.key }}" min="1" step="1" inputmode="numeric" value="{{ fmt_num(x.min) if x.min and x.min > 1 else '' }}" placeholder="—" aria-label="{{ x.head }}の件数の下限（空欄なら絞り込まない）"><em>件以上</em>{% else %}<input type="hidden" name="dxs" value="{{ x.key }}">{% endif %}<button type="button" class="chip-x" aria-label="{{ x.head }}を外す">×</button></span>{% endfor %}</div>
   <div class="dpc-kids"></div>
   <div class="add-kijun-in">
     <input type="search" class="add-dpc-q" placeholder="病気・治療の名前（例：PCI、胃がん、人工関節、白内障）" autocomplete="off" role="combobox" aria-expanded="false">
@@ -51,7 +51,7 @@
       const el = document.createElement("span");
       el.className = "chip"; el.dataset.key = x.key;
       el.innerHTML = esc(x.head) + (filter
-        ? `<input type="hidden" name="dx" value="${esc(x.key)}"><input type="number" class="dpc-min" name="dxn${esc(x.key)}" min="1" step="1" inputmode="numeric" placeholder="—" aria-label="人数の下限（空欄なら絞り込まない）"><em>人以上</em>`
+        ? `<input type="hidden" name="dx" value="${esc(x.key)}"><input type="number" class="dpc-min" name="dxn${esc(x.key)}" min="1" step="1" inputmode="numeric" placeholder="—" aria-label="件数の下限（空欄なら絞り込まない）"><em>件以上</em>`
         : `<input type="hidden" name="dxs" value="${esc(x.key)}">`) + `<button type="button" class="chip-x" aria-label="外す">×</button>`;
       chips.appendChild(el);
       box.dispatchEvent(new Event("change", {bubbles: true}));

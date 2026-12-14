@@ -740,6 +740,16 @@ input[type=search] {
 .add-dpc .sx-suggest li.none:first-child { font-size: 0.78rem; }
 .add-dpc .chip { white-space: normal; }
 table.dpc-dis td.small { color: var(--ink-muted); }
+/* 検索結果の表の上：選んだ病気・治療の数え方（何を数えた件数か） */
+.dpc-def { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 12px 0; color: var(--ink-muted); line-height: 1.7; }
+.dpc-def p { margin: 0; }
+.dpc-def ul { margin: 6px 0; padding-left: 1.2em; }
+.dpc-def li b { color: var(--ink); }
+.dpc-def-more { display: inline; }
+.dpc-def-more summary { display: inline; cursor: pointer; color: var(--brand-dark); }
+/* 年度の見出しの下の集計期間（令和6年度は6月〜翌5月で、前の年度と期間が違う） */
+table.dpc-tx th small.per, table.dpc-dis th small.per { display: block; font-weight: 400; font-size: 0.7rem; color: var(--ink-muted); white-space: nowrap; }
+@media (max-width: 640px) { table.dpc-tx th small.per, table.dpc-dis th small.per { white-space: normal; word-break: keep-all; } }
 /* スマホでは「主な手術の区分」を病気の名前の下に出す（右に隠れた列のせいで行が縦に伸びないように） */
 .dd-surg-sp { display: none; }
 @media (max-width: 640px) {
@@ -1067,7 +1077,7 @@ table.dpc-tx td:first-child { min-width: 14em; }
 .add-dpc .sx-suggest li a .ct { flex: none; margin-left: auto; white-space: nowrap; }
 /* スマホでは前の年度の列を隠し、最新の年度と県内の順位を見えるように */
 @media (max-width: 640px) {
-  table.dpc-tx .past { display: none; }
+  table.dpc-tx .past, table.dpc-dis .past { display: none; }
   table.dpc-tx td:first-child { min-width: 0; }
 }
 .add-dpc .sx-suggest li a { width: 100%; box-sizing: border-box; }

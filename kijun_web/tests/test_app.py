@@ -1240,9 +1240,9 @@ def test_dpc_area_condition_and_old_urls():
     assert n > 0
     for url in ("/search?pref=13&dm05=500", "/search?pref=13&dx=m05:500", "/search?pref=13&dx=m05&dxnm05=500"):
         html = _get(url)
-        assert "心臓・血管の手術あり 500人以上" in html and f"{n:,} 件" in html, url
+        assert "心臓・血管の手術あり 500件以上" in html and f"{n:,} 件" in html, url
     csv_text = client.get("/search.csv?pref=13&dm05=500").text
-    assert "心臓・血管の手術あり（DPC退院患者数・人）" in csv_text and len(csv_text.strip().splitlines()) >= n + 1
+    assert "心臓・血管の手術あり（DPC退院患者数・件）" in csv_text and len(csv_text.strip().splitlines()) >= n + 1
     top = _get("/?pref=13&dm05=500")
     assert 'name="dxnm05" min="1" step="1" inputmode="numeric" value="500"' in top
     # 近森病院の値はDPCの最新年度の「循環器系疾患・手術あり」の退院患者数と同じ
@@ -1259,8 +1259,8 @@ def test_dpc_old_params_map_to_new_keys():
     legacy = dict(x.split("=", 1) for x in con.execute("SELECT value FROM meta WHERE key = 'dpc_legacy'").fetchone()[0].split())
     assert set(legacy) == {"abl", "tkr"}
     assert all(con.execute("SELECT 1 FROM dpc_item WHERE key = ?", (k,)).fetchone() for k in legacy.values())
-    assert "PCI 100人以上" in _get("/search?pref=13&xpci=100")
-    assert "手術あり（すべての分野） 1,000人以上" in _get("/search?pref=13&dsurg=1000")
+    assert "PCI 100件以上" in _get("/search?pref=13&xpci=100")
+    assert "手術あり（すべての分野） 1,000件以上" in _get("/search?pref=13&dsurg=1000")
     r = client.get("/search?pref=39&add=xpci&sort=x_pci&order=desc").text
     top = con.execute("""SELECT f.name FROM dpc_key_fac k JOIN facilities f ON f.id = k.facility_id
                          WHERE k.key = 'pci' AND f.pref_code = '39' ORDER BY k.n DESC LIMIT 1""").fetchone()[0]
@@ -1293,7 +1293,7 @@ def test_dpc_area_children():
     keys = [x["key"] for x in kids]
     assert {"s020110", "s020220", "s020200", "s020230"} <= set(keys) and keys[0] == "s020110"
     assert all(k.startswith(("s02", "t02")) for k in keys) and any(k.startswith("t") for k in keys)
-    assert any(x["label"] == "黄斑、後極変性（加齢黄斑変性など）" for x in kids)
+    assert any(x["label"] == "黄斑、後極変性（黄斑円孔など）" for x in kids)
     assert client.get("/dpc/children.json?key=020110").json() == []
     assert client.get("/dpc/children.json?key=mall").json() == []
 
@@ -1321,17 +1321,18 @@ def test_dpc_search_sorts_by_chosen_item_and_csv():
     n = con.execute("""SELECT COUNT(*) FROM dpc_key_fac k JOIN facilities f ON f.id = k.facility_id
                        WHERE k.key = '060020' AND k.n >= 100 AND f.pref_code = '13'""").fetchone()[0]
     r = client.get("/search?pref=13&dx=060020:100")
-    assert r.status_code == 200 and f"{n:,} 件" in r.text and "胃の悪性腫瘍 100人以上" in r.text
+    assert r.status_code == 200 and f"{n:,} 件" in r.text and "胃の悪性腫瘍 100件以上" in r.text
     # 条件で選ぶと、何もしなくてもその人数の多い順に並ぶ
     r = client.get("/search?pref=39&ftype=" + quote("病院") + "&dx=050030")
     top = con.execute("""SELECT f.name FROM dpc_key_fac k JOIN facilities f ON f.id = k.facility_id
                          WHERE k.key = '050030' AND f.pref_code = '39' ORDER BY k.n DESC LIMIT 1""").fetchone()[0]
     assert re.search(r'<td><a href="/facility/\d+">([^<]+)</a>', r.text).group(1) == top
-    # 選んだ治療に入る手術（電子点数表）を結果の下に出す
+    # 選んだ治療に入る手術（電子点数表）を結果の表の上に出す
     r = client.get("/search?pref=13&dx=t0500702f93").text
-    assert "選んだ治療に含まれる手術" in r and "経皮的カテーテル心筋焼灼術" in r
+    assert "電子点数表で次の手術だけが入る区分の合計" in r and "経皮的カテーテル心筋焼灼術" in r
+    assert r.index('class="dpc-def') < r.index('<table class="results"')
     csv = client.get("/search.csv?pref=13&dx=060020:100&dxs=pci").text
-    assert "胃の悪性腫瘍（DPC退院患者数・人）" in csv and "PCI（DPC退院患者数・人）" in csv
+    assert "胃の悪性腫瘍（DPC退院患者数・件）" in csv and "PCI（DPC退院患者数・件）" in csv
     assert "診断群分類（DPC）電子点数表" in csv
 
 
@@ -1346,3 +1347,67 @@ def test_dpc_treatments_on_facility_page():
     assert f'dx=t0500702f93">{rank}位' in r or f'dx=t0500702f93" title' in r
     assert "悪性腫瘍・主な手術の年度ごとの推移" not in r
     assert client.get("/facility/390110406.pdf").status_code == 200
+
+
+def test_dpc_disease_parquet_has_no_duplicates_and_transfusion_column():
+    """疾患別手術別集計：同じ年度・告示番号・病気・手術の区分は1行（年度の途中で合併・移転した病院は合計）。
+    「97（輸血以外の再掲）」は区分97の内数なので97の件数を超えない。"""
+    import pandas as pd
+    from pathlib import Path
+    d = pd.read_parquet(Path(__file__).resolve().parents[2] / "dpc_disease_cache.parquet")
+    assert not d.duplicated(["年度", "告示番号", "dpc6", "手術"]).any()
+    nt = d[d["件数_輸血以外"].notna()]
+    assert (nt["手術"] == "97").all() and (nt["件数_輸血以外"] <= nt["件数"]).all()
+
+
+def test_dpc_surgery_excludes_transfusion_only():
+    """病気の「手術あり」は区分01〜と区分97のうち輸血以外の件数の合計（輸血だけの入院は手術なし。①⑧の定義）。"""
+    con = _db()
+    dy = con.execute("SELECT MAX(year) FROM dpc_dis").fetchone()[0]
+    for d6 in ("130010", "050130", "060020"):
+        rows = con.execute("""SELECT facility_id, SUM(n_nt) FROM dpc_dis WHERE year = ? AND dpc6 = ? AND branch != '99'
+                              AND n_nt IS NOT NULL GROUP BY facility_id HAVING SUM(n_nt) > 0""", (dy, d6)).fetchall()
+        assert rows
+        got = dict(con.execute("SELECT facility_id, n FROM dpc_key_fac WHERE key = ?", ("s" + d6,)).fetchall())
+        assert {f: n for f, n in rows} == got, d6
+    # 白血病は輸血の多い病気：輸血だけの入院を含めると手術ありが何倍にもなる
+    s = con.execute("SELECT SUM(n) FROM dpc_dis WHERE year = ? AND dpc6 = '130010' AND branch = '97'", (dy,)).fetchone()[0]
+    nt = con.execute("SELECT SUM(n_nt) FROM dpc_dis WHERE year = ? AND dpc6 = '130010' AND branch = '97'", (dy,)).fetchone()[0] or 0
+    assert s > 5 * nt
+
+
+def test_dpc_cancer_and_tumor_totals():
+    """悪性腫瘍（がん）の合計に黒色腫を含め、良性も含む腫瘍（膵臓・腎・膀胱・脳など）は別の合計にする。"""
+    con = _db()
+    cancer = dict(con.execute("SELECT dpc6, cancer FROM dpc_disname").fetchall())
+    assert cancer["080005"] == 1 and cancer["060020"] == 1
+    assert {cancer[d] for d in ("010010", "06007x", "11001x", "110070")} == {2}
+    assert cancer.get("050130") == 0
+    items = {r[0]: r[1] for r in con.execute("SELECT key, dpc6 FROM dpc_item WHERE kind = 'grp'")}
+    assert "080005" in items["cancer"].split() and "06007x" in items["tumor"].split()
+    assert not set(items["cancer"].split()) & set(items["tumor"].split())
+    r = client.get("/facility/390110406").text
+    assert "悪性腫瘍 計" in r and "良性も含む腫瘍 計" in r and "良性を含む腫瘍</span>" in r
+
+
+def test_dpc_suggest_common_cancer_names():
+    """ふだんの呼び方（膵臓がん・すい臓がん・肝臓がん・腎臓がん・メラノーマ・大腸がん）でも病気が見つかる。"""
+    def keys(q):
+        return [x["key"] for x in client.get("/dpc/suggest.json?q=" + quote(q)).json()]
+    for q, d6 in (("膵臓がん", "06007x"), ("すい臓がん", "06007x"), ("肝臓がん", "060050"),
+                  ("腎臓がん", "11001x"), ("メラノーマ", "080005"), ("大腸がん", "060035")):
+        k = keys(q)
+        assert d6 in k, (q, k[:8])
+    # がん全体の合計は「がん」で一番上に出る
+    assert keys("がん")[0] == "cancer"
+
+
+def test_dpc_facility_tables_show_period_and_treatment_names():
+    """病院ページの病気・治療の表：年度の見出しに集計期間（令和6年度は6月〜翌5月）、単位は件。
+    病気ごとの表の手術の区分は、治療ごとの表と同じ名前（電子点数表の1つ目の手術の名前ではない）。"""
+    r = client.get("/facility/390110406").text
+    dis = r[r.index('id="dpc-dis"'):]
+    dis = dis[:dis.index("</table>")]
+    assert "24年6月〜" in dis and "23年4月〜" in dis
+    assert "胆管結石・胆管炎の内視鏡治療" in dis and "限局性腹腔膿瘍手術" not in dis
+    assert "1回の入院" in r and "輸血だけの入院を除いた" in r

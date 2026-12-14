@@ -9,11 +9,13 @@
 
 列（1行＝年度×告示番号×診断群分類の上6桁）:
   件数_総計       … 公表された区分（10件以上）の件数の合計
-  件数_手術有     … そのうち区分99（手術なし）以外の合計
-  件数_手術なし   … 区分99
-  在院日数_総計 / 在院日数_手術有 … 公表された区分の平均在院日数を件数で重み付けした平均
-  在院日数_手術なし … 区分99の平均在院日数
-「－」（10件未満と0件）の区分は含まないので、件数は「公表された分の合計」。
+  件数_手術有     … そのうち区分99（手術なし）以外の合計。区分97（定義テーブルにない手術）は
+                     「97（輸血以外の再掲）」＝輸血（K920・K920-2・K923）だけの入院を除いた件数
+                     （厚生労働省のMDC別の集計と同じく、輸血だけの入院は手術なしと数える）
+  件数_手術なし   … 区分99＋区分97のうち輸血だけの入院（97 − 97（輸血以外））
+  在院日数_総計 / 在院日数_手術有 / 在院日数_手術なし … 平均在院日数を件数で重み付けした平均
+「－」（10件未満と0件）の区分は含まないので、件数は「公表された分の合計」。区分97が公表されていて
+「97（輸血以外の再掲）」が「－」の時は、その97の件数は総計にだけ入る（手術有・手術なしに分けられない）。
 
 使い方:
   python build_dpc_surgery_detail.py
@@ -37,14 +39,23 @@ def build() -> pd.DataFrame:
     d["手術"] = d["手術"].astype(str)
     d["_p"] = d["件数"] * d["平均在院日数"]
     key = ["年度", "告示番号", "dpc6"]
+    # 手術あり・なしに分ける：01〜の区分は手術あり、99は手術なし、97は「輸血以外」を手術あり・残りを手術なし
+    nt = d["件数_輸血以外"].astype("float64")
+    pnt = nt * d["平均在院日数_輸血以外"]
+    is97, is99 = d["手術"] == "97", d["手術"] == "99"
+    d["_ns"] = d["件数"].where(~is97 & ~is99, nt.where(is97)).where(~is99)
+    d["_ps"] = d["_p"].where(~is97 & ~is99, pnt.where(is97)).where(~is99)
+    d["_nn"] = d["件数"].where(is99, (d["件数"] - nt).where(is97))
+    d["_pn"] = d["_p"].where(is99, (d["_p"] - pnt).where(is97))
 
-    def agg(x: pd.DataFrame, suffix: str) -> pd.DataFrame:
-        g = x.groupby(key).agg(n=("件数", "sum"), p=("_p", "sum"))
-        return pd.DataFrame({f"件数_{suffix}": g["n"], f"在院日数_{suffix}": g["p"] / g["n"]})
+    def agg(n: str, p: str, suffix: str) -> pd.DataFrame:
+        x = d.dropna(subset=[n])
+        g = x.groupby(key).agg(n=(n, "sum"), p=(p, "sum"))
+        return pd.DataFrame({f"件数_{suffix}": g["n"], f"在院日数_{suffix}": (g["p"] / g["n"]).where(g["n"] > 0)})
 
-    out = agg(d, "総計")
-    out = out.join(agg(d[d["手術"] != "99"], "手術有"), how="left")
-    out = out.join(agg(d[d["手術"] == "99"], "手術なし"), how="left")
+    out = agg("件数", "_p", "総計")
+    out = out.join(agg("_ns", "_ps", "手術有"), how="left")
+    out = out.join(agg("_nn", "_pn", "手術なし"), how="left")
     out = out.reset_index()
 
     names = d.drop_duplicates(["年度", "dpc6"])[["年度", "dpc6", "疾患名"]]

@@ -307,21 +307,27 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
                     if tx:
                         story.append(_p(f"治療ごとの退院患者数（DPC、{tx['label']}・多い順）", S_H3))
                         tys = tx.get("years") or []
-                        story.append(_table(["治療"] + tys + [tx["label"] if tys else "退院患者数", f"{f['pref_name']}内"],
+                        tps = tx.get("year_periods") or [""] * len(tys)
+                        story.append(_table(["治療"] + [f"{a}\n{b}" for a, b in zip(tys, tps)]
+                                            + [f"{tx['label']}\n{tx.get('period', '')}" if tys else "件数", f"{f['pref_name']}内"],
                                             [[x["name"]] + [f"{v:,}" if v is not None else "—" for v in x["past"]]
                                              + [f"{x['n']:,}", f"{x['rank']}位／{x['n_pref']}"] for x in tx["rows"][:20]],
-                                            [7] + [1.2] * len(tys) + [1.3, 1.6], 1))
-                        story.append(_p("電子点数表で、ほかの手術と区分が分かれている治療だけを数える（1人の患者は主な1つの区分にだけ数える）。"
-                                        "「—」は10人未満か、その年度の点数表で分けられないもの。"
+                                            [7] + [1.6] * len(tys) + [1.6, 1.6], 1))
+                        story.append(_p("電子点数表で、ほかの手術と区分が分かれている治療だけを数える（1回の入院は主な1つの区分にだけ数える）。"
+                                        "「—」は10件未満か、その年度の点数表で分けられないもの。"
                                         + ("多い20の治療まで。" if len(tx["rows"]) > 20 else ""), S_SMALL))
                     story.append(_p(f"病気ごとの退院患者数（DPC、{d['label']}・疾患別手術別集計）", S_H3))
                     ys = dd.get("years") or []
-                    story.append(_table(["病気（診断群分類）"] + ys + [dd["label"] if ys else "退院患者数", "主な手術の区分"],
-                                        [[x["name"] + ("（悪性腫瘍）" if x["cancer"] else "")]
+                    yps = dd.get("year_periods") or [""] * len(ys)
+                    story.append(_table(["病気（診断群分類）"] + [f"{a}\n{b}" for a, b in zip(ys, yps)]
+                                        + [f"{dd['label']}\n{dd.get('period', '')}" if ys else "件数", "主な手術の区分"],
+                                        [[x["name"] + {1: "（悪性腫瘍）", 2: "（良性を含む腫瘍）"}.get(x["cancer"], "")]
                                          + [f"{v:,}" if v is not None else "—" for v in x.get("past", [])]
                                          + [f"{x['total']:,}", "、".join(f"{s['label']} {s['n']:,}" for s in x["surg"]) or "—"]
-                                         for x in dd["rows"][:30]], [5] + [1.2] * len(ys) + [1.3, 5]))
-                    story.append(_p("10件未満の区分は公表されないため含まない。1人の患者は、行った手術のうち主な1つの区分にだけ数える。"
+                                         for x in dd["rows"][:30]], [5] + [1.6] * len(ys) + [1.6, 5]))
+                    story.append(_p("件数は退院ごと（同じ人が何度も入院すると、その回数だけ数える）で、1回の入院は行った手術のうち"
+                                    "主な1つの区分にだけ数える。10件未満の区分は公表されないため含まない。「そのほかの手術」は輸血だけの入院を除く。"
+                                    "DPCの対象外の病棟との間で移った入院や、在院日数1日以下の入院は含まれない。"
                                     + ("前の年度は、診断群分類の改定で病気の名前が変わったものは「—」。" if ys else "")
                                     + ("件数の多い30の病気まで。" if len(dd["rows"]) > 30 else ""), S_SMALL))
                     sources.append(f"出典：「診断群分類（DPC）電子点数表」（厚生労働省）（{src_urls.get('DPC電子点数表', '')}）を加工して作成（手術の区分の名前）")

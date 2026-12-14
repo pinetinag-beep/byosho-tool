@@ -94,7 +94,7 @@
       <th scope="row">病気・治療<small>DPC・{{ reiwa(meta.dpc_dis_year|int) if meta.dpc_dis_year else "" }}の退院患者数</small></th>
       <td>{% set dn = dpc_names() %}{% set dchips = [] %}{% for d, v in cond.dx.items() %}{% set _ = dchips.append({"key": d, "head": dn.get(d, d), "min": v}) %}{% endfor %}
         {% with dpc_mode="filter", dpc_chips=dchips %}{% include "_add_dpc.html" %}{% endwith %}
-        <p class="ct-hint">選ぶと、その人数の多い順に並びます。人数を入れると、それ以上の病院に絞り込みます。</p></td>
+        <p class="ct-hint">選ぶと、その件数の多い順に並びます。件数を入れると、それ以上の病院に絞り込みます。</p></td>
     </tr>
   </table>
   {% endif %}
@@ -379,8 +379,8 @@
       text: "都道府県（いくつでも）・二次医療圏・市区町村・施設の種類を選びます。何も選ばなければ全国のすべての医療機関が対象です。" },
     { sel: "#ct-hosp", title: "病床数・設備・実績（病院）",
       text: "許可病床数の範囲、病床機能、医療機器、救急・承認、救急車の受入などの実績で病院を絞れます。条件に使った値は結果の表とCSVに列で出ます。" },
-    { sel: "#ct-hosp tr:has(.add-dpc)", title: "病気・治療の患者数で探す",
-      text: "「PCI」「胃がん」「人工関節」のように入れて候補から選ぶと、その患者数の多い順に病院が並びます。「〇人以上」に数を入れると、それ以上の病院に絞り込みます。" },
+    { sel: "#ct-hosp tr:has(.add-dpc)", title: "病気・治療の件数で探す",
+      text: "「PCI」「胃がん」「人工関節」のように入れて候補から選ぶと、その退院の件数の多い順に病院が並びます。「〇件以上」に数を入れると、それ以上の病院に絞り込みます。" },
     { sel: ".ct-tools", title: "届出を選ぶ",
       text: "「届出を探す」に名前の一部（例：地域包括、ICU）を入れると、合う届出が並びます。届け出ている医療機関を探したい届出にチェックを入れます。" },
     { sel: "#ct-bar", title: "あり／なしを決めて抽出",

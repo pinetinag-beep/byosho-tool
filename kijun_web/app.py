@@ -479,7 +479,7 @@ class Cond:
                 out.append(f"{n} {_fmt_num(self.nums[k])}{unit}以上")
         names = dpc_names()
         for d, v in self.dx.items():
-            out.append(f"{names.get(d, d)} {int(v):,}人以上" if v > 1 else f"{names.get(d, d)}（多い順）")
+            out.append(f"{names.get(d, d)} {int(v):,}件以上" if v > 1 else f"{names.get(d, d)}（多い順）")
         return out
 
     @property
@@ -496,8 +496,8 @@ def _fmt_num(v: float | None) -> str:
 
 DPC6_RE = re.compile(r"\d{4}[\dx]{2}")
 # DPCで探せる項目のキー（dpc_item.key）：病気（上6桁）、病気の手術あり（s＋上6桁）、治療（t＋上6桁＋4桁）、
-# 分野の手術あり（m01〜m18、すべての分野は mall）、まとめ（cancer・pci・cs）
-DX_KEY_RE = re.compile(r"\d{4}[\dx]{2}|s\d{4}[\dx]{2}|t\d{4}[\dx]{2}[0-9a-f]{4}|m(?:0[1-9]|1[0-8]|all)|cancer|pci|cs")
+# 分野の手術あり（m01〜m18、すべての分野は mall）、まとめ（cancer・tumor・pci・cs）
+DX_KEY_RE = re.compile(r"\d{4}[\dx]{2}|s\d{4}[\dx]{2}|t\d{4}[\dx]{2}[0-9a-f]{4}|m(?:0[1-9]|1[0-8]|all)|cancer|tumor|pci|cs")
 
 
 def _legacy_dpc_key(param: str) -> str:
@@ -521,7 +521,7 @@ def _legacy_sort(v: str) -> str:
 
 
 def _parse_dx(qp) -> dict:
-    """dx=pci（公表されている＝10人以上。多い順に並べる）、dx=pci:50 または dx=pci と dxn{キー}=50（50人以上）。
+    """dx=pci（公表されている＝10件以上。多い順に並べる）、dx=pci:50 または dx=pci と dxn{キー}=50（50件以上）。
     以前のURLの dm05=500・xpci=100・dsurg=1000 も読む。"""
     out = {}
     for v in qp.getlist("dx"):
@@ -551,6 +551,12 @@ def dpc_meta() -> dict:
                         r["alt_keys"] = [(a, {search_key(v) for v in (a, re.sub(r"（[^）]*）|＜[^＞]*＞", "", a),
                                                                      re.sub(r"[（）＜＞]", "", a))})
                                          for a in (r.get("alt") or "").split("\t") if a]
+                        # 候補の並べ方に使う。呼び名の無い治療は名前が手術の並びなので、病気の名前（sub）で見る
+                        # （「膵がん」で、膵頭十二指腸切除術を含む胆管がんの手術が上に来ないように）
+                        r["s_name"] = (search_key(r["sub"] or "") if r["kind"] == "tx" and r["name"] != r["short"]
+                                       else search_key(f"{r['name']} {r['short']}"))
+                        r["s_sub"] = search_key(r["sub"] or "")
+                        r["s_head"] = search_key(r["short"] or "")
                     r = con.execute("SELECT value FROM meta WHERE key = 'dpc_legacy'").fetchone()
                     _DPC_META["legacy"] = dict(x.split("=", 1) for x in (r[0].split() if r else []))
         except sqlite3.OperationalError:
@@ -602,7 +608,7 @@ def _hosp_cols(c: Cond) -> list[dict]:
     names = dpc_names()
     for d in list(c.dx) + c.dxs:
         if f"dx{d}" not in have:
-            cols.append({"col": f"dx{d}", "label": names.get(d, d), "unit": "人", "dpc": d})
+            cols.append({"col": f"dx{d}", "label": names.get(d, d), "unit": "件", "dpc": d})
             have.add(f"dx{d}")
     return cols
 
@@ -1122,24 +1128,39 @@ def dpc_suggest(q: str = Query("", max_length=60)):
              if len(key) >= 2 and (search_key(a).startswith(key) or key.startswith(search_key(a)))]
 
     via: dict[str, str] = {}
+    # 病名（ICD-10の病名・ふだんの呼び方）で見つかった病気。その病気の治療も候補に出す（「膵臓がん」→膵臓の腫瘍の手術）
+    by_alias: dict[str, str] = {}
+    for r in items:
+        if r["kind"] == "dis":
+            for a, ks in r.get("alt_keys", ()):
+                if any(key in k for k in ks):
+                    by_alias.setdefault(r["dpc6"], a)
+                    break
 
-    def hit(r) -> bool:
-        if key in r["search"] or r["key"] == key:
-            return True
-        if cancer and r["cancer"] and all(x in r["search"] for x in parts):
-            return True
-        for a, ks in r.get("alt_keys", ()):
-            if any(key in k for k in ks):
-                via[r["key"]] = a
-                return True
-        return r["kind"] == "tx" and any(f in r["search"] for f in frags)
-    hits = [r for r in items if hit(r)]
-    # 並び：まとめ→治療→病気（その病気の手術ありを続ける）→分野。同じ種類の中は全国の人数の多い順
-    dis_rank = {r["dpc6"]: -r["total"] for r in hits if r["kind"] in ("dis", "dsurg") and r["kind"] == "dis"}
-    hits.sort(key=lambda r: (DPC_KIND_ORDER[r["kind"]],
-                             dis_rank.get(r["dpc6"], -r["total"]) if r["kind"] in ("dis", "dsurg") else -r["total"],
-                             r["kind"] == "dsurg"))
-    return JSONResponse([_dpc_out(r, via.get(r["key"], "")) for r in hits[:30]])
+    def rank(r) -> int | None:
+        """当てはまり方：0＝名前に当てはまる・病名で見つかった、1＝説明（病気の名前）に当てはまる、
+        2＝手術の名前だけに当てはまる、None＝当てはまらない"""
+        if r["key"] == key or key in r["s_name"] or key in r["s_head"]:
+            return 0
+        if r["kind"] in ("dis", "dsurg") and r["dpc6"] in by_alias:
+            via[r["key"]] = by_alias[r["dpc6"]]
+            return 0
+        if cancer and r["cancer"] and parts and all(x in r["s_name"] for x in parts):
+            return 0
+        if key in r["s_sub"] or (cancer and r["cancer"] and all(x in r["s_sub"] for x in parts)):
+            return 1
+        if r["kind"] in ("tx", "grp") and set(r["dpc6"].split()) & set(by_alias):
+            return 1
+        if key in r["search"] or (cancer and r["cancer"] and all(x in r["search"] for x in parts)):
+            return 2
+        return 2 if r["kind"] == "tx" and any(f in r["search"] for f in frags) else None
+    hits = [(k, r) for r in items if (k := rank(r)) is not None]
+    # 並び：当てはまり方→まとめ→治療→病気（その病気の手術ありを続ける）→分野。同じ種類の中は全国の件数の多い順
+    dis_rank = {r["dpc6"]: -r["total"] for _, r in hits if r["kind"] == "dis"}
+    hits.sort(key=lambda kr: (kr[0], DPC_KIND_ORDER[kr[1]["kind"]],
+                              dis_rank.get(kr[1]["dpc6"], -kr[1]["total"]) if kr[1]["kind"] in ("dis", "dsurg")
+                              else -kr[1]["total"], kr[1]["kind"] == "dsurg"))
+    return JSONResponse([_dpc_out(r, via.get(r["key"], "")) for _, r in hits[:30]])
 
 
 @app.get("/dpc/children.json")
@@ -1263,7 +1284,8 @@ def _csv_response(header: list[str], rows, filename: str, hosp_years: dict | Non
             w.writerow([f"病床・職員・設備・救急車の受入件数・救急の認定・告示と承認（病院の報告）：厚生労働省「病床機能報告」（{reiwa(int(by)) if by else ''}）、"
                         f"DPC：厚生労働省「{dpc_source(int(dy)) if dy else 'DPC退院患者調査'}」"
                         + (f"（病気・治療ごとの退院患者数は{dpc_period(int(dy)) if dy else ''}の退院患者の疾患別手術別集計と「診断群分類（DPC）電子点数表」。"
-                           "1人の患者は主な1つの手術の区分にだけ数える。10件未満の区分は公表されないため含まない）"
+                           "入院だけで、退院ごとの延べ件数（同じ人の再入院も1件ずつ）。1回の入院は主な1つの手術の区分にだけ数える。"
+                           "病気の手術ありは輸血だけの入院を除く。10件未満の区分は公表されないため含まない）"
                            if any("DPC退院患者数" in h for h in header) else "") + "、"
                         f"紹介率・逆紹介率：厚生労働省「外来機能報告」（{reiwa(int(gy)) if gy else ''}）を加工して作成。"
                         "病床機能報告に載っていない医療機関（多くの診療所）は空欄で、病床・設備・実績を条件にした場合は結果に含まれません"])
@@ -1327,7 +1349,7 @@ def search_csv(request: Request):
     if hcols:
         # 病床・設備・実績の列（条件に使った値と「列を追加する」で選んだ値）を足す
         hv = _hosp_values(con, None, where, params, dpc6s=[h["dpc"] for h in hcols if h.get("dpc")])
-        header = header + [f"{h['label']}（DPC退院患者数・人）" if h.get("dpc") else
+        header = header + [f"{h['label']}（DPC退院患者数・件）" if h.get("dpc") else
                            f"{h['label']}（{h['unit']}）" if h["unit"] else h["label"] for h in hcols]
         rows = ([*r[1:]] + [_csv_num(hv.get(r[0]), h["col"]) for h in hcols] for r in rows)
     else:
@@ -2080,7 +2102,13 @@ def dpc_period(year: int) -> str:
     return f"{year}年4月〜{year + 1}年3月"
 
 
-templates.env.globals.update(dpc_item=lambda k: dpc_meta().get("items", {}).get(k), mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, dpc_period=dpc_period, dpc_names=dpc_names, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_role=H_ROLE)
+def dpc_period_short(year: int) -> str:
+    """表の見出しに添える短い期間（「24年6月〜25年5月」）。年度で期間の始まりが違うので、前の年度と並べる時に出す"""
+    s, e = (6, 5) if year >= 2024 else (4, 3)
+    return f"{year % 100}年{s}月〜{(year + 1) % 100}年{e}月"
+
+
+templates.env.globals.update(dpc_item=lambda k: dpc_meta().get("items", {}).get(k), mhlw_urls=MHLW_URLS, reiwa=reiwa, dpc_source=dpc_source, dpc_period=dpc_period, dpc_period_short=dpc_period_short, dpc_names=dpc_names, fmt_num=_fmt_num, h_funcs=H_FUNCS, h_equip=H_EQUIP, h_nums=H_NUMS, h_role=H_ROLE)
 
 
 def _dpc_kind(t: str | None) -> str:
@@ -2108,7 +2136,9 @@ def _dpc_dis_ctx(con, fid: str, year: int) -> dict | None:
     """DPCの疾患別手術別集計：その医療機関の病気（診断群分類の上6桁）ごとの退院患者数と、主な手術の区分。"""
     if not cmod.has_table(con, "dpc_dis"):
         return None
-    rows = con.execute("SELECT dpc6, branch, n FROM dpc_dis WHERE facility_id = ? AND year = ?", (fid, year)).fetchall()
+    has_nt = "n_nt" in {c[1] for c in con.execute("PRAGMA table_info(dpc_dis)")}
+    rows = con.execute(f"SELECT dpc6, branch, n, {'n_nt' if has_nt else 'n AS n_nt'} FROM dpc_dis "
+                       "WHERE facility_id = ? AND year = ?", (fid, year)).fetchall()
     if not rows:
         return None
     names = {r["dpc6"]: r for r in con.execute(
@@ -2120,18 +2150,30 @@ def _dpc_dis_ctx(con, fid: str, year: int) -> dict | None:
     for t in con.execute(f"""SELECT dpc6, branch, op FROM dpc_tree WHERE year = ? AND dpc6 IN ({','.join('?' * len(names))}){pos}
                              ORDER BY rowid""", [year] + list(names)):
         ops.setdefault((t["dpc6"], t["branch"]), []).append(t["op"])
+    # 名前を付けた治療（「治療ごと」の表と同じ名前）がある区分はその名前にする。電子点数表の1つ目の手術の名前だけだと、
+    # 胆管結石のERCPの区分が「限局性腹腔膿瘍手術…」になるなど、区分の中身と合わないことがあるため。
+    # 治療の区分は最新の電子点数表のものなので、最新の年度の表にだけ使う
+    txl = {}
+    if cmod.has_table(con, "dpc_item") and year == con.execute("SELECT MAX(year) FROM dpc_tree").fetchone()[0]:
+        for t in con.execute("SELECT short, branches FROM dpc_item WHERE kind = 'tx' AND name = short"):
+            for part in (t["branches"] or "").split():
+                d, _, bs = part.partition("-")
+                for b in bs.split("+"):
+                    txl[(d, b)] = t["short"]
     by = {}
     for x in rows:
-        by.setdefault(x["dpc6"], []).append((x["branch"], x["n"]))
+        by.setdefault(x["dpc6"], []).append((x["branch"], x["n"], x["n_nt"]))
     out = []
     for d6, brs in by.items():
         nm = names.get(d6)
-        tot = sum(n for _, n in brs)
-        surg = [(b, n) for b, n in brs if b != "99"]
+        tot = sum(n for _, n, _nt in brs)
+        # 主な手術の区分：区分97（定義テーブルにない手術）は輸血だけの入院を除いた件数（「－」なら出さない）
+        surg = [(b, nt) for b, _n, nt in brs if b != "99" and nt]
         surg.sort(key=lambda t: -t[1])
-        out.append({"dpc6": d6, "name": nm["name"] if nm else d6, "cancer": bool(nm and nm["cancer"]), "total": tot,
-                    "nosurg": next((n for b, n in brs if b == "99"), None),
-                    "surg": [{"label": _branch_label(ops.get((d6, b), []), b), "n": n} for b, n in surg[:3]]})
+        out.append({"dpc6": d6, "name": nm["name"] if nm else d6, "cancer": int(nm["cancer"] or 0) if nm else 0,
+                    "total": tot,
+                    "surg": [{"label": txl.get((d6, b)) or _branch_label(ops.get((d6, b), []), b), "n": n}
+                             for b, n in surg[:3]]})
     out.sort(key=lambda x: -x["total"])
     # 前の年度の同じ病気の退院患者数。電子点数表の改定で名前（＝含む範囲）が変わった病気は比べない
     years = [r[0] for r in con.execute(
@@ -2144,8 +2186,11 @@ def _dpc_dis_ctx(con, fid: str, year: int) -> dict | None:
         same = _dpc_same_name(con, years)
         for x in out:
             x["past"] = [past.get((yy, x["dpc6"])) if x["dpc6"] in same.get(yy, ()) else None for yy in years]
-    return {"rows": out, "tx": _dpc_tx_ctx(con, fid, year), "n_cancer": sum(x["total"] for x in out if x["cancer"]),
-            "years": [reiwa(yy) for yy in years], "label": reiwa(year)}
+    return {"rows": out, "tx": _dpc_tx_ctx(con, fid, year),
+            "n_cancer": sum(x["total"] for x in out if x["cancer"] == 1),
+            "n_tumor": sum(x["total"] for x in out if x["cancer"] == 2),
+            "years": [reiwa(yy) for yy in years], "year_periods": [dpc_period_short(yy) for yy in years],
+            "label": reiwa(year), "period": dpc_period_short(year)}
 
 
 def _dpc_tx_ctx(con, fid: str, year: int) -> dict | None:
@@ -2161,7 +2206,7 @@ def _dpc_tx_ctx(con, fid: str, year: int) -> dict | None:
                             (SELECT COUNT(*) FROM dpc_key_fac k3 JOIN facilities f3 ON f3.id = k3.facility_id
                               WHERE k3.key = k.key AND f3.pref_code = ?) AS n_pref
                           FROM dpc_key_fac k JOIN dpc_item i ON i.key = k.key
-                          WHERE k.facility_id = ? AND i.kind IN ('tx', 'grp') AND i.key != 'cancer'
+                          WHERE k.facility_id = ? AND i.kind IN ('tx', 'grp') AND i.key NOT IN ('cancer', 'tumor')
                           ORDER BY k.n DESC, i.short""", (pref, pref, fid)).fetchall()
     if not rows:
         return None
@@ -2185,7 +2230,8 @@ def _dpc_tx_ctx(con, fid: str, year: int) -> dict | None:
                     "rank": r["rank"], "n_pref": r["n_pref"],
                     "past": [past.get((yy, r["key"])) for yy in years],
                     "href": "/search?" + urlencode([("pref", pref), ("ftype", "病院"), ("dx", r["key"])])})
-    return {"rows": out, "years": [reiwa(yy) for yy in years], "label": reiwa(year)}
+    return {"rows": out, "years": [reiwa(yy) for yy in years], "year_periods": [dpc_period_short(yy) for yy in years],
+            "label": reiwa(year), "period": dpc_period_short(year)}
 
 
 def _dpc_same_name(con, years: list[int]) -> dict[int, set[str]]:
@@ -2651,6 +2697,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-14", "【訂正】DPCの病気ごとの「手術あり」の件数に、輸血だけを行った入院を含めていたのを、厚生労働省のMDC別の集計と同じく除きました（急性白血病・貧血・骨髄異形成症候群・心不全などで多く含まれていました）。年度の途中で統合・移転した病院（7件）の件数を、片方の行だけで数えていたのを合計に直しました。あわせて、悪性腫瘍の合計に黒色腫を加え、膵臓・膀胱・腎臓・脳などの「良性も含む腫瘍」の合計を別に出し、「膵臓がん」「肝臓がん」「メラノーマ」などの呼び方でも探せるようにしました。DPCの件数の単位は、同じ人の再入院も1件ずつ数える延べなので「人」から「件」に改め、集計の対象にならない入院（回復期リハビリテーション病棟などとの間で移った入院など）を「DPCデータの見方」に載せました。治療の名前が中身より狭かったもの（「TAVI」にマイトラクリップやバルーンでの弁の拡張も入っていたなど8件）を改め、選んだ治療に含まれる手術を検索結果の表の上に出し、病院のページでは年度ごとの集計期間（令和6年度は2024年6月〜2025年5月）を表の見出しに出しました。"),
     ("2026-12-14", "「病気・治療」で分野（目の手術ありなど）を選ぶと、その下に分野の中の病気・治療（白内障・緑内障・黄斑、後極変性・眼瞼下垂など）が並び、1つずつ選べるようにしました。病気は、電子点数表のICD-10の病名（糖尿病（性）網膜症など）と、ふだんの呼び方（加齢黄斑変性・網膜静脈閉塞症など）でも探せます。"),
     ("2026-12-13", "使い方のページ「条件で医療機関のリストを作る」に病気・治療の患者数で探す手順を、「医療機関を調べて、似ている医療機関と比べる」に治療ごとの退院患者数の見方を足し、画面の写真を撮り直しました。トップの画面の案内も5ステップにしました。"),
     ("2026-12-13", "トップの検索条件の「病気・治療」を1つの欄にまとめました。PCI・胃がん・白内障などの名前で、治療（電子点数表で区分が分かれている手術254種類）・病気・病気の手術あり・分野の手術ありから選べ、選ぶとその退院患者数の多い順に病院が並びます（人数を入れると、それ以上の病院に絞り込みます）。病院のページには、その病院の治療ごとの退院患者数と都道府県内の順位を出しました。以前の「手術あり（DPC・分野ごと）」などのURLもそのまま使えます。"),
