@@ -547,6 +547,10 @@ def dpc_meta() -> dict:
             with db() as con:
                 if cmod.has_table(con, "dpc_item"):
                     _DPC_META["items"] = {r["key"]: dict(r) for r in con.execute("SELECT * FROM dpc_item")}
+                    for r in _DPC_META["items"].values():   # 名前のほかに探せる病名（ICD-10の病名・ふだんの呼び方）
+                        r["alt_keys"] = [(a, {search_key(v) for v in (a, re.sub(r"（[^）]*）|＜[^＞]*＞", "", a),
+                                                                     re.sub(r"[（）＜＞]", "", a))})
+                                         for a in (r.get("alt") or "").split("\t") if a]
                     r = con.execute("SELECT value FROM meta WHERE key = 'dpc_legacy'").fetchone()
                     _DPC_META["legacy"] = dict(x.split("=", 1) for x in (r[0].split() if r else []))
         except sqlite3.OperationalError:
@@ -1090,8 +1094,9 @@ DPC_KIND_ORDER = {"grp": 0, "tx": 1, "dis": 2, "dsurg": 2, "mdc": 3}
 DPC_KIND_LABEL = {"grp": "まとめ", "tx": "治療", "dis": "病気", "dsurg": "手術あり", "mdc": "分野"}
 
 
-def _dpc_out(r: dict, kind_label: bool = True) -> dict:
-    sub = r["sub"] if r["kind"] in ("tx", "grp", "mdc") else ""
+def _dpc_out(r: dict, via: str = "") -> dict:
+    """via＝名前ではなく病名（ICD-10の病名・ふだんの呼び方）で見つかった時の、その病名"""
+    sub = r["sub"] if r["kind"] in ("tx", "grp", "mdc") else (f"「{via}」を含む" if via else "")
     return {"key": r["key"], "head": r["short"], "sub": sub, "kind": DPC_KIND_LABEL[r["kind"]], "n": r["n_fac"],
             "ops": r["ops"].replace("\t", "・") if r["kind"] == "tx" and r["short"] != r["name"] else ""}
 
@@ -1116,11 +1121,17 @@ def dpc_suggest(q: str = Query("", max_length=60)):
     frags = [search_key(f) for a, fs in dpc_topics.ALIASES.items() for f in fs
              if len(key) >= 2 and (search_key(a).startswith(key) or key.startswith(search_key(a)))]
 
+    via: dict[str, str] = {}
+
     def hit(r) -> bool:
         if key in r["search"] or r["key"] == key:
             return True
         if cancer and r["cancer"] and all(x in r["search"] for x in parts):
             return True
+        for a, ks in r.get("alt_keys", ()):
+            if any(key in k for k in ks):
+                via[r["key"]] = a
+                return True
         return r["kind"] == "tx" and any(f in r["search"] for f in frags)
     hits = [r for r in items if hit(r)]
     # 並び：まとめ→治療→病気（その病気の手術ありを続ける）→分野。同じ種類の中は全国の人数の多い順
@@ -1128,7 +1139,24 @@ def dpc_suggest(q: str = Query("", max_length=60)):
     hits.sort(key=lambda r: (DPC_KIND_ORDER[r["kind"]],
                              dis_rank.get(r["dpc6"], -r["total"]) if r["kind"] in ("dis", "dsurg") else -r["total"],
                              r["kind"] == "dsurg"))
-    return JSONResponse([_dpc_out(r) for r in hits[:30]])
+    return JSONResponse([_dpc_out(r, via.get(r["key"], "")) for r in hits[:30]])
+
+
+@app.get("/dpc/children.json")
+def dpc_children(key: str = Query("", max_length=8)):
+    """分野（m01〜m18）の手術ありの内訳：その分野の病気ごとの手術あり（s＋上6桁）と治療（t…）。全国の人数の多い順"""
+    r = dpc_meta().get("items", {}).get(key)
+    if not r or r["kind"] != "mdc" or not r["mdc"]:
+        return JSONResponse([])
+    kids = sorted((x for x in dpc_meta()["items"].values() if x["mdc"] == r["mdc"] and x["kind"] in ("dsurg", "tx")),
+                  key=lambda x: -x["total"])
+
+
+    def label(x: dict) -> str:   # 病気の名前に、ふだんの呼び方を1つ添える（例：黄斑、後極変性（加齢黄斑変性など））
+        base = x["short"].removesuffix("（手術あり）")
+        common = [a for a, _ in x.get("alt_keys", ()) if a in dpc_topics.DIS_ALIASES]
+        return f"{base}（{common[0]}など）" if common else base
+    return JSONResponse([dict(_dpc_out(x), label=label(x)) for x in kids])
 
 
 @app.get("/search", response_class=HTMLResponse)
@@ -2623,6 +2651,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-14", "「病気・治療」で分野（目の手術ありなど）を選ぶと、その下に分野の中の病気・治療（白内障・緑内障・黄斑、後極変性・眼瞼下垂など）が並び、1つずつ選べるようにしました。病気は、電子点数表のICD-10の病名（糖尿病（性）網膜症など）と、ふだんの呼び方（加齢黄斑変性・網膜静脈閉塞症など）でも探せます。"),
     ("2026-12-13", "使い方のページ「条件で医療機関のリストを作る」に病気・治療の患者数で探す手順を、「医療機関を調べて、似ている医療機関と比べる」に治療ごとの退院患者数の見方を足し、画面の写真を撮り直しました。トップの画面の案内も5ステップにしました。"),
     ("2026-12-13", "トップの検索条件の「病気・治療」を1つの欄にまとめました。PCI・胃がん・白内障などの名前で、治療（電子点数表で区分が分かれている手術254種類）・病気・病気の手術あり・分野の手術ありから選べ、選ぶとその退院患者数の多い順に病院が並びます（人数を入れると、それ以上の病院に絞り込みます）。病院のページには、その病院の治療ごとの退院患者数と都道府県内の順位を出しました。以前の「手術あり（DPC・分野ごと）」などのURLもそのまま使えます。"),
     ("2026-12-12", "【訂正】「〓」で表示していた外字17字のうち11字を、医療情報ネット・外来機能報告・医療機関の公開情報の名前・住所と突き合わせて漢字に直しました（例：柗本内科クリニック、鈴木形成外科、医療法人社団泰陽会 近藤医院）。確かめられなかった6字は引き続き「〓」で表示しています。"),

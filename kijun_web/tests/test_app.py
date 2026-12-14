@@ -1280,6 +1280,22 @@ def test_dpc_suggest_kinds_and_aliases():
     assert any(x["key"] == "060020" for x in gan) and any(x["kind"] == "治療" for x in gan)
     cat = client.get("/dpc/suggest.json?q=" + quote("白内障")).json()
     assert any(x["key"] == "s020110" and x["kind"] == "手術あり" for x in cat)
+    # ICD-10の病名（電子点数表）とふだんの呼び方でも病気が見つかり、どの病名で見つかったかを出す
+    amd = client.get("/dpc/suggest.json?q=" + quote("加齢黄斑変性")).json()
+    assert {x["key"] for x in amd} >= {"020200", "s020200"} and "加齢黄斑変性" in amd[0]["sub"]
+    dr = client.get("/dpc/suggest.json?q=" + quote("糖尿病網膜症")).json()
+    assert any(x["key"] == "s020180" for x in dr)
+
+
+def test_dpc_area_children():
+    """分野（目の手術ありなど）の内訳：その分野の病気の手術ありと治療を、全国の人数の多い順に返す"""
+    kids = client.get("/dpc/children.json?key=m02").json()
+    keys = [x["key"] for x in kids]
+    assert {"s020110", "s020220", "s020200", "s020230"} <= set(keys) and keys[0] == "s020110"
+    assert all(k.startswith(("s02", "t02")) for k in keys) and any(k.startswith("t") for k in keys)
+    assert any(x["label"] == "黄斑、後極変性（加齢黄斑変性など）" for x in kids)
+    assert client.get("/dpc/children.json?key=020110").json() == []
+    assert client.get("/dpc/children.json?key=mall").json() == []
 
 
 def test_dpc_treatment_items_are_isolable():

@@ -697,6 +697,23 @@ input[type=search] {
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--brand-line); border-radius: 999px; background: var(--brand-soft); color: var(--brand-dark); font-size: 0.85rem; font-weight: 700; }
 .chip-x { border: 0; background: none; color: var(--brand-dark); font-size: 0.95rem; line-height: 1; padding: 2px 6px; cursor: pointer; border-radius: 999px; }
 .chip-x:hover { background: var(--card); color: var(--ink); }
+/* 上の .chip button（緑地に白の×）より強くして、淡い緑のチップでは×を濃い緑にする */
+.chip .chip-x { width: auto; height: auto; border-radius: 999px; background: none; color: var(--brand-dark); font-size: 0.95rem; padding: 2px 6px; }
+.chip .chip-x:hover { background: var(--card); color: var(--ink); }
+.dpc-kids:empty { display: none; }
+.dpc-kid-grp { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--card); }
+.dpc-kid-grp + .dpc-kid-grp { margin-top: 6px; }
+.dpc-kid-grp p { margin: 0 0 6px; font-size: 0.82rem; font-weight: 700; color: var(--ink); }
+.dpc-kid-grp p small { font-weight: 400; color: var(--ink-muted); margin-left: 8px; }
+.dpc-kid-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.dpc-kid, .dpc-kid-more { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--field-line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: 0.82rem; cursor: pointer; }
+.dpc-kid span { color: var(--ink-muted); font-size: 0.75rem; }
+.dpc-kid em { font-style: normal; font-size: 0.68rem; color: var(--brand-dark); background: var(--brand-soft); border-radius: 999px; padding: 0 6px; }
+.dpc-kid:hover, .dpc-kid-more:hover { border-color: var(--brand); }
+.dpc-kid[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand-line); color: var(--brand-dark); font-weight: 700; }
+.dpc-kid[aria-pressed="true"]::before { content: "✓"; }
+.dpc-kid-grp:not(.all) .dpc-kid[data-more] { display: none; }
+.dpc-kid-more { border-style: dashed; color: var(--brand-dark); }
 /* DPCの病気を選ぶ欄（トップは件数の下限つき） */
 .add-dpc { display: grid; gap: 6px; width: 100%; }
 .add-dpc .chip .dpc-min { width: 4.6em; padding: 2px 6px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--card); color: var(--ink); font: inherit; font-weight: 400; }

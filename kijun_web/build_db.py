@@ -53,6 +53,7 @@ DPC_PROC = ROOT / "dpc_procedure_stats.parquet"
 DPC_MDC = ROOT / "dpc_mdc_cases.parquet"
 DPC_DIS = ROOT / "dpc_disease_cache.parquet"   # 疾患別手術別集計（病院×病気×手術の区分。build_dpc_disease.py）
 DPC_TREE = ROOT / "dpc_tree_cache.parquet"     # 電子点数表の手術の区分とKコード（同）
+DPC_ICD = ROOT / "dpc_icd_cache.parquet"       # 電子点数表の病気（上6桁）に入るICD-10の病名（同）
 GAIRAI = ROOT / "gairai_form1_annual.parquet"   # 市区町村→二次医療圏の対応に使う（外来機能報告）
 ABBR = HERE / "abbr_order.json"                 # 受理記号の分類と並び順（make_abbr_order.py が作る）
 OUT = HERE / "data" / "kijun.sqlite"
@@ -743,6 +744,28 @@ def _short_disease(name: str) -> str:
     return re.sub(r"\s+", " ", t) or (name or "")
 
 
+def _dpc_alt_names(year: int) -> dict[str, list[str]]:
+    """病気（上6桁）→ 名前のほかに探せる病名：電子点数表のICD-10の病名と、dpc_topics.DIS_ALIASES のふだんの呼び方。
+    その年度の電子点数表が無ければ、それより前で一番新しい版を使う"""
+    if not DPC_ICD.exists():
+        return {}
+    icd = pd.read_parquet(DPC_ICD)
+    ys = sorted(v for v in icd["年度"].unique() if v <= year) or sorted(icd["年度"].unique())
+    icd = icd[icd["年度"] == ys[-1]]
+    out: dict[str, list[str]] = {}
+    for d6, nm in icd[["dpc6", "ICD名称"]].itertuples(index=False):
+        if nm not in out.setdefault(d6, []):
+            out[d6].append(nm)
+    for alias, code in dpc_topics.DIS_ALIASES.items():
+        d6s = sorted({d6 for d6, c in icd[["dpc6", "ICDコード"]].itertuples(index=False)
+                      if c.rstrip("$").startswith(code) or code.startswith(c.rstrip("$"))})
+        if not d6s:
+            raise SystemExit(f"DIS_ALIASES：{alias}（{code}）が電子点数表のICDに無い")
+        for d6 in d6s:
+            out.setdefault(d6, []).append(alias)
+    return out
+
+
 def _build_dpc_keys(con) -> int:
     """DPCで探せる項目（病気・治療・分野・まとめ）と、医療機関ごとの最新年度の退院患者数を1つの形で入れる。
 
@@ -880,6 +903,9 @@ def _build_dpc_keys(con) -> int:
                     for k, d6 in it[["key", "dpc6"]].itertuples(index=False)]
     it["search"] = [search_key(" ".join(x)) for x in
                     it[["name", "sub", "ops"]].astype(str).itertuples(index=False, name=None)]
+    alt = _dpc_alt_names(y)
+    it["alt"] = ["\t".join(alt.get(d6, [])) if k in ("dis", "dsurg") else ""
+                 for k, d6 in it[["kind", "dpc6"]].itertuples(index=False)]
     it.to_sql("dpc_item", con, index=False)
     con.execute("CREATE UNIQUE INDEX ix_di ON dpc_item(key)")
     val[val["key"].isin(set(it["key"]))].to_sql("dpc_key_fac", con, index=False)

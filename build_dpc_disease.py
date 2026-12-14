@@ -1,6 +1,7 @@
 """DPC退院患者調査の「疾患別手術別集計」（MDC01〜18）を、病院×病気（診断群分類の上6桁）×手術の区分ごとの
 退院患者数にまとめる（dpc_disease_cache.parquet）。あわせて、その年度の「診断群分類（DPC）電子点数表」から、
-手術の区分（診断群分類番号の9・10桁目）にどの手術（Kコード）が入るかの表を作る（dpc_tree_cache.parquet）。
+手術の区分（診断群分類番号の9・10桁目）にどの手術（Kコード）が入るかの表（dpc_tree_cache.parquet）と、
+病気（上6桁）にどのICD-10の病名が入るかの表（dpc_icd_cache.parquet。病気を病名で探すため）を作る。
 
 使い方:
     python build_dpc_disease.py --year 2024 --dir <疾患別手術別集計_MDC*.xlsx を置いたフォルダ> --tree <電子点数表.xlsx>
@@ -27,6 +28,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "dpc_disease_cache.parquet"
 TREE_OUT = ROOT / "dpc_tree_cache.parquet"
+ICD_OUT = ROOT / "dpc_icd_cache.parquet"
 BRANCH = re.compile(r"^\d\d$")
 
 
@@ -97,6 +99,19 @@ def parse_tree(path: Path, year: int) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["年度", "dpc6", "疾患名", "手術", "Kコード", "術式名", "行", "順"])
 
 
+def parse_icd(path: Path, year: int) -> pd.DataFrame:
+    """電子点数表の「４）ＩＣＤ」：病気（上6桁）ごとのICD-10の病名とコード（コードの $ は下の桁すべて）"""
+    wb = openpyxl.load_workbook(path, read_only=True)
+    sheet = next(n for n in wb.sheetnames if n.strip() == "４）ＩＣＤ")
+    hd = next(wb[sheet].iter_rows(min_row=1, max_row=1, values_only=True))
+    if [str(x or "").strip() for x in hd[:4]] != ["MDCｺｰﾄﾞ", "分類ｺｰﾄﾞ", "ICD名称", "ICDｺｰﾄﾞ"]:
+        raise SystemExit(f"{path.name}: 「４）ＩＣＤ」の見出しが想定と違う（{hd[:4]}）")
+    rows = [(year, str(r[0]) + str(r[1]), str(r[3]), str(r[2]).strip())
+            for r in wb[sheet].iter_rows(min_row=3, values_only=True) if r[0] and r[2] and r[3]]
+    wb.close()
+    return pd.DataFrame(rows, columns=["年度", "dpc6", "ICDコード", "ICD名称"]).drop_duplicates()
+
+
 def _replace_year(path: Path, new: pd.DataFrame, year: int) -> pd.DataFrame:
     if path.exists():
         old = pd.read_parquet(path)
@@ -116,8 +131,10 @@ def main() -> int:
     args = ap.parse_args()
     if args.tree_only:
         tree = parse_tree(args.tree, args.year)
+        icd = parse_icd(args.tree, args.year)
         _replace_year(TREE_OUT, tree, args.year).to_parquet(TREE_OUT, index=False, compression="zstd")
-        print(f"{args.year}年度: 電子点数表 {len(tree):,}行 → {TREE_OUT.name}")
+        _replace_year(ICD_OUT, icd, args.year).to_parquet(ICD_OUT, index=False, compression="zstd")
+        print(f"{args.year}年度: 電子点数表 {len(tree):,}行 → {TREE_OUT.name}、ICD {len(icd):,}行 → {ICD_OUT.name}")
         return 0
     if not args.dir:
         raise SystemExit("--dir が要る")
@@ -137,6 +154,7 @@ def main() -> int:
         raise SystemExit(f"電子点数表に無い手術の区分がある（版が違う？）: {sorted(miss)[:10]}")
     _replace_year(OUT, df, args.year).to_parquet(OUT, index=False, compression="zstd")
     _replace_year(TREE_OUT, tree, args.year).to_parquet(TREE_OUT, index=False, compression="zstd")
+    _replace_year(ICD_OUT, parse_icd(args.tree, args.year), args.year).to_parquet(ICD_OUT, index=False, compression="zstd")
     print(f"{args.year}年度: {len(df):,}行・{df['告示番号'].nunique():,}病院 → {OUT.name}、電子点数表 {len(tree):,}行 → {TREE_OUT.name}")
     return 0
 
