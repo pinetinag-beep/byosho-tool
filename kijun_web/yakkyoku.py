@@ -326,12 +326,12 @@ def k_search_csv(K: Kind, request: Request):
                 f"SELECT facility_id, kijun_id FROM {K.t('filings')} WHERE kijun_id IN ({','.join('?' * len(ids))})", ids):
             have.setdefault(fid, set()).add(kid)
     con.close()
-    header = ["都道府県", "市区町村", "二次医療圏", f"{K.word}名", "所在地", "医療機関コード（10桁）",
+    header = ["都道府県コード", "都道府県", "市区町村", "二次医療圏", f"{K.word}名", "所在地", "医療機関コード（10桁）",
               K.col1, K.col2, "届出の数"] + [f"届出：{s['name']}" for s in sel]
 
     def gen():
         for r in rows:
-            yield [r["pref_name"], r["city"] or "", r["area"] or "", r["name"], r["address"] or "", r["id"],
+            yield [r["pref_code"], r["pref_name"], r["city"] or "", r["area"] or "", r["name"], r["address"] or "", r["id"],
                    r["kihon"] or "", r["chiiki"] or "", r["n_kijun"]] + \
                   ["○" if s["id"] in have.get(r["id"], ()) else "" for s in sel]
     notes = ([f"条件：次のどれも届け出ていない{K.word} … " + "、".join(ex_names)] if ex_names else []) + \

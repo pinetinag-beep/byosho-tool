@@ -174,12 +174,13 @@ def changes_csv(C: Cat, request: Request):
     where, params = c.where(A.search_key)
     rows = con.execute(f"{_row_sql(C)}{where} ORDER BY k.pref_code, f.city, k.fac_name, k.kind", params).fetchall()
     con.close()
-    header = ["名簿の時点（前回→今回）", "都道府県", "市区町村", f"{'医療機関' if C.med else C.word}名", "所在地", "医療機関コード（10桁）", "施設の種類",
+    header = ["名簿の時点（前回→今回）", "都道府県コード", "都道府県", "市区町村", f"{'医療機関' if C.med else C.word}名", "所在地",
+              "医療機関コード（10桁）", "施設の種類",
               "動き", "届出", "前の届出（区分の変更）", "受理記号", "受理番号", "算定開始年月日", "医療機関の動き"]
 
     def gen():
         for r in rows:
-            yield [f"{month_label(r['prev_month'])}→{month_label(r['month'])}", r["pref_name"], r["city"] or "",
+            yield [f"{month_label(r['prev_month'])}→{month_label(r['month'])}", r["pref_code"], r["pref_name"], r["city"] or "",
                    r["fac_name"], r["address"], C.code10(r), r["ftype"], r["kind"],
                    r["kijun_name"], r["prev_name"], r["symbol"], r["juri_no"], r["start_date"] or "", r["fac_event"]]
     name = "施設基準" if C.med else C.word

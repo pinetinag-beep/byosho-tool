@@ -1250,8 +1250,10 @@ def search(request: Request, page: int = Query(1, ge=1)):
     )
 
 
-FACILITY_COLS = ["都道府県", "医療機関番号", "医療機関名称", "施設種別", "住所", "市区町村", "二次医療圏"]
-FILING_COLS = ["受理届出名称", "受理記号", "受理番号", "算定開始年月日", "病棟種別", "病床区分",
+# CSVの医療機関の列。都道府県コードは2桁（01〜47、名簿の値のまま）。FAC_SQL は同じ並びのSELECT
+FACILITY_COLS = ["都道府県コード", "都道府県", "医療機関番号", "医療機関名称", "施設種別", "住所", "市区町村", "二次医療圏"]
+FAC_SQL = "f.pref_code, f.pref_name, f.code, f.name, f.ftype, f.address, f.city, f.area"
+FILING_COLS =["受理届出名称", "受理記号", "受理番号", "算定開始年月日", "病棟種別", "病床区分",
                "病棟数", "病床数", "区分", "内訳その他", "区分（参考：病床機能報告）"]
 
 
@@ -1317,7 +1319,7 @@ def search_csv(request: Request):
     con.row_factory = sqlite3.Row
     where, params, kwhere, kparams = _search_sql(con, c)
     join, order = _order_sql(c, _hosp_cols(c))
-    fac_sql = f"""SELECT f.id, f.pref_name, f.code, f.name, f.ftype, f.address, f.city, f.area, f.n_kijun
+    fac_sql = f"""SELECT f.id, {FAC_SQL}, f.n_kijun
                   FROM facilities f {join} WHERE {where} ORDER BY {order}"""
     if c.items or c.kubuns or c.ex_items or c.ex_kubuns or c.sh_items or c.sh_kubuns:
         cols, marks = _sel_columns(con, c, where, params)
@@ -1325,13 +1327,13 @@ def search_csv(request: Request):
         header = FACILITY_COLS + [col["label"] for col in cols]
         text = {"ok": "○", "ref": "○（参考）", "ref_changed": "○（参考・出し直しあり）",
                 "ref_likely_changed": "○（参考・改定で変更の可能性大）"}
-        rows = ([*r][:8] + [text.get(marks.get(r["id"], {}).get(col["key"], ""), "") for col in cols]
+        rows = ([*r][:1 + len(FACILITY_COLS)] + [text.get(marks.get(r["id"], {}).get(col["key"], ""), "") for col in cols]
                 for r in con.execute(fac_sql, params))
         name = "届出項目" + "・".join(col["head"] for col in cols[:3]) + ("ほか" if len(cols) > 3 else "")
     elif kwhere:
         header = FACILITY_COLS + FILING_COLS
         rows = con.execute(
-            f"""SELECT f.id, f.pref_name, f.code, f.name, f.ftype, f.address, f.city, f.area,
+            f"""SELECT f.id, {FAC_SQL},
                        kj.name, x.symbol, x.juri_no, COALESCE(NULLIF(x.start_date, ''), x.start_raw),
                        x.byoto, x.byosho_kubun, x.n_byoto, x.n_byosho, x.kubun, x.other, x.kubun_ref
                 FROM facilities f JOIN filings x ON x.facility_id = f.id JOIN kijun kj ON kj.id = x.kijun_id {join}
@@ -1389,7 +1391,7 @@ def facility_csv(fid: str):
     if not f:
         raise HTTPException(404)
     rows = con.execute(
-        """SELECT f.pref_name, f.code, f.name, f.ftype, f.address, f.city, f.area,
+        f"""SELECT {FAC_SQL},
                   kj.name, x.symbol, x.juri_no, COALESCE(NULLIF(x.start_date, ''), x.start_raw),
                   x.byoto, x.byosho_kubun, x.n_byoto, x.n_byosho, x.kubun, x.other, x.kubun_ref
            FROM filings x JOIN facilities f ON f.id = x.facility_id JOIN kijun kj ON kj.id = x.kijun_id
@@ -1785,7 +1787,8 @@ def compare_csv(request: Request):
         d = _compare_data(con, ids)
         years = _hosp_years(con) if d["stats"] else None
     names = [f["name"] for f in d["facs"]]
-    rows = [["都道府県"] + [f["pref_name"] for f in d["facs"]], ["所在地"] + [f["address"] or "" for f in d["facs"]],
+    rows = [["都道府県コード"] + [f["pref_code"] for f in d["facs"]],
+            ["都道府県"] + [f["pref_name"] for f in d["facs"]], ["所在地"] + [f["address"] or "" for f in d["facs"]],
             ["種類"] + [f["ftype"] for f in d["facs"]], ["届出の数"] + [f["n_kijun"] for f in d["facs"]]]
     rows += [[f"{s['label']}（{s['unit']}）"] + ["" if v is None else _hosp_fmt(v, s["unit"]) for v in s["vals"]] for s in d["stats"]]
     rows += [[f"届出：{r['name']}"] + ["○" if h else "" for h in r["has"]] for r in d["rows"]]
@@ -2745,6 +2748,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-15", "ダウンロードするCSV（検索結果・医療機関ごと・比較・新規届出、歯科・薬局も）に、都道府県名の前に都道府県コード（01〜47の2桁）の列を足しました。"),
     ("2026-12-15", "病院のページの「概要」の最初に、今の名簿で届け出ている入院料（入院基本料の区分と特定入院料、病棟数・病床数・算定開始日）を出すようにしました。その下の主な数字・病棟の構成は前の年の7月1日時点の病床機能報告で、見出しに時点を書いています（病棟の構成の入院料は令和8年度改定の前の名前です）。PDFも同じ並びです。"),
     ("2026-12-14", "【訂正】年度の途中で合併・移転した病院（7件）のDPCの退院患者数と分野ごとの件数も、病気ごとの件数と同じく2行の合計に直しました（大阪警察病院の令和6年度は8,461件→15,943件。合併前の7か月分だけになっていました）。「データについて」のDPCの出典のリンク先を、令和3年度以降の結果が載っている中央社会保険医療協議会のDPC評価分科会のページに直しました。"),
     ("2026-12-14", "【訂正】DPCの病気ごとの「手術あり」の件数に、輸血だけを行った入院を含めていたのを、厚生労働省のMDC別の集計と同じく除きました（急性白血病・貧血・骨髄異形成症候群・心不全などで多く含まれていました）。年度の途中で統合・移転した病院（7件）の件数を、片方の行だけで数えていたのを合計に直しました。あわせて、悪性腫瘍の合計に黒色腫を加え、膵臓・膀胱・腎臓・脳などの「良性も含む腫瘍」の合計を別に出し、「膵臓がん」「肝臓がん」「メラノーマ」などの呼び方でも探せるようにしました。DPCの件数の単位は、同じ人の再入院も1件ずつ数える延べなので「人」から「件」に改め、集計の対象にならない入院（回復期リハビリテーション病棟などとの間で移った入院など）を「DPCデータの見方」に載せました。治療の名前が中身より狭かったもの（「TAVI」にマイトラクリップやバルーンでの弁の拡張も入っていたなど8件）を改め、選んだ治療に含まれる手術を検索結果の表の上に出し、病院のページでは年度ごとの集計期間（令和6年度は2024年6月〜2025年5月）を表の見出しに出しました。"),

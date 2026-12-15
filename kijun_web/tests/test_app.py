@@ -48,8 +48,52 @@ def test_facility_page_and_csv():
     c = client.get(f"/facility/{fid}.csv")
     assert c.status_code == 200
     lines = c.content.decode("utf-8-sig").splitlines()
-    assert lines[0].startswith("都道府県,医療機関番号,医療機関名称")
+    assert lines[0].startswith("都道府県コード,都道府県,医療機関番号,医療機関名称")
+    assert lines[1].startswith(fid[:2] + ",")   # IDの頭2桁が都道府県コード
     assert "出典" in lines[-1]
+
+
+def _csv_rows(url: str, params=None) -> tuple[list[str], list[list[str]]]:
+    """CSVの見出しとデータの行（末尾の空行・注記の行を除く）。"""
+    import csv as _csv
+    import io
+    r = client.get(url, params=params)
+    assert r.status_code == 200, url
+    rows = list(_csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
+    return rows[0], [x for x in rows[1:] if len(x) == len(rows[0])]
+
+
+def test_csv_has_pref_code():
+    """どのCSVにも、都道府県名の前に都道府県コード（2桁、先頭の0を残す）の列がある。コードと県名の組は名簿どおり。"""
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    pref = dict(con.execute("SELECT code, name FROM prefs"))
+    assert len(pref) == 47 and all(len(c) == 2 for c in pref)
+    fid = _first_facility_id("近森病院")
+    item = con.execute("SELECT id FROM items WHERE symbol = '一般入院'").fetchone()[0]
+    checks = [   # (URL, パラメータ, 都道府県コードの列の位置)
+        ("/search.csv", {"pref": "01", "item": item}, 0),             # 届出項目を選んだ（○の列）
+        ("/search.csv", {"pref": "01", "kx": KIJUN}, 0),              # 施設基準名で探した（届出1行ずつ）
+        ("/search.csv", {"pref": "01", "q": "札幌"}, 0),               # それ以外（医療機関1行ずつ）
+        ("/search.csv", {"pref": "01", "ftype": "病院", "add": "beds"}, 0),   # 列を足した
+        (f"/facility/{fid}.csv", None, 0),
+        ("/changes.csv", None, 1),
+    ]
+    for t, base in (("d_fac", "/shika"), ("y_fac", "/yakkyoku")):
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (t,)).fetchone():
+            checks.append((f"{base}/search.csv", {"pref": "01"}, 0))
+            checks.append((f"{base}/changes.csv", None, 1))
+    for url, params, i in checks:
+        head, rows = _csv_rows(url, params)
+        assert head[i:i + 2] == ["都道府県コード", "都道府県"], url
+        assert rows, url
+        assert all(pref.get(r[i]) == r[i + 1] for r in rows), url
+        if params and params.get("pref") == "01":
+            assert {r[i] for r in rows} == {"01"}, url   # 「1」にしない
+    # 比較のCSV（医療機関が横に並ぶ）は行で持つ
+    a, b = (r[0] for r in con.execute("SELECT id FROM facilities WHERE pref_code = '01' AND ftype = '病院' LIMIT 2"))
+    head, rows = _csv_rows("/compare.csv", [("id", a), ("id", b)])
+    assert rows[0] == ["都道府県コード", "01", "01"] and rows[1] == ["都道府県", "北海道", "北海道"]
 
 
 def test_exact_vs_partial_kijun():
@@ -537,7 +581,7 @@ def test_yakkyoku_pages():
     assert 0 < all_ == db_all < any_
     r = client.get(f"/yakkyoku/search.csv?pref=39&item={k2['id']}")
     rows = list(_csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
-    assert rows[0][-1] == f"届出：{k2['name']}" and rows[1][0] == "高知県" and rows[1][-1] == "○"
+    assert rows[0][-1] == f"届出：{k2['name']}" and rows[1][:2] == ["39", "高知県"] and rows[1][-1] == "○"
     # サイトマップとヘッダーのメニュー
     # 薬局の個別ページは検索に出さない（2026年12月〜）。都道府県などの一覧はサイトマップに載せる
     assert "/sitemap-yakkyoku.xml" in client.get("/sitemap.xml").text
@@ -571,7 +615,7 @@ def test_shika_pages():
     assert client.get(f"/shika/kijun/{quote(k['name'])}").status_code == 200
     r = client.get(f"/shika/search.csv?pref=39&item={k['id']}")
     rows = list(_csv.reader(io.StringIO(r.content.decode("utf-8-sig"))))
-    assert rows[0][3] == "歯科診療所名" and rows[0][-1] == f"届出：{k['name']}" and rows[1][-1] == "○"
+    assert rows[0][4] == "歯科診療所名" and rows[0][-1] == f"届出：{k['name']}" and rows[1][-1] == "○"
     # 薬局のページが歯科の設定に引きずられていない（同じ関数・テンプレートを使うので）
     assert '"@type": "Pharmacy"' in client.get(f"/yakkyoku/{con.execute('SELECT id FROM y_fac LIMIT 1').fetchone()[0]}").text
     assert "/sitemap-shika.xml" in client.get("/sitemap.xml").text
@@ -603,7 +647,7 @@ def test_changes_pages():
     chg = con.execute("SELECT * FROM kdiff WHERE kind = '変更' LIMIT 1").fetchone()
     assert chg["prev_name"] and chg["prev_name"] != chg["kijun_name"]
     rows = list(_csv.reader(io.StringIO(client.get(f"/changes.csv?month={month}&kind=変更").content.decode("utf-8-sig"))))
-    assert rows[0][7] == "動き" and rows[1][7] == "変更" and rows[1][9]
+    assert rows[0][8] == "動き" and rows[1][8] == "変更" and rows[1][10]
     # 医療機関ページ・施設基準ページ
     fid = con.execute("SELECT k.facility_id FROM kdiff k JOIN facilities f ON f.id = k.facility_id LIMIT 1").fetchone()[0]
     assert "届出の動き" in client.get(f"/facility/{fid}").text
@@ -1211,7 +1255,7 @@ def test_search_sort_by_added_kijun_column():
     n = sum(marks)
     assert n > 0 and all(marks[:n]) and not any(marks[n:])
     csv_rows = client.get("/search.csv?pref=39&ftype=%E7%97%85%E9%99%A2&sx=78&sort=i78&order=desc").text.splitlines()[1:]
-    flags = [r.endswith(",○") for r in csv_rows if _re.match(r"^高知県,", r)]
+    flags = [r.endswith(",○") for r in csv_rows if _re.match(r"^39,高知県,", r)]
     k = sum(flags)
     assert k == n or k >= n   # 1ページ目に収まらない場合もCSVは全件で○が先
     assert all(flags[:k]) and not any(flags[k:])
