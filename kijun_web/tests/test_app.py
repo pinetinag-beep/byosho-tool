@@ -217,9 +217,10 @@ def test_kubun_search_official_and_reference():
     import sqlite3
     con = sqlite3.connect(appmod.DB_PATH)
     row = con.execute(
-        """SELECT f.pref_code, k.name, x.kubun_ref FROM filings x JOIN facilities f ON f.id = x.facility_id
+        """SELECT f.pref_code, k.name, x.kubun_ref, f.name FROM filings x JOIN facilities f ON f.id = x.facility_id
            JOIN kijun k ON k.id = x.kijun_id WHERE x.kubun_ref != '' LIMIT 1""").fetchone()
-    html = client.get("/search", params={"pref": row[0], "kb": _kubun_id(row[1], row[2])}).text
+    from kijun_web.build_db import ref_to_kubun  # 参考値は名簿の区分の書き方にそろえて探す（療養病棟入院料１→入院料１）
+    html = client.get("/search", params={"pref": row[0], "q": row[3], "kb": _kubun_id(row[1], ref_to_kubun(row[1], row[2])[0])}).text
     assert _count(html) > 0 and 'class="ok ref"' in html and "値を補ったもの" in html
 
 
@@ -1100,10 +1101,11 @@ def test_kubun_page_requirements_list_and_cofiled():
     assert kb.status_code == 200
     h = kb.text
     assert "1日1,643点" in h and "21日以内" in h and "001776040.pdf" in h and "要件のすべてではありません" in h
-    assert "/search?kb=18" in h and "急性期病院Ａ一般入院料" in h and "noindex" not in h
+    kb_id = _kubun_id("一般病棟入院基本料", "急性期病院Ｂ一般入院料")  # IDは名簿の区分の顔ぶれで変わるので名前から引く
+    assert f"/search?kb={kb_id}" in h and "急性期病院Ａ一般入院料" in h and "noindex" not in h
     n_k = int(re.search(r"届け出ている医療機関（全国）</div><div class=\"v\">([\d,]+)", h).group(1).replace(",", ""))
-    assert client.get("/search?kb=18").text.count(f"{n_k:,} 件") >= 1
-    m = re.search(r'<a class="cof-list" href="(/search\?[^"]*kb=18[^"]*)">両方を届け出ている([\d,]+)件の一覧</a>', h)
+    assert client.get(f"/search?kb={kb_id}").text.count(f"{n_k:,} 件") >= 1
+    m = re.search(r'<a class="cof-list" href="(/search\?[^"]*kb=' + str(kb_id) + r'[^"]*)">両方を届け出ている([\d,]+)件の一覧</a>', h)
     assert m
     assert f"{m.group(2)} 件" in client.get(m.group(1).replace("&amp;", "&")).text
     # 施設基準のページの区分の内訳から区分のページへ
