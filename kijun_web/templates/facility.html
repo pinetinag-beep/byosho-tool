@@ -49,7 +49,7 @@
 <div class="f-about"><p class="f-about-h">この医療機関について</p>
 <p class="summary">{{ f.name }}は、{{ f.pref_name }}{{ f.city or "" }}にある{{ f.ftype }}です。
 {%- if byosho and byosho.total %}許可病床数は{{ "{:,}".format(byosho.total) }}床
-{%- set fs = byosho.funcs|selectattr("beds")|list %}{% if fs %}（{% for x in fs %}{{ x.name }}{{ "{:,}".format(x.beds) }}床{% if not loop.last %}・{% endif %}{% endfor %}）{% endif %}です（{{ byosho.label }}）。{% endif -%}
+{%- set fs = byosho.funcs|selectattr("beds")|list %}{% if fs %}（{% for x in fs %}{{ x.name }}{{ "{:,}".format(x.beds) }}床{% if not loop.last %}・{% endif %}{% endfor %}）{% endif %}です（{{ byosho.year }}年7月1日時点）。{% endif -%}
 
 {%- if navi and navi.specs %}診療科は{{ navi.specs[:8]|join("・") }}{% if navi.specs|length > 8 %}など{{ navi.specs|length }}科{% endif %}です。{% endif %}
 {%- if navi and navi.closed %}休診日は{{ navi.closed }}です。{% endif -%}
@@ -90,9 +90,29 @@
 </nav>
 {% endif %}
 
-{#- ── 概要：どんな病院か ── -#}
+{#- ── 概要：どんな病院か ──
+    最初は今の名簿の「届け出ている入院料」。その下の病床機能報告は前の年の7月1日時点で、入院料が改定の前の名前のことがあるので、
+    新しい方を先に置き、時点を見出しに書く（2026年12月、ユーザー指摘「最初に出てくるのが最新のものに見えてしまう」） -#}
 {% if has_over %}<section class="ftab-panel" data-panel="overview">
-<h2>主な数字<small class="h-sub">{{ b.label }}・{{ b.year }}年7月1日時点　<a href="/guide/byosho">見方</a></small></h2>
+{% if nyuin %}
+<h2>届け出ている入院料<small class="h-sub">{{ pref.as_of_label }}時点の届出</small></h2>
+<div class="table-wrap mix-wrap"><table class="near mix nyuin" data-fold="8" data-ga-sec="facility_nyuin">
+  <thead><tr><th>入院料</th><th class="num">病棟</th><th class="num">病床</th><th>算定開始</th></tr></thead>
+  <tbody>{% for r in nyuin %}<tr>
+    <td>{% if r.kubun %}<a href="{{ kubun_url(r.kijun, r.kubun) if r.kubun_page else kijun_url(r.kijun, f.pref_name) }}">{{ r.kubun }}</a><br><span class="muted small">{{ r.short }}</span>
+      {#- 区分が公表されていない地域の参考値は前の年の病床機能報告の値なので、今の区分としては出さない（名前の下に小さく） -#}
+      {%- elif r.kubun_ref %}<a href="{{ kijun_url(r.kijun, f.pref_name) }}">{{ r.short }}</a><br><span class="muted small">区分は公表されていません（<span class="tag ref">参考</span>{{ meta.kubun_ref_label }}：{{ r.kubun_ref }}{% if kubun_ref_note(r.kubun_ref, r.start, meta.kubun_ref_date) %}。その後に出し直されています{% endif %}）</span>
+      {%- else %}<a href="{{ kijun_url(r.kijun, f.pref_name) }}"{% if r.short != r.kijun %} title="{{ r.kijun }}"{% endif %}>{{ r.short }}</a>{% if r.variant %}<br><span class="muted small">{{ r.variant }}</span>{% endif %}{% endif %}</td>
+    <td class="num">{{ r.wards or "" }}</td><td class="num">{{ "{:,}".format(r.beds) if r.beds else "" }}</td>
+    <td class="nowrap small">{{ r.start|jdate or r.start_raw }}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+<p class="sim-next"><a href="#kijun" data-tabgo="kijun">すべての届出（{{ f.n_kijun }}種類）›</a></p>
+{% else %}
+<h2>届け出ている入院料<small class="h-sub">{{ pref.as_of_label }}時点の届出</small></h2>
+<p class="muted">{{ pref.as_of_label }}時点の名簿には、入院料（入院基本料・特定入院料）の届出が載っていません。</p>
+{% endif %}
+<h2>主な数字<small class="h-sub">{{ b.year }}年7月1日時点（{{ b.label }}の病床機能報告）　<a href="/guide/byosho">見方</a></small></h2>
 {% if b.roles %}{% set rl = b.roles %}
 <dl class="roles" data-ga-sec="facility_roles">
   <div><dt>救急</dt><dd>{% for x in rl.emerg %}<a class="role" href="{{ x.href }}"{% if x.n %} title="{{ f.pref_name }}の{{ x.name }} {{ x.n }}件の一覧"{% endif %}>{{ x.name }}{% if x.n %}<small>{{ f.pref_name }}内 {{ x.n }}件</small>{% endif %}</a>{% else %}<span class="muted">認定・告示なし</span>{% endfor %}</dd></div>
@@ -121,7 +141,7 @@
 {% endif %}
 
 {% if b.mix %}
-<h3>病棟の構成<small class="h-sub">入院料ごと</small></h3>
+<h3>病棟の構成<small class="h-sub">{{ b.year }}年7月1日時点の入院料ごと{% if b.year < 2026 %}（令和8年度改定の前）{% endif %}</small></h3>
 <div class="table-wrap mix-wrap"><table class="near mix">
   <thead><tr><th>入院料</th><th class="num">病棟</th><th class="num">許可病床</th></tr></thead>
   <tbody>{% for m in b.mix %}<tr><td>{{ m.fee }}</td><td class="num">{{ m.n }}</td><td class="num">{{ "{:,}".format(m.beds) }}</td></tr>{% endfor %}
@@ -428,7 +448,7 @@
   </div>
   {% for bb, label, note in sim_bases %}{% if sim_has[bb] %}
   <section class="sim-panel" data-simpanel="{{ bb }}">
-  <p class="muted small">{{ note }}{% if bb == "kijun" %}同じ種類（{{ f.ftype }}）の医療機関から選んでいます。{% endif %}</p>
+  <p class="muted small">{{ note }}{% if bb == "kijun" %}同じ種類（{{ f.ftype }}）の医療機関から選んでいます。{% elif bb == "beds" and b %}入院料は{{ b.year }}年7月1日時点のものです。{% endif %}</p>
   {% if bb == "beds" and similar.self_kubun %}<p class="small sim-self">この医療機関：{% for k, n in similar.self_kubun %}{{ k }} {{ "{:,}".format(n) }}床{% if not loop.last %}・{% endif %}{% endfor %}</p>{% endif %}
   {% for scope, title in [("area", "同じ二次医療圏" ~ ("（" ~ f.area ~ "）" if f.area and not f.area.startswith("（") else "")), ("wide", ("全国" if f.ftype != "無床診療所" or bb != "kijun" else f.pref_name ~ "内のほかの地域"))] %}{% set rs = similar[bb][scope] %}{% if rs %}
   <h3>{{ title }}</h3>

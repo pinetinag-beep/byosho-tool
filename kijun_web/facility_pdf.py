@@ -216,7 +216,19 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
     # ── 概要：どんな病院か ──
     if b:
         story.append(_p("概要", S_H2))
-        story.append(_p(f"{b['label']}（{b['year']}年7月1日時点）の病床機能報告による。", S_SMALL))
+        # ページと同じく、今の名簿の入院料を先に（下の病床機能報告は前の年の7月1日時点で、改定の前の名前のことがある）
+        if c.get("nyuin"):
+            story.append(_p(f"届け出ている入院料（{c['pref']['as_of_label']}時点の届出）", S_H3))
+            story.append(_table(["入院料", "病棟", "病床", "算定開始"], [[
+                (f"{r['kubun']}\n{r['short']}" if r["kubun"]
+                 else f"{r['short']}\n区分は公表されていません（参考：前の年の病床機能報告では{r['kubun_ref']}）" if r["kubun_ref"]
+                 else r["short"] + (f"\n{r['variant']}" if r["variant"] else "")),
+                str(r["wards"] or ""), f"{r['beds']:,}" if r["beds"] else "", jdate(r["start"]) or r["start_raw"] or ""]
+                for r in c["nyuin"]], [6.2, 0.9, 1.1, 1.8], 1))
+            story.append(Spacer(1, 6))
+        else:
+            story.append(_p(f"届け出ている入院料：{c['pref']['as_of_label']}時点の名簿には、入院料（入院基本料・特定入院料）の届出が載っていません。", S_P))
+        story.append(_p(f"以下は{b['year']}年7月1日時点（{b['label']}）の病床機能報告による。", S_SMALL))
         rl = b.get("roles")
         if rl:
             story.append(_p("救急：" + ("・".join(x["name"] for x in rl["emerg"]) or "認定・告示なし")
@@ -238,7 +250,7 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
             rows = [[m["fee"], str(m["n"]), f"{m['beds']:,}"] for m in b["mix"]]
             if plan and plan["n_idle"]:
                 rows.append(["休棟中", str(plan["n_idle"]), f"{plan['idle_beds']:,}"])
-            story.append(_p("病棟の構成（入院料ごと）", S_H3))
+            story.append(_p(f"病棟の構成（{b['year']}年7月1日時点の入院料ごと" + ("・令和8年度改定の前" if b["year"] < 2026 else "") + "）", S_H3))
             story.append(_table(["入院料", "病棟", "許可病床"], rows, [6.6, 1, 1.4], 1))
         if plan:
             story.append(_p(f"休棟中の病棟・{plan['plan_year']}年の予定", S_H3))

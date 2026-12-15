@@ -210,28 +210,29 @@ async function shot(page, name, from, to, pad = 24, padB = pad) {
   await unmark(page);
 
   await scrollTo(page, 'section[data-panel="overview"]', 60);
-  await mark(page, [{ sel: ".facts", n: 6, pad: 4 }, { sel: "dl.roles", n: 7, pad: 4, side: "r" }]);
+  await mark(page, [{ sel: "table.nyuin", n: 6, pad: 4, side: "r" }, { sel: ".facts", n: 7, pad: 4 },
+    { sel: "dl.roles", n: 8, pad: 4, side: "r" }]);
   await shot(page, "fac-3-overview", 'section[data-panel="overview"]', ".facts", 16);
   await unmark(page);
 
   await page.click('nav.ftabs button[data-tab="care"]');
   await page.waitForTimeout(300);
   await scrollTo(page, "#dpc-tx", 80);
-  await mark(page, [{ sel: "table.dpc-tx tbody tr", n: 8, pad: 2, side: "t" },
-    { sel: "table.dpc-tx thead th:last-child", n: 9, pad: 0, side: "t" }]);
+  await mark(page, [{ sel: "table.dpc-tx tbody tr", n: 9, pad: 2, side: "t" },
+    { sel: "table.dpc-tx thead th:last-child", n: 10, pad: 0, side: "t" }]);
   await shot(page, "fac-dpc", "#dpc-tx", ["table.dpc-tx tbody tr", 5], 20);
   await unmark(page);
 
   await page.click('nav.ftabs button[data-tab="staff"]');
   await page.waitForTimeout(300);
   await scrollTo(page, ".wmode", 160);
-  await mark(page, [{ sel: ".wmode", n: 10, pad: 4 }]);
+  await mark(page, [{ sel: ".wmode", n: 11, pad: 4 }]);
   await shot(page, "fac-4-staff", ".wmode", ['section[data-panel="staff"] table[data-mode] tbody tr', 3], 70);
   await unmark(page);
 
   await scrollTo(page, "#similar", 80);
-  await mark(page, [{ sel: "[data-simtab]", n: 11, pad: 3 },
-    { sel: ".sim-panel:not([hidden]) input[type=checkbox]:checked", n: 12, pad: 3, side: "lo" }]);
+  await mark(page, [{ sel: "[data-simtab]", n: 12, pad: 3 },
+    { sel: ".sim-panel:not([hidden]) input[type=checkbox]:checked", n: 13, pad: 3, side: "lo" }]);
   await shot(page, "fac-5-similar", "#similar", [".sim-panel:not([hidden]) table tbody tr", 3], 20);
   await unmark(page);
 

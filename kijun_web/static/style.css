@@ -1033,6 +1033,17 @@ table.wtable .zcmp { font-size: 0.78rem; color: var(--ink-muted); }
   table.kj-list td:empty { display: none; }
   table.kj-list td:nth-child(4)::before { content: "算定開始 "; }
   table.kj-list td .small { font-size: inherit; }
+  /* 概要の「届け出ている入院料」も同じ形に（名前の下に病棟・病床・算定開始を小さく） */
+  table.nyuin, table.nyuin tbody { display: block; }
+  table.nyuin thead { display: none; }
+  table.nyuin tr { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+  table.nyuin tr:last-child { border-bottom: 0; }
+  table.nyuin td { display: block; padding: 0; border: 0; font-size: 0.75rem; color: var(--ink-muted); line-height: 1.5; text-align: left; }
+  table.nyuin td:first-child { flex: 1 1 100%; min-width: 0; font-size: 0.86rem; color: var(--ink); }
+  table.nyuin td:empty { display: none; }
+  table.nyuin td:nth-child(2)::after { content: "病棟"; }
+  table.nyuin td:nth-child(3)::after { content: "床"; }
+  table.nyuin td:nth-child(4)::before { content: "算定開始 "; }
 }
 
 /* ── 使い方（/guide/howto/…）：画面の写真と番号つきの手順 ── */

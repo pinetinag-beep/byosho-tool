@@ -1451,6 +1451,53 @@ def _beds_text(x) -> str:
     return " ".join(p for p in parts if p)
 
 
+# ── 届け出ている入院料（入院基本料・特定入院料）───────────────────────────────
+# 病院ページの概要の最初に出す今の名簿の値。概要の病床機能報告（前年の7月1日時点）の入院料は、改定の前の名前のことがあり
+# （令和8年度改定で急性期病院Ａ/Ｂ一般入院料などができた）、それが最初に出ると「今」に見えてしまっていた（2026年12月、ユーザー指摘）。
+# 名簿のうち基本診療料の、入院基本料（KUBUN_GROUP_ORDER）と特定入院料（「…入院料」「…管理料」。加算は除く）。
+_NYUIN_PAREN = re.compile(r"（(?:令和[^（）]*|上記以外の場合)）$")
+# 特定入院料は名簿の病床数の欄が空で、内訳に書かれていることが多い。その治療室・病室の病床数とはっきり分かる書き方だけ使う
+# （「届出病床の状況一般病床数」は病棟全体の数、ただの「病床数」は病床数の欄と食い違う届出があるので使わない）
+_NYUIN_BEDS = re.compile(r"(?:当該治療室の(?:概要)?病床数|小児入院医療管理病室病床数)[:：]\s*(\d+)\s*床")
+
+
+def _count_of(v) -> int | None:
+    m = re.fullmatch(r"(\d+)\s*(?:病棟|棟|床)?", str(v or "").strip())
+    return int(m.group(1)) if m else None
+
+
+def _nyuin_now(con, filings) -> list[dict]:
+    """名簿の届出のうち入院料のもの（届出一覧と同じ並び）。入院基本料は区分を主に、特定入院料は届出名を出す。
+    届出名の末尾の「（令和８年６月１日以降に新たに算定する場合…）」「（上記以外の場合）」は表では外す（正式名は title と届出一覧に）。"""
+    kihon = set(KUBUN_GROUP_ORDER)
+    rows, seen = [], set()
+    for x in filings:
+        name = x["kijun"]
+        if x["section"] != "基本診療料" or "加算" in name or not (name in kihon or re.search(r"入院料|管理料", name)):
+            continue
+        beds = _count_of(x["n_byosho"])
+        if beds is None and (m := _NYUIN_BEDS.search(x["other"] or "")):
+            beds = int(m.group(1))
+        key = (name, x["kubun"], x["kubun_ref"], x["n_byoto"], beds, x["start_date"])
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append({"kijun": name, "short": _NYUIN_PAREN.sub("", name), "kihon": name in kihon,
+                     "kubun": x["kubun"] or "", "kubun_ref": "" if x["kubun"] else (x["kubun_ref"] or ""),
+                     "wards": _count_of(x["n_byoto"]), "beds": beds,
+                     "start": x["start_date"], "start_raw": x["start_raw"], "kijun_id": x["kijun_id"]})
+    pages = {(r[0], r[1]) for r in con.execute(
+        f"SELECT kijun_id, name FROM kubuns WHERE kijun_id IN ({','.join('?' * len(rows))})",
+        [r["kijun_id"] for r in rows])} if rows else set()
+    # 同じ名前が2行になる（令和８年６月１日以降の届出と「上記以外の場合」の両方がある）時だけ、末尾の括弧を小さく添えて見分ける。
+    # 並びは届出一覧と同じ（略称一覧の順）なので、「上記」はすぐ上の行を指す
+    shown = [r["short"] for r in rows if not (r["kubun"] or r["kubun_ref"])]
+    for r in rows:
+        r["kubun_page"] = (r["kijun_id"], r["kubun"]) in pages
+        r["variant"] = r["kijun"][len(r["short"]):] if shown.count(r["short"]) > 1 else ""
+    return rows
+
+
 def _facility_data(con, fid: str) -> dict:
     """医療機関ページとPDFで使う中身。"""
     f = con.execute("SELECT * FROM facilities WHERE id = ?", (fid,)).fetchone()
@@ -1470,7 +1517,8 @@ def _facility_data(con, fid: str) -> dict:
             "pref": con.execute("SELECT * FROM prefs WHERE code = ?", (f["pref_code"],)).fetchone(),
             "byosho": b, "dpc": _dpc_ctx(con, fid),
             "gairai": _gairai_ctx(con, fid), "kd": _kdiff_rows(con, "facility_id = ?", (fid,)),
-            "navi": navi_ctx(con, fid), "work_env": _work_env(filings), "plan": _plan_ctx(con, f["byosho_code"])}
+            "navi": navi_ctx(con, fid), "work_env": _work_env(filings), "plan": _plan_ctx(con, f["byosho_code"]),
+            "nyuin": _nyuin_now(con, filings)}
 
 
 def pdf_response(story_fn, title: str, filename: str) -> Response:
@@ -2697,6 +2745,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-15", "病院のページの「概要」の最初に、今の名簿で届け出ている入院料（入院基本料の区分と特定入院料、病棟数・病床数・算定開始日）を出すようにしました。その下の主な数字・病棟の構成は前の年の7月1日時点の病床機能報告で、見出しに時点を書いています（病棟の構成の入院料は令和8年度改定の前の名前です）。PDFも同じ並びです。"),
     ("2026-12-14", "【訂正】年度の途中で合併・移転した病院（7件）のDPCの退院患者数と分野ごとの件数も、病気ごとの件数と同じく2行の合計に直しました（大阪警察病院の令和6年度は8,461件→15,943件。合併前の7か月分だけになっていました）。「データについて」のDPCの出典のリンク先を、令和3年度以降の結果が載っている中央社会保険医療協議会のDPC評価分科会のページに直しました。"),
     ("2026-12-14", "【訂正】DPCの病気ごとの「手術あり」の件数に、輸血だけを行った入院を含めていたのを、厚生労働省のMDC別の集計と同じく除きました（急性白血病・貧血・骨髄異形成症候群・心不全などで多く含まれていました）。年度の途中で統合・移転した病院（7件）の件数を、片方の行だけで数えていたのを合計に直しました。あわせて、悪性腫瘍の合計に黒色腫を加え、膵臓・膀胱・腎臓・脳などの「良性も含む腫瘍」の合計を別に出し、「膵臓がん」「肝臓がん」「メラノーマ」などの呼び方でも探せるようにしました。DPCの件数の単位は、同じ人の再入院も1件ずつ数える延べなので「人」から「件」に改め、集計の対象にならない入院（回復期リハビリテーション病棟などとの間で移った入院など）を「DPCデータの見方」に載せました。治療の名前が中身より狭かったもの（「TAVI」にマイトラクリップやバルーンでの弁の拡張も入っていたなど8件）を改め、選んだ治療に含まれる手術を検索結果の表の上に出し、病院のページでは年度ごとの集計期間（令和6年度は2024年6月〜2025年5月）を表の見出しに出しました。"),
     ("2026-12-14", "「病気・治療」で分野（目の手術ありなど）を選ぶと、その下に分野の中の病気・治療（白内障・緑内障・黄斑、後極変性・眼瞼下垂など）が並び、1つずつ選べるようにしました。病気は、電子点数表のICD-10の病名（糖尿病（性）網膜症など）と、ふだんの呼び方（加齢黄斑変性・網膜静脈閉塞症など）でも探せます。"),

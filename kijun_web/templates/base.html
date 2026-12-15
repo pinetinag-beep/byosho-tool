@@ -251,6 +251,12 @@ document.querySelectorAll("[data-pdf]").forEach(function (a) {
     return true;
   }
   btns.forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.tab, true); }); });
+  /* ページの中から別のタブを開くリンク（概要の「すべての届出」など） */
+  document.querySelectorAll("[data-tabgo]").forEach(function (a) {
+    a.addEventListener("click", function (e) {
+      if (show(a.dataset.tabgo, true)) { e.preventDefault(); nav.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    });
+  });
   document.documentElement.classList.add("js-tabs");
   var h = location.hash.slice(1);
   // 2026年12月までの「病床・診療実績」タブ（#beds）は、今の「概要」（無ければ「診療実績」）で開く

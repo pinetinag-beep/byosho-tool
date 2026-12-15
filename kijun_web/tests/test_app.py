@@ -311,6 +311,36 @@ def test_facility_page_shows_byosho():
     assert '"beds" ? ["overview", "care"]' in html
 
 
+def test_overview_shows_current_filed_fees_first():
+    """概要の最初は今の名簿の「届け出ている入院料」（時点つき）。病床機能報告（前の年の7月1日時点）の数字・病棟の構成は
+    その後で、見出しに時点を書く（2026年12月、最初に出る古い入院料が今のものに見えていた）。"""
+    html = _get("/facility/010116381")   # 市立札幌病院（病床機能報告は急性期一般入院料１、今の届出は急性期病院Ａ一般入院料）
+    ov = html[html.index('data-panel="overview"'):html.index('data-panel="care"')]
+    assert ov.index("届け出ている入院料") < ov.index("主な数字") < ov.index("病棟の構成")
+    assert re.search(r"届け出ている入院料<small class=\"h-sub\">\d{4}年\d{1,2}月時点の届出", ov)
+    assert re.search(r"病棟の構成<small class=\"h-sub\">\d{4}年7月1日時点", ov)
+    nyuin = ov[:ov.index("主な数字")]
+    assert "急性期病院Ａ一般入院料" in nyuin and "急性期一般入院料1" not in nyuin
+    assert "加算" not in re.sub(r"<[^>]+>", "", nyuin)   # 入院基本料と特定入院料だけ
+    # 同じ名前の届出が2行ある時だけ、末尾の括弧（令和８年６月１日以降…／上記以外の場合）を添えて見分ける
+    assert "（上記以外の場合）" in nyuin
+    # 「すべての届出」から施設基準のタブを開く
+    assert 'data-tabgo="kijun"' in nyuin and "[data-tabgo]" in html
+    with appmod.db() as con:
+        rows = appmod._facility_data(con, "010116381")["nyuin"]
+    one = next(r for r in rows if r["kubun"] == "急性期病院Ａ一般入院料")
+    assert one["kihon"] and one["wards"] and one["beds"] and one["kubun_page"]
+    # 入院料の届出が名簿に無い病院は、そう書く（前の年の病床機能報告の入院料が今のものに見えないように）
+    with appmod.db() as con:
+        fid = con.execute(
+            """SELECT f.id FROM facilities f WHERE f.byosho_code IS NOT NULL AND f.ftype = '病院' AND NOT EXISTS (
+                 SELECT 1 FROM filings x JOIN kijun kj ON kj.id = x.kijun_id JOIN items i ON i.id = x.item_id
+                 WHERE x.facility_id = f.id AND i.section = '基本診療料' AND kj.name NOT LIKE '%加算%'
+                   AND (kj.name LIKE '%入院基本料' OR kj.name LIKE '%入院料%' OR kj.name LIKE '%管理料%')) LIMIT 1""").fetchone()[0]
+    assert "入院料（入院基本料・特定入院料）の届出が載っていません" in _get(f"/facility/{fid}")
+    assert client.get("/facility/010116381.pdf").status_code == 200
+
+
 def test_facility_page_shows_dpc():
     with appmod.db() as con:
         fid = con.execute(
