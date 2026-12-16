@@ -16,7 +16,7 @@
   </div>
 
   <div class="yk-find">
-    <label class="sx-field sx-grow"><span class="sx-flabel">届出を探す（略称・正式名称・説明）<span class="ct-fcount" id="yk-fcount" aria-live="polite" hidden></span></span>
+    <label class="sx-field sx-grow"><span class="sx-flabel">届出名・説明から検索する<span class="ct-fcount" id="yk-fcount" aria-live="polite" hidden></span></span>
       <input type="search" id="yk-filter" class="sp-select" placeholder="例：{% if K.x == 'd' %}在宅、感染、CAD、歯援診{% else %}在宅、無菌、地域支援、調基{% endif %}"></label>
     <div class="yk-view" role="group" aria-label="表示のしかた">
       <span class="sx-flabel">表示</span>
@@ -62,7 +62,7 @@
       </div>
     </div>
     <div class="ct-bar-row">
-      <span class="ct-count" id="sp-count">届出の指定なし</span>
+      <span class="ct-count" id="sp-count">届出を選んでいません</span>
       <button type="submit" class="btn">リストを抽出する</button>
     </div>
   </div>
@@ -88,7 +88,7 @@
     });
     const on = boxes.filter(b => b.checked);
     renderChips(on);
-    if (!on.length) { count.textContent = "届出の指定なし"; count.title = ""; return; }
+    if (!on.length) { count.textContent = "届出を選んでいません"; count.title = ""; return; }
     const nIn = on.filter(b => b.name === "item").length, nEx = on.length - nIn;
     count.textContent = [nIn ? `届け出ている ${nIn}` : "", nEx ? `届け出ていない ${nEx}` : ""].filter(Boolean).join("・");
     count.title = on.map(b => (b.name === "nx" ? "なし：" : "") + b.dataset.label).join("\n");

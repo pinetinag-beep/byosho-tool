@@ -101,7 +101,7 @@
 
   <h2 class="ct-h">届出項目<small class="h-sub">複数選択可</small></h2>
   <div class="ct-tools">
-    <label class="ct-flabel" for="ct-filter">届出を探す（記号・正式名称）</label>
+    <label class="ct-flabel" for="ct-filter">届出名から検索する</label>
     <input type="search" id="ct-filter" placeholder="例：地域包括、がん、ICU、回リハ">
     <label class="ct-toggle"><input type="checkbox" id="ct-full">正式名称で表示</label>
     <span class="ct-fcount" id="ct-fcount" aria-live="polite" hidden></span>
@@ -150,7 +150,7 @@
       </div>
     </div>
     <div class="ct-bar-row">
-      <span class="ct-count" id="ct-count">条件の指定なし（すべての医療機関）</span>
+      <span class="ct-count" id="ct-count">条件を選んでいません（すべての医療機関が出ます）</span>
       <span class="ct-bar-act"><a class="ct-clear" href="/">条件をクリア</a><button type="submit" class="btn">リストを抽出する</button></span>
     </div>
   </div>
@@ -270,7 +270,7 @@
     if (hosp) parts.push(`病床・設備・実績 ${hosp}`);
     const dx = form.querySelectorAll("input[name=dx]").length;
     if (dx) parts.push(`病気・治療 ${dx}`);
-    bar.textContent = parts.length ? "選択中：" + parts.join("・") : "条件の指定なし（すべての医療機関）";
+    bar.textContent = parts.length ? "選んだ条件：" + parts.join("・") : "条件を選んでいません（すべての医療機関が出ます）";
   }
   // ── 選んだ届出のチップ（下のバー）。チップごとに「あり／なし」、×で外す ──
   const tray = document.getElementById("ct-tray"), chipsBox = document.getElementById("ct-chips"),
@@ -382,7 +382,7 @@
     { sel: "#ct-hosp tr:has(.add-dpc)", title: "病気・治療の件数で探す",
       text: "「PCI」「胃がん」「人工関節」のように入れて候補から選ぶと、その退院の件数の多い順に病院が並びます。「〇件以上」に数を入れると、それ以上の病院に絞り込みます。" },
     { sel: ".ct-tools", title: "届出を選ぶ",
-      text: "「届出を探す」に名前の一部（例：地域包括、ICU）を入れると、合う届出が並びます。届け出ている医療機関を探したい届出にチェックを入れます。" },
+      text: "「届出名から検索する」に名前の一部（例：地域包括、ICU）を入れると、合う届出が並びます。届け出ている医療機関を探したい届出にチェックを入れます。" },
     { sel: "#ct-bar", title: "あり／なしを決めて抽出",
       text: "選んだ届出は下のバーに並びます。「なし」にすると届け出ていない医療機関に絞れます。「リストを抽出する」で結果へ。結果はCSVで保存できます。" },
   ].filter((s) => document.querySelector(s.sel));

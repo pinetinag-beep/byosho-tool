@@ -15,7 +15,7 @@
 
 <div class="cond-summary">
   <span class="k">条件</span>
-  {% if cond.empty %}<span class="v">指定なし（全国のすべての医療機関）</span>{% endif %}
+  {% if cond.empty %}<span class="v">条件を選んでいません（全国のすべての医療機関）</span>{% endif %}
   {% if pref_name %}<span class="v">{{ pref_name }}{% if cond.areas %}／{{ cond.areas|join('・') }}{% endif %}{% if cond.cities %}／{{ cond.cities|join('・') }}{% endif %}</span>{% endif %}
   {% if cond.ftypes %}<span class="v">{{ cond.ftypes|join('・') }}</span>{% endif %}
   {% if cond.q %}<span class="v">「{{ cond.q }}」</span>{% endif %}
