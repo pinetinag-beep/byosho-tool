@@ -1092,3 +1092,6 @@ table.dpc-tx td:first-child { min-width: 14em; }
   table.dpc-tx td:first-child { min-width: 0; }
 }
 .add-dpc .sx-suggest li a { width: 100%; box-sizing: border-box; }
+
+/* 下のバーのボタン「この条件でリストを作る」：スマホでは「リストを作る」だけにして、左の文が切れないようにする */
+@media (max-width: 480px) { .btn .btn-pre { display: none; } }

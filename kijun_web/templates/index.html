@@ -113,7 +113,7 @@
       <th scope="row">{{ sec }}<small>{{ items|length }}項目</small></th>
       {% set nsel = items|selectattr('id', 'in', sel_items)|list|length + items|selectattr('id', 'in', ex_items)|list|length %}
       <td><details class="ct-acc" {% if nsel %}open{% endif %}>
-        <summary><span class="ct-acc-open">{{ items|length }}項目を表示する</span><span class="ct-acc-close">閉じる</span><span class="ct-acc-n" {% if not nsel %}hidden{% endif %}>{{ nsel }}件選択中</span></summary>
+        <summary><span class="ct-acc-open">{{ items|length }}項目を表示する</span><span class="ct-acc-close">閉じる</span><span class="ct-acc-n" {% if not nsel %}hidden{% endif %}>{{ nsel }}件選んでいます</span></summary>
         <div class="ct-grid">
         {% for it in items %}<label title="{{ it.kijun }}（{{ "{:,}".format(it.n_facilities) }}施設）" data-k="{{ (it.symbol ~ ' ' ~ it.kijun)|lower }}"><input type="checkbox" name="{{ 'nx' if it.id in ex_items else 'item' }}" value="{{ it.id }}" {% if it.id in sel_items or it.id in ex_items %}checked{% endif %}><span class="s">{{ it.symbol or it.kijun }}</span><span class="f">{{ it.kijun }}</span></label>{% endfor %}
       </div></details></td>
@@ -123,7 +123,7 @@
       <th scope="row">入院基本料の区分<small>看護の基準が高い順</small></th>
       {% set ksel = namespace(n=0) %}{% for kijun, rows in kubun_groups %}{% for b in rows %}{% if b.id in sel_kubuns or b.id in ex_kubuns %}{% set ksel.n = ksel.n + 1 %}{% endif %}{% endfor %}{% endfor %}
       <td><details class="ct-acc" {% if ksel.n %}open{% endif %}>
-        <summary><span class="ct-acc-open">区分を表示する（{{ kubun_groups|map(attribute=1)|map('length')|sum }}区分）</span><span class="ct-acc-close">閉じる</span><span class="ct-acc-n" {% if not ksel.n %}hidden{% endif %}>{{ ksel.n }}件選択中</span></summary>
+        <summary><span class="ct-acc-open">区分を表示する（{{ kubun_groups|map(attribute=1)|map('length')|sum }}区分）</span><span class="ct-acc-close">閉じる</span><span class="ct-acc-n" {% if not ksel.n %}hidden{% endif %}>{{ ksel.n }}件選んでいます</span></summary>
         {% for kijun, rows in kubun_groups %}
         <div class="ct-kgroup">
           <span class="ct-kname">{{ kijun|replace('入院基本料', '') }}</span>
@@ -151,7 +151,7 @@
     </div>
     <div class="ct-bar-row">
       <span class="ct-count" id="ct-count">条件を選んでいません（すべての医療機関が出ます）</span>
-      <span class="ct-bar-act"><a class="ct-clear" href="/">条件をクリア</a><button type="submit" class="btn">リストを抽出する</button></span>
+      <span class="ct-bar-act"><a class="ct-clear" href="/">条件をすべて外す</a><button type="submit" class="btn"><span class="btn-pre">この条件で</span>リストを作る</button></span>
     </div>
   </div>
 </form>
@@ -311,13 +311,13 @@
   if (hospTable) {
     hospTable.addEventListener("change", count); hospTable.addEventListener("input", count);
   }
-  // 区分ごとに「n件選択中」を出す（閉じていても選んだものが分かるように）
+  // 区分ごとに「n件選んでいます」を出す（閉じていても選んだものが分かるように）
   table.addEventListener("change", (e) => {
     const tr = e.target.closest("tr[data-sec]");
     if (!tr) return;
     const n = tr.querySelectorAll(".ct-grid input:checked").length;
     const b = tr.querySelector(".ct-acc-n");
-    b.textContent = `${n}件選択中`; b.hidden = !n;
+    b.textContent = `${n}件選んでいます`; b.hidden = !n;
   });
   form.querySelectorAll("input[name=ftype]").forEach((b) => b.addEventListener("change", count));
 
@@ -334,7 +334,7 @@
     sug.innerHTML = cand.length
       ? cand.map((r) => `<li role="option"><a data-ga="suggest" href="${r.url}"><span class="nm">${esc(r.name)}<small>${esc(r.where)}</small></span>
           <span class="sy">${esc(r.ftype)}</span><span class="ct">届出 ${r.n.toLocaleString()}</span></a></li>`).join("")
-      : `<li class="none">名前の候補はありません。「リストを抽出する」で住所からも探せます</li>`;
+      : `<li class="none">名前の候補はありません。「この条件でリストを作る」で住所からも探せます</li>`;
     sug.hidden = false;
     q.setAttribute("aria-expanded", "true");
   }
@@ -383,8 +383,8 @@
       text: "「PCI」「胃がん」「人工関節」のように入れて候補から選ぶと、その退院の件数の多い順に病院が並びます。「〇件以上」に数を入れると、それ以上の病院に絞り込みます。" },
     { sel: ".ct-tools", title: "届出を選ぶ",
       text: "「届出名から検索する」に名前の一部（例：地域包括、ICU）を入れると、合う届出が並びます。届け出ている医療機関を探したい届出にチェックを入れます。" },
-    { sel: "#ct-bar", title: "あり／なしを決めて抽出",
-      text: "選んだ届出は下のバーに並びます。「なし」にすると届け出ていない医療機関に絞れます。「リストを抽出する」で結果へ。結果はCSVで保存できます。" },
+    { sel: "#ct-bar", title: "あり／なしを決めてリストを作る",
+      text: "選んだ届出は下のバーに並びます。「なし」にすると届け出ていない医療機関に絞れます。「この条件でリストを作る」で結果へ。結果はCSVで保存できます。" },
   ].filter((s) => document.querySelector(s.sel));
   let i = 0, ring, card, raf;
   const place = () => {
