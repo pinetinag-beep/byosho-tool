@@ -3073,10 +3073,7 @@ def sitemap_part(part: str):
             klm, klm_max = _lastmods(con, K.t("prefs"))
             urls = [(K.base, klm_max)]
             urls += [(K.pref_url(r["name"]), klm.get(r["code"])) for r in con.execute(f"SELECT code, name FROM {K.t('prefs')} ORDER BY code")]
-            urls += [(K.city_url(r["pref"], r["city"]), klm.get(r["code"])) for r in con.execute(
-                f"""SELECT p.code, p.name AS pref, f.city FROM {K.t('fac')} f JOIN {K.t('prefs')} p ON p.code = f.pref_code
-                   WHERE f.city IS NOT NULL GROUP BY f.pref_code, f.city HAVING COUNT(*) >= ?
-                   ORDER BY f.pref_code, f.city""", (THIN_LIST_MIN,))]
+            # 市区町村のページは載せない（2026年12月17日から noindex。templates/y_city.html の注記）
             kmin = THIN_LIST_MIN if K.x == "d" else 0   # 歯科の名簿にまばらに載る医科の届出
             urls += [(K.kijun_url(r["name"]), klm_max) for r in con.execute(
                 f"SELECT name FROM {K.t('kijun')} WHERE n_facilities >= ?", (kmin,))]

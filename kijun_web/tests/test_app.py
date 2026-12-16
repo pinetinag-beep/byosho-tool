@@ -587,8 +587,12 @@ def test_yakkyoku_pages():
     # 薬局の個別ページは検索に出さない（2026年12月〜）。都道府県などの一覧はサイトマップに載せる
     assert "/sitemap-yakkyoku.xml" in client.get("/sitemap.xml").text
     sm = client.get("/sitemap-yakkyoku.xml").text
-    assert f"/yakkyoku/{f['id']}<" not in sm and "/yakkyoku/pref/" in sm
+    assert f"/yakkyoku/{f['id']}<" not in sm and "/yakkyoku/pref/" in sm and "/yakkyoku/kijun/" in sm
     assert 'content="noindex,follow"' in client.get(f"/yakkyoku/{f['id']}").text
+    # 市区町村のページも検索に出さない（2026年12月17日〜）。都道府県のページは出す
+    assert "/yakkyoku/city/" not in sm
+    assert 'content="noindex,follow"' in client.get(f"/yakkyoku/city/{quote(f['pref_name'])}/{quote(f['city'])}").text
+    assert 'name="robots"' not in client.get(f"/yakkyoku/pref/{quote(f['pref_name'])}").text
     assert 'href="/yakkyoku"' in client.get("/").text
 
 
@@ -620,7 +624,10 @@ def test_shika_pages():
     # 薬局のページが歯科の設定に引きずられていない（同じ関数・テンプレートを使うので）
     assert '"@type": "Pharmacy"' in client.get(f"/yakkyoku/{con.execute('SELECT id FROM y_fac LIMIT 1').fetchone()[0]}").text
     assert "/sitemap-shika.xml" in client.get("/sitemap.xml").text
-    assert f"/shika/{f['id']}<" not in client.get("/sitemap-shika.xml").text
+    sm = client.get("/sitemap-shika.xml").text
+    assert f"/shika/{f['id']}<" not in sm and "/shika/pref/" in sm and "/shika/kijun/" in sm
+    assert "/shika/city/" not in sm
+    assert 'content="noindex,follow"' in client.get(f"/shika/city/{quote(f['pref_name'])}/{quote(f['city'])}").text
     assert 'href="/shika"' in client.get("/").text
 
 

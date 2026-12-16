@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% from "_local.html" import local_filters, local_kijun with context %}
-{#- 1〜2件しか載らない一覧は、同じ形の薄いページとして検索結果に出さない（サイトマップからも外す。app.THIN_LIST_MIN） -#}
-{% block robots %}{% if rows|length < 3 %}<meta name="robots" content="noindex,follow">{% endif %}{% endblock %}
+{# 歯科・薬局の市区町村のページは検索の対象から外す（2026年12月17日。Search Consoleで3か月のクリック8件、
+   クロール済み未登録の多くを占めていたため）。サイトの中では今までどおり使う #}
+{% block robots %}<meta name="robots" content="noindex,follow">{% endblock %}
 {% block title %}{{ pref.name }}{{ city }}の{{ K.word }}一覧（{{ rows|length }}件・施設基準の届出）{% endblock %}
 {% block description %}{{ pref.name }}{{ city }}の{{ K.word }}{{ rows|length }}件の一覧。{{ K.col1 }}、{{ K.col2 }}、届け出ている施設基準の数を無料で確認できます。{% endblock %}
 {% block head_extra %}
