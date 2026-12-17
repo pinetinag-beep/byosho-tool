@@ -34,7 +34,7 @@
         <label class="ct-all"><input type="checkbox" id="pref-all">すべて選択／すべて解除</label>
         {% for name, ps in regions %}
         <div class="ct-region">
-          <span class="ct-rname">{{ name }}</span>
+          <label class="ct-rname"><input type="checkbox" class="region-all" aria-label="{{ name }}をまとめて選ぶ"><span>{{ name }}</span></label>
           <div class="ct-checks">
             {% for p in ps %}<label><input type="checkbox" name="pref" value="{{ p.code }}" {% if p.code in cond.prefs %}checked{% endif %}><span>{{ p.name }}</span></label>{% endfor %}
           </div>
@@ -219,13 +219,29 @@
     areaWait.hidden = true;
     renderCities(first ? initCities : []);
   }
-  prefBoxes.forEach((b) => b.addEventListener("change", () => { renderAreas(false); count(); }));
+  // 地方の名前のチェック：その地方の都道府県をまとめて選ぶ／外す（一部だけ選んでいる時は「－」の表示）
+  const prefAll = document.getElementById("pref-all");
+  const regionBoxes = [...document.querySelectorAll(".ct-region")].map((r) =>
+    ({ all: r.querySelector(".region-all"), ps: [...r.querySelectorAll('input[name="pref"]')] }));
+  function syncRegions() {
+    const mark = (box, ps) => { const n = ps.filter((b) => b.checked).length;
+      box.checked = n > 0 && n === ps.length; box.indeterminate = n > 0 && n < ps.length; };
+    regionBoxes.forEach((r) => mark(r.all, r.ps));
+    mark(prefAll, prefBoxes);
+  }
+  const prefChanged = () => { syncRegions(); renderAreas(false); count(); };
+  prefBoxes.forEach((b) => b.addEventListener("change", prefChanged));
+  regionBoxes.forEach((r) => r.all.addEventListener("change", () => {
+    r.ps.forEach((b) => { b.checked = r.all.checked; });
+    prefChanged();
+  }));
   areaBox.addEventListener("change", () => { renderCities(); count(); });
   cityBox.addEventListener("change", count);
-  document.getElementById("pref-all").addEventListener("change", (e) => {
+  prefAll.addEventListener("change", (e) => {
     prefBoxes.forEach((b) => { b.checked = e.target.checked; });
-    renderAreas(false); count();
+    prefChanged();
   });
+  syncRegions();
 
   // ── 届出項目：絞り込み・正式名称の表示切替 ──
   const table = document.getElementById("ct-items");
@@ -389,7 +405,7 @@
   const ga = (name, params) => { if (window.gtag) gtag("event", name, Object.assign({ content_group: "トップ" }, params || {})); };
   const STEPS = [
     { sel: "table.ct", title: "地域と施設の種類",
-      text: "都道府県（いくつでも）・二次医療圏・市区町村・施設の種類を選びます。何も選ばなければ全国のすべての医療機関が対象です。" },
+      text: "都道府県（いくつでも。地方の名前でまとめて選べます）・二次医療圏・市区町村・施設の種類を選びます。何も選ばなければ全国のすべての医療機関が対象です。" },
     { sel: "#ct-hosp", title: "病床数・設備・実績（病院）",
       text: "許可病床数の範囲、病床機能、医療機器、救急・承認、救急車の受入などの実績で病院を絞れます。条件に使った値は結果の表とCSVに列で出ます。" },
     { sel: "#ct-hosp tr:has(.add-dpc)", title: "病気・治療の件数で探す",

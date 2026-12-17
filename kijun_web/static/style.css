@@ -280,8 +280,11 @@ table.ct .ct-checks small { margin-left: 4px; white-space: nowrap; }
 .ct-all { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
 .ct-checks small { color: var(--ink-faint); font-size: 0.72rem; }
 .ct-all { margin-bottom: 8px; color: var(--ink-muted); font-size: 0.85rem; }
-.ct-region { display: grid; grid-template-columns: 6.5em 1fr; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--line); }
-.ct-rname { font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); padding-top: 2px; }
+.ct-region { display: grid; grid-template-columns: 8.2em 1fr; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--line); }
+.ct-rname { font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); padding-top: 2px;
+  display: flex; align-items: flex-start; gap: 4px; cursor: pointer; white-space: nowrap; }
+.ct-rname input { flex: none; margin-top: 1px; }
+.ct-rname:hover { color: var(--ink); }
 .ct-wait { margin: 0; color: var(--ink-muted); font-size: 0.82rem; }
 .ct-hint { margin: 6px 0 0; font-size: 0.78rem; color: var(--ink-faint); }
 .ct-name { position: relative; max-width: 560px; }
