@@ -252,6 +252,25 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
                 rows.append(["休棟中", str(plan["n_idle"]), f"{plan['idle_beds']:,}"])
             story.append(_p(f"病棟の構成（{b['year']}年7月1日時点の入院料ごと" + ("・令和8年度改定の前" if b["year"] < 2026 else "") + "）", S_H3))
             story.append(_table(["入院料", "病棟", "許可病床"], rows, [6.6, 1, 1.4], 1))
+        mt = b.get("mix_trend")
+        if mt:
+            story.append(_p(f"病棟の構成の変化（{mt['years'][0]}〜{mt['years'][-1]}年の各7月1日時点・入院料ごとの許可病床数）", S_H3))
+            if mt["changed"]:
+                def _c(c):
+                    return f"{c['beds']:,}" if c["beds"] is not None else "—"
+                lab = {"new": "新たに", "gone": "なくなった"}
+                rows = [[r["fee"]] + [_c(c) for c in r["cells"]]
+                        + [lab.get(r["status"]) or (f"{r['diff']:+,}" if r["status"] == "chg" else "—")] for r in mt["rows"]]
+                rows.append(["計"] + [f"{t:,}" for t in mt["totals"]] + [f"{mt['diff']:+,}" if mt["diff"] else "—"])
+                head = ["入院料"] + [f"{y}年" + (" ※" if y in mt["missing"] else "") for y in mt["years"]] + ["増減"]
+                n = len(mt["years"])
+                story.append(_table(head, rows, [5.2 - 0.4 * max(n - 4, 0)] + [1] * n + [1.2], 1))
+                story.append(_p(f"増減は{mt['first']}年と{mt['last']}年の比較。休棟中の病棟は含みません。診療報酬改定で名前や区分が変わった入院料は、"
+                                "病院が変えていなくても別の行になります。"
+                                + (f"※ {'年・'.join(map(str, mt['missing']))}年は入院料が空欄で報告された病棟が多いため、比べる対象から外しています。"
+                                   if mt["missing"] else ""), S_SMALL))
+            else:
+                story.append(_p(f"{mt['years'][0]}〜{mt['years'][-1]}年で、入院料ごとの許可病床数は変わっていません。", S_SMALL))
         if plan:
             story.append(_p(f"休棟中の病棟・{plan['plan_year']}年の予定", S_H3))
             story.append(_table(["病棟", f"{plan['year']}年7月1日の機能", f"{plan['plan_year']}年7月1日の予定", "稼動病床が0床の理由（病院の記入）"],

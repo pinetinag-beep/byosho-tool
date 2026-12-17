@@ -150,6 +150,24 @@
 {% if sim_has.beds %}<p class="sim-next" data-ga-sec="facility_similar_inline"><a href="#similar" data-simgo="beds">病棟の構成が似ている医療機関 ›</a></p>{% endif %}
 {% endif %}
 
+{% set mt = b.mix_trend %}{% if mt %}
+<h3>病棟の構成の変化<small class="h-sub">{{ mt.years[0] }}〜{{ mt.years[-1] }}年の各7月1日時点・入院料ごとの許可病床数</small></h3>
+{% if mt.changed %}
+<div class="table-wrap"><table class="near mix-trend" data-fold="10" data-ga-sec="facility_mix_trend">
+  <thead><tr><th>入院料</th>{% for y in mt.years %}<th class="num">{{ y }}年{% if y in mt.missing %} ※{% endif %}</th>{% endfor %}<th class="num">増減</th></tr></thead>
+  <tbody>{% for r in mt.rows %}<tr class="{{ r.status }}">
+    <td>{{ r.fee }}</td>
+    {% for c in r.cells %}<td class="num{% if c.changed %} chg{% endif %}{% if c.missing %} miss{% endif %}">{{ "{:,}".format(c.beds) if c.beds is not none else '—' }}</td>{% endfor %}
+    <td class="num">{% if r.status == 'new' %}新たに{% elif r.status == 'gone' %}なくなった{% elif r.status == 'chg' %}{{ "{:+,}".format(r.diff) }}{% else %}—{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+  <tfoot><tr class="sum"><td>計</td>{% for t in mt.totals %}<td class="num">{{ "{:,}".format(t) }}</td>{% endfor %}<td class="num">{{ "{:+,}".format(mt.diff) if mt.diff else '—' }}</td></tr></tfoot>
+</table></div>
+<p class="muted small">太字は前の年から変わった所。増減は{{ mt.first }}年と{{ mt.last }}年の比較。休棟中の病棟は含みません。診療報酬改定で名前や区分が変わった入院料は、病院が変えていなくても別の行になります。{% if mt.missing %}※ {{ mt.missing|join('年・') }}年は入院料が空欄で報告された病棟が多いため、比べる対象から外しています。{% endif %}</p>
+{% else %}
+<p class="muted small">{{ mt.years[0] }}〜{{ mt.years[-1] }}年で、入院料ごとの許可病床数は変わっていません。</p>
+{% endif %}
+{% endif %}
+
 {% if plan %}
 <h3>休棟中の病棟・{{ plan.plan_year }}年の予定</h3>
 <p class="muted small">{% if plan.n_idle %}{{ plan.n_idle }}病棟が休棟中です。{% endif %}{% if plan.n_change %}{{ plan.n_change }}病棟が{{ plan.plan_year }}年7月1日に機能を変える予定です。{% endif %}矢印の左が{{ plan.year }}年7月1日の機能、右が{{ plan.plan_year }}年7月1日の予定（病院の報告のまま）。</p>

@@ -1519,3 +1519,34 @@ def test_dpc_facility_tables_show_period_and_treatment_names():
     assert "24年6月〜" in dis and "23年4月〜" in dis
     assert "胆管結石・胆管炎の内視鏡治療" in dis and "限局性腹腔膿瘍手術" not in dis
     assert "1回の入院" in r and "輸血だけの入院を除いた" in r
+
+
+def test_ward_mix_trend():
+    """概要の「病棟の構成の変化」：入院料ごとの許可病床数を年度ごとに並べ、各年の合計は病床機能報告の病棟の合計と一致する。
+    入院料が空欄の病棟が多い年は比べる対象から外す（2026年12月）。"""
+    html = _get("/facility/390110406")   # 近森病院：地域包括ケア病棟・脳卒中ケアユニットを2024年に閉じた
+    ov = html[html.index('data-panel="overview"'):html.index('data-panel="care"')]
+    assert ov.index("病棟の構成<small") < ov.index("病棟の構成の変化") < ov.index("年度ごとの推移")
+    mt = ov[ov.index("病棟の構成の変化"):ov.index("年度ごとの推移")]
+    assert "地域包括ケア病棟入院料2" in mt and "なくなった" in mt and "2022年" in mt
+    # 土浦協同病院：2024年はすべての病棟の入院料が空欄で報告されている → ※を付けて比べない（2025年を「変わった」にしない）
+    html = _get("/facility/080312363")
+    mt = html[html.index("病棟の構成の変化"):]
+    mt = mt[:mt.index("</table>")]
+    assert "2024年 ※" in mt
+    row = mt[mt.index("<td>小児入院医療管理料1</td>"):]
+    row = row[:row.index("</tr>")]
+    assert "chg" not in row
+
+
+def test_ward_mix_trend_totals_match_wards():
+    with appmod.db() as con:
+        for code in [r[0] for r in con.execute(
+                "SELECT DISTINCT code FROM byosho_ward ORDER BY code LIMIT 300")]:
+            mt = appmod._ward_mix_trend(con, code)
+            if not mt:
+                continue
+            for i, y in enumerate(mt["years"]):
+                s = con.execute("SELECT COALESCE(SUM(許可病床数),0) FROM byosho_ward WHERE code=? AND year=?", (code, y)).fetchone()[0]
+                assert mt["totals"][i] == s
+                assert sum(r["cells"][i]["beds"] or 0 for r in mt["rows"]) == s

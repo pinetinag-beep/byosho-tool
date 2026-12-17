@@ -2028,6 +2028,57 @@ def _ward_mix(wards) -> list[dict]:
     return sorted(mix.values(), key=lambda m: (-m["beds"], m["fee"]))
 
 
+def _fee_name(fee) -> str:
+    """病床機能報告の入院料の名前を表示用にそろえる（半角カナ→全角、空欄・「-」は記載なし）。"""
+    if not fee or fee in ("-", "－"):
+        return "入院料の記載なし"
+    return unicodedata.normalize("NFKC", fee)
+
+
+def _ward_mix_trend(con, code: str) -> dict | None:
+    """病棟の構成の年度ごとの変化：入院料ごとの許可病床数を報告年度ごとに並べる（病床機能報告の値のまま。休棟中の病棟は含まない）。"""
+    rows = con.execute(
+        """SELECT year, 入院基本料 AS fee, COUNT(*) AS n, SUM(許可病床数) AS beds FROM byosho_ward
+           WHERE code = ? GROUP BY year, 入院基本料""", (code,)).fetchall()
+    years = sorted({r["year"] for r in rows})
+    if len(years) < 2:
+        return None
+    cell: dict[str, dict[int, dict]] = {}
+    for r in rows:
+        c = cell.setdefault(_fee_name(r["fee"]), {}).setdefault(r["year"], {"n": 0, "beds": 0})
+        c["n"] += r["n"]
+        c["beds"] += _num(r["beds"]) or 0
+    # 病棟の半分以上（病床数で）の入院料が空欄の年は、入院料ごとの比較に使わない（その年は「記載なし」と出す）
+    tot = {y: sum((cell[f].get(y) or {}).get("beds", 0) for f in cell) for y in years}
+    nashi = cell.get("入院料の記載なし", {})
+    missing = [y for y in years if tot[y] and (nashi.get(y) or {}).get("beds", 0) * 2 >= tot[y]]
+    valid = [y for y in years if y not in missing]
+    if len(valid) < 2:
+        return None
+    first, last = valid[0], valid[-1]
+    out = []
+    for fee, by in cell.items():
+        cells, prev, seen = [], None, False
+        for y in years:
+            c = by.get(y)
+            cur = c["beds"] if c else None
+            if y in missing:
+                cells.append({"beds": cur, "n": c["n"] if c else 0, "changed": False, "missing": True})
+                continue
+            cells.append({"beds": cur, "n": c["n"] if c else 0, "changed": seen and cur != prev})
+            prev, seen = cur, True
+        b0, b1 = (by.get(first) or {}).get("beds", 0), (by.get(last) or {}).get("beds", 0)
+        status = ("other" if first not in by and last not in by else "new" if first not in by
+                  else "gone" if last not in by else "same" if b0 == b1 else "chg")
+        out.append({"fee": fee, "cells": cells, "diff": b1 - b0, "status": status,
+                    "changed": any(c["changed"] for c in cells)})
+    out.sort(key=lambda x: (x["status"] == "gone", -((cell[x["fee"]].get(last) or {}).get("beds") or 0),
+                            -((cell[x["fee"]].get(first) or {}).get("beds") or 0), x["fee"]))
+    totals = [tot[y] for y in years]
+    return {"years": years, "rows": out, "totals": totals, "changed": any(r["changed"] for r in out),
+            "missing": missing, "first": first, "last": last, "diff": tot[last] - tot[first]}
+
+
 def _byosho_ctx(con, code: str | None) -> dict | None:
     if not code:
         return None
@@ -2068,6 +2119,7 @@ def _byosho_ctx(con, code: str | None) -> dict | None:
         "code": code, "year": r["year"], "label": reiwa(r["year"]), "period": jperiod(r["year"]), "name": r["name"], "total": total,
         "funcs": funcs, "occ": _occupancy(r), "doctors": _num(r["常勤医師数"]), "nurses": _num(r["常勤看護師数"]),
         "ambulance": _num(r["救急搬送件数"]), "equipment": equipment, "wards": wards, "mix": _ward_mix(wards), "trend": trend,
+        "mix_trend": _ward_mix_trend(con, code),
         "years": f"{reiwa(rows[0]['year'])}〜{reiwa(r['year'])}" if len(rows) > 1 else reiwa(r["year"]),
         "staff": [(lab, _num(_col(r, c))) for c, lab in [
             ("常勤薬剤師数", "薬剤師"), ("常勤理学療法士数", "理学療法士"), ("常勤作業療法士数", "作業療法士"),
@@ -2748,6 +2800,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-17", "病院のページの「概要」に「病棟の構成の変化」を足しました。病床機能報告の2022〜2025年の各7月1日時点の入院料ごとの許可病床数を年ごとに並べ、新たにできた・なくなった入院料と増減が分かります（入院料が空欄で報告された病棟が多い年は比べる対象から外しています）。PDFにも入れました。"),
     ("2026-12-15", "施設基準の届出（医科・歯科・薬局）を最新の名簿に更新しました（北海道・東海北陸・近畿・四国・九州は2026年12月1日時点、東北・関東信越・中国は11月1日時点）。新規届出・取り下げのページに今月の動きを加えました。"),
     ("2026-12-15", "ダウンロードするCSV（検索結果・医療機関ごと・比較・新規届出、歯科・薬局も）に、都道府県名の前に都道府県コード（01〜47の2桁）の列を足しました。"),
     ("2026-12-15", "病院のページの「概要」の最初に、今の名簿で届け出ている入院料（入院基本料の区分と特定入院料、病棟数・病床数・算定開始日）を出すようにしました。その下の主な数字・病棟の構成は前の年の7月1日時点の病床機能報告で、見出しに時点を書いています（病棟の構成の入院料は令和8年度改定の前の名前です）。PDFも同じ並びです。"),
