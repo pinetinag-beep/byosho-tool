@@ -1550,3 +1550,46 @@ def test_ward_mix_trend_totals_match_wards():
                 s = con.execute("SELECT COALESCE(SUM(許可病床数),0) FROM byosho_ward WHERE code=? AND year=?", (code, y)).fetchone()[0]
                 assert mt["totals"][i] == s
                 assert sum(r["cells"][i]["beds"] or 0 for r in mt["rows"]) == s
+
+
+def test_search_map_json():
+    """検索結果の地図：並びは検索結果と同じ、位置は医療情報ネットの所在地座標。位置の無い医療機関の数も返す（2026年12月）。"""
+    import json
+    d = json.loads(_get("/search/map.json?pref=39&ftype=病院&add=beds"))
+    html = _get("/search?pref=39&ftype=病院&add=beds")
+    assert d["total"] == int(re.search(r'<div class="count">([\d,]+) 件', html).group(1).replace(",", ""))
+    assert len(d["items"]) == d["total"] - d["no_pos"] > 0
+    it = d["items"][0]
+    assert 24 < it["lat"] < 46 and 122 < it["lng"] < 154 and it["url"].startswith("/facility/")
+    assert any(v.startswith("許可病床数") for v in it["vals"])
+    # 検索結果のページに切り替えのボタンと地図の読み込み先
+    assert 'data-view="map"' in html and "/search/map.json?" in html and "/static/leaflet/leaflet.js" in html
+
+
+def test_mylist():
+    """マイリスト：ページは検索に載せない。☆の医療機関の今の情報（医科・歯科・薬局）を返す。"""
+    import json
+    assert 'noindex' in _get("/mylist")
+    with _db() as con:
+        sid = con.execute("SELECT id FROM d_fac LIMIT 1").fetchone()[0]
+        yid = con.execute("SELECT id FROM y_fac LIMIT 1").fetchone()[0]
+    d = json.loads(_get(f"/mylist/rows.json?id=390110406&id={sid}&id={yid}&id=999999999&id=abc"))
+    by = {x["id"]: x for x in d["items"]}
+    assert by["390110406"]["type"] == "病院" and by["390110406"]["beds"] and by["390110406"]["url"] == "/facility/390110406"
+    assert by[sid]["type"] == "歯科診療所" and by[sid]["url"].startswith("/shika/")
+    assert by[yid]["type"] == "薬局" and by[yid]["url"].startswith("/yakkyoku/")
+    assert by["999999999"].get("gone") and "abc" not in by
+    # 医療機関のページに☆のボタン（歯科・薬局も）
+    assert 'class="star-btn"' in _get("/facility/390110406") and 'class="star-btn"' in _get(f"/shika/{sid}")
+
+
+def test_brief_pdf_one_page():
+    """訪問用の1枚は、大きい病院でもA4の1ページに収まる。"""
+    with _db() as con:
+        ids = [r[0] for r in con.execute("SELECT id FROM facilities WHERE ftype='病院' ORDER BY n_kijun DESC LIMIT 5")]
+        ids += [con.execute("SELECT id FROM facilities WHERE ftype='無床診療所' LIMIT 1").fetchone()[0]]
+    for i in ids + ["390110406"]:
+        r = client.get(f"/facility/{i}/brief.pdf")
+        assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+        assert len(re.findall(rb"/Type\s*/Page\b(?!s)", r.content)) == 1, i
+    assert "/facility/390110406/brief.pdf" in _get("/facility/390110406")

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import re
 import time
 from io import BytesIO
 from xml.sax.saxutils import escape
@@ -472,6 +473,149 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
     story.append(_p("データの出典", S_H2))
     story += [_p(s, S_SMALL) for s in sources if s]
     return story
+
+
+# ── 訪問用の1枚（病院・診療所） ─────────────────────────────
+def _two(left: list, right: list):
+    """2列に並べる（左右それぞれ flowable のリスト）。"""
+    gap = 5 * mm
+    w = (BODY_W - gap) / 2
+    t = Table([[left or "", "", right or ""]], colWidths=[w, gap, w])
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                           ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0)]))
+    return t
+
+
+def _mini(header, rows, widths, center_from=None):
+    """2列の中に入れる小さい表（幅は列の幅に合わせる）。"""
+    w = (BODY_W - 5 * mm) / 2
+    cw = [w * x / sum(widths) for x in widths]
+
+    def cell(v, i, head=False):
+        c = center_from is not None and i >= center_from
+        return _p(v, (S_HEAD_C if c else S_HEAD) if head else (S_CELL_C if c else S_CELL))
+    t = Table([[cell(h, i, True) for i, h in enumerate(header)]] + [[cell(v, i) for i, v in enumerate(r)] for r in rows],
+              colWidths=cw, repeatRows=1)
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), HEAD_BG), ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                           ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5), ("LEFTPADDING", (0, 0), (-1, -1), 3),
+                           ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
+    return t
+
+
+def _variant(v) -> str:
+    """同じ名前の入院料が2行ある時の見分け（名簿の届出名の末尾の括弧）を短くする。"""
+    if not v:
+        return ""
+    if "新たに" in v:
+        return "（令和8年6月以降に新たに算定）"
+    if "上記以外" in v:
+        return "（上記以外）"
+    return v
+
+
+def brief(c: dict, url: str, jdate, month_label, src_urls: dict, n: int = 9) -> list:
+    """訪問用の1枚：どんな医療機関か（規模・入院料・病棟の変化・主な治療・最近の届出の動き・診療科）をA4の1枚にまとめる。
+    数字はページと同じ値。全部はQRコードからページで見る。"""
+    f = c["f"]
+    b, d, navi = c["byosho"], c["dpc"], c["navi"]
+    area = f["area"] if f["area"] and not f["area"].startswith("（") else ""
+    story = _header(f["name"], f"{f['ftype']}　{f['pref_name']}{f['address'] or ''}" + (f"（二次医療圏：{area}）" if area else ""),
+                    url, (navi or {}).get("url", ""))
+    sg = b.get("surg") if b else None
+    st_ = sg["total"] if sg and sg["year"] == b["year"] else None
+    facts = []
+    if b:
+        facts += [("許可病床数", _num(b["total"], " 床")), ("病床稼働率 ※", f"{b['occ']} %" if b["occ"] is not None else "—"),
+                  ("常勤医師数", _num(b["doctors"], " 人")), ("常勤看護師数", _num(b["nurses"], " 人")),
+                  ("救急車の受入（年間）", _num(b["ambulance"], " 件")), ("手術（年間）", "＊" if st_ == "＊" else _num(st_, " 件"))]
+    if d:
+        facts.append(("退院患者数（DPC・年間）", _num(d["total"], " 件")))
+    facts.append(("届け出ている施設基準", f"{f['n_kijun']} 種類"))
+    story.append(_facts(facts, cols=4))
+    notes = []
+    if b:
+        notes.append(f"病床・職員・救急は{b['year']}年7月1日時点（{b['label']}の病床機能報告。件数は前年度の実績）")
+    if d:
+        notes.append(f"退院患者数はDPC（{d['label']}）")
+    rl = b.get("roles") if b else None
+    if rl:
+        story.append(Spacer(1, 4))
+        story.append(_p("救急：" + ("・".join(x["name"] for x in rl["emerg"]) or "認定・告示なし")
+                        + ("　承認：" + "・".join(x["name"] for x in rl["approve"]) if rl["approve"] else ""), S_P))
+    story.append(Spacer(1, 2))
+
+    # 入院料（今の名簿）｜ 病棟の構成の変化（病床機能報告）
+    left, right = [], []
+    ny = c.get("nyuin") or []
+    if ny:
+        left.append(_p(f"届け出ている入院料（{c['pref']['as_of_label']}時点）", S_H3))
+        left.append(_mini(["入院料", "病床"], [[(r["kubun"] or r["short"]) + _variant(r.get("variant")),
+                                                f"{r['beds']:,}" if r["beds"] else ""]
+                                               for r in ny[:n]], [5, 1], 1))
+        if len(ny) > n:
+            left.append(_p(f"ほか{len(ny) - n}件（すべてはページで）", S_SMALL))
+    mt = b.get("mix_trend") if b else None
+    if b and b.get("funcs") and b["total"]:
+        right.append(_p(f"病床機能（{b['year']}年7月1日時点）", S_H3))
+        right.append(_p("　".join(f"{x['name']} {x['beds']:,}床" for x in b["funcs"] if x["beds"]), S_P))
+    if mt and mt["changed"]:
+        ch = [r for r in mt["rows"] if r["status"] in ("new", "gone", "chg") and r["fee"] != "入院料の記載なし"]
+        if ch:
+            right.append(_p(f"病棟の構成の変化（{mt['first']}→{mt['last']}年・許可病床数）", S_H3))
+            lab = lambda r: "新たに" if r["status"] == "new" else "なくなった" if r["status"] == "gone" else f"{r['diff']:+,}床"
+            right.append(_mini(["入院料", "変化"], [[r["fee"], lab(r)] for r in ch[:n - 2]], [4.6, 1.4], 1))
+            if len(ch) > n - 2:
+                right.append(_p(f"ほか{len(ch) - n + 2}件", S_SMALL))
+    if left or right:
+        story.append(_two(left, right))
+
+    # 主な治療（DPC）｜ 最近の届出の動き
+    left, right = [], []
+    tx = ((d or {}).get("dis") or {}).get("tx") if d else None
+    if tx and tx.get("rows"):
+        left.append(_p(f"主な治療（DPC・{tx['label']}の退院患者数）", S_H3))
+        left.append(_mini(["治療", "件数", f"{f['pref_name']}内"],
+                          [[x["name"], f"{x['n']:,}", f"{x['rank']}位"] for x in tx["rows"][:n - 2]], [4.2, 1, 1], 1))
+    kd = c.get("kd") or []
+    if kd:
+        labk = {"新規": "新規", "変更": "区分の変更", "取り下げ": "取り下げ等"}
+        right.append(_p("最近の届出の動き（毎月の名簿の比較）", S_H3))
+        right.append(_mini(["名簿", "動き", "届出"], [[month_label(r["month"]), labk.get(r["kind"], r["kind"]),
+                                                     (f"{r['prev_name']} → " if r["kind"] == "変更" else "") + r["kijun_name"]]
+                                                    for r in kd[:n - 1]], [1.3, 1.2, 4]))
+        if len(kd) > n - 1:
+            right.append(_p(f"ほか{len(kd) - n + 1}件", S_SMALL))
+    if left or right:
+        story.append(_two(left, right))
+
+    if navi and navi.get("specs"):
+        sp = navi["specs"]
+        story.append(_p("診療科", S_H3))
+        story.append(_p("・".join(sp[:24]) + (f" ほか{len(sp) - 24}科" if len(sp) > 24 else "")
+                        + (f"　（休診日：{navi['closed']}）" if navi.get("closed") else ""), S_P))
+    story.append(Spacer(1, 6))
+    story.append(_p("すべての届出・診療実績・職員・診療時間は、右上のQRコードからページで見られます。"
+                    + ("　※ 病床稼働率＝在棟患者延べ数÷（許可病床数×365日）。" if b else "")
+                    + "　".join([""] + notes), S_SMALL))
+    src = [_kijun_source(c["pref"])]
+    if b:
+        src.append(f"厚生労働省「病床機能報告」（{src_urls.get('病床機能報告', '')}）")
+    if d:
+        src.append(f"厚生労働省「DPC」（{src_urls.get('DPC', '')}）")
+    if navi:
+        src.append(f"厚生労働省「医療情報ネット」オープンデータ（{navi.get('src_url', '')}）")
+    story.append(_p("　".join(s for s in src if s) + "を加工して作成。", S_SMALL))
+    return story
+
+
+def brief_pdf(c: dict, url: str, jdate, month_label, src_urls: dict, title: str, site_url: str) -> bytes:
+    """訪問用の1枚を作る。1ページに収まらなければ、表の行数を減らして作り直す。"""
+    for n in (9, 7, 5, 4, 3):
+        data = render(brief(c, url, jdate, month_label, src_urls, n), title, site_url)
+        if len(re.findall(rb"/Type\s*/Page\b(?!s)", data)) <= 1:
+            return data
+    return data
 
 
 # ── 歯科診療所・薬局 ───────────────────────────────────────

@@ -70,6 +70,15 @@
 {% else %}
 <p class="note">条件に合う{{ K.word }}はありませんでした。</p>
 {% endif %}
-{% if total %}{% include "_survey_inline.html" %}{% endif %}
+{% if total %}
+<script>
+/* 最近の検索としてこのブラウザに覚える（マイリストのページに出す） */
+(function () {
+  var q = new URLSearchParams(location.search); q.delete("page");
+  var label = Array.prototype.map.call(document.querySelectorAll(".cond-summary > span"), function (e) { return e.textContent.replace(/\s+/g, " ").trim(); }).join("／");
+  mlList.addRecent({ url: location.pathname + "?" + q.toString(), label: {{ K.word|tojson }} + "：" + label, total: {{ total }} });
+})();
+</script>
+{% include "_survey_inline.html" %}{% endif %}
 {% include "_ad.html" %}
 {% endblock %}

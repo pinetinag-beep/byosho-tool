@@ -1341,12 +1341,18 @@ def _build_kdiff(con, table: str = "kdiff", path: Path = KDIFF, kijun_table: str
 def _build_navi(con) -> tuple[int, str]:
     """医療情報ネットの診療科・診療時間・休診日・ホームページ（医科・歯科・薬局。facility_id は各ページのIDと同じ）。"""
     con.execute("""CREATE TABLE navi (facility_id TEXT PRIMARY KEY, kind TEXT, url TEXT, specs TEXT, sched TEXT,
-                   closed TEXT, other_holiday TEXT)""")
+                   closed TEXT, other_holiday TEXT, lat REAL, lng REAL)""")
     if not NAVI.exists():
         return 0, ""
-    n = pd.read_parquet(NAVI, columns=["facility_id", "kind", "url", "specs", "sched", "closed", "other_holiday", "as_of"])
-    con.executemany("INSERT OR REPLACE INTO navi VALUES (?,?,?,?,?,?,?)",
-                    n.drop(columns="as_of").astype(str).itertuples(index=False, name=None))
+    cols = ["facility_id", "kind", "url", "specs", "sched", "closed", "other_holiday"]
+    names = pq.read_schema(NAVI).names
+    n = pd.read_parquet(NAVI, columns=cols + ["as_of"] + [c for c in ("lat", "lng") if c in names])
+    txt = n[cols].astype(str)
+    # 所在地座標（地図の表示用）。無ければ NULL
+    lat = n["lat"].astype(object).where(n["lat"].notna(), None) if "lat" in n else [None] * len(n)
+    lng = n["lng"].astype(object).where(n["lng"].notna(), None) if "lng" in n else [None] * len(n)
+    con.executemany("INSERT OR REPLACE INTO navi VALUES (?,?,?,?,?,?,?,?,?)",
+                    [(*t, a, b) for t, a, b in zip(txt.itertuples(index=False, name=None), lat, lng)])
     return len(n), str(n["as_of"].astype(str).max())
 
 

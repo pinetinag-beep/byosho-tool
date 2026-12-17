@@ -36,6 +36,7 @@
   <div><dt>医療機関番号（{{ f.pref_name }}）</dt><dd>{{ f.code }}</dd></div>
   {% if pref %}<div><dt>データ時点</dt><dd>{{ pref.as_of_label.split("月")[0] ~ "月" if "月" in pref.as_of_label else pref.as_of_label }}</dd></div>{% endif %}
 </dl>
+<p class="star-wrap"><button type="button" class="star-btn" aria-pressed="false" data-star="{{ {"id": f.id, "name": f.name, "type": K.word, "pref": f.pref_name, "url": K.url(f.id)}|tojson|forceescape }}"><span class="st-i" aria-hidden="true">☆</span><span class="st-t">マイリストに入れる</span></button><a class="muted small ml-see" href="/mylist" rel="nofollow">マイリストを見る</a></p>
 <p class="pdf-link"><a href="{{ K.url(f.id) }}.pdf" target="_blank" rel="nofollow" data-pdf>PDFで保存（QRコード付き）</a></p>
 </div>
 </div>

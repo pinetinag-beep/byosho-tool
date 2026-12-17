@@ -203,7 +203,7 @@ async function shot(page, name, from, to, pad = 24, padB = pad) {
   await page.evaluate(() => window.scrollTo(0, 0));
   await mark(page, [
     { sel: ".f-about", n: 3, pad: 4 },
-    { sel: ".pdf-link a", n: 4, pad: 3, side: "lo" },
+    { sel: ".f-side .pdf-link", n: 4, pad: 3, side: "lo" },
     { sel: "nav.ftabs", n: 5, pad: 4 },
   ]);
   await shot(page, "fac-2-top", "h1", "nav.ftabs", 20);

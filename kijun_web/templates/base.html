@@ -99,6 +99,28 @@ window.mlMark = function (el, q) {
   }
   el.innerHTML = out + esc(src.slice(last));
 };
+/* マイリスト（☆を付けた医療機関・最近の検索）。このブラウザの localStorage にだけ保存し、サーバーには送らない */
+window.mlList = (function () {
+  function get(k) { try { var v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  function put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  return {
+    stars: function () { return get("ml_star_v1"); },
+    recent: function () { return get("ml_recent_v1"); },
+    has: function (id) { return get("ml_star_v1").some(function (x) { return x.id === id; }); },
+    toggle: function (item) {
+      var a = get("ml_star_v1"), on = !a.some(function (x) { return x.id === item.id; });
+      a = a.filter(function (x) { return x.id !== item.id; });
+      if (on) { item.at = new Date().toISOString().slice(0, 10); a.unshift(item); a = a.slice(0, 100); }
+      return put("ml_star_v1", a) ? on : null;
+    },
+    remove: function (id) { put("ml_star_v1", get("ml_star_v1").filter(function (x) { return x.id !== id; })); },
+    addRecent: function (r) {
+      var a = get("ml_recent_v1").filter(function (x) { return x.url !== r.url; });
+      r.at = new Date().toISOString().slice(0, 10); a.unshift(r); put("ml_recent_v1", a.slice(0, 10));
+    },
+    clearRecent: function () { put("ml_recent_v1", []); }
+  };
+})();
 </script>
 {% block content %}{% endblock %}
 {% if request is defined %}<p class="feedback-link"><a href="{{ feedback_url(request.url.path ~ ('?' ~ request.url.query if request.url.query else '')) }}" target="_blank" rel="nofollow noopener" data-feedback>このページの誤り・改善案を送る</a></p>{% endif %}
@@ -110,11 +132,25 @@ window.mlMark = function (el, q) {
       出典：地方厚生局・厚生労働省の公表データを加工して作成（<a href="/about#sources">データについて</a>）。MedilenZが加工したもので、国が作成したものではありません。{% if meta %}データ時点：{{ meta.as_of_max_label }}まで。{% endif %}
     </p>
     <p class="credit">
-      <a href="/about">データの出典と利用条件</a>　<a href="/method">データの作り方と精度</a>　<a href="/guide">使い方</a>　<a href="/changes">新規届出・取り下げ</a>　<a href="/specialty">診療科から探す</a>　<a href="/shika">歯科診療所を探す</a>　<a href="/yakkyoku">薬局を探す</a>　<a href="/kijun">施設基準の一覧</a>　<a href="/operator">運営者情報</a>　<a href="/contact">お問い合わせ</a>　<a href="/privacy">プライバシーポリシー</a>
+      <a href="/about">データの出典と利用条件</a>　<a href="/method">データの作り方と精度</a>　<a href="/guide">使い方</a>　<a href="/changes">新規届出・取り下げ</a>　<a href="/specialty">診療科から探す</a>　<a href="/shika">歯科診療所を探す</a>　<a href="/yakkyoku">薬局を探す</a>　<a href="/kijun">施設基準の一覧</a>　<a href="/operator">運営者情報</a>　<a href="/contact">お問い合わせ</a>　<a href="/privacy">プライバシーポリシー</a>　<a href="/mylist" rel="nofollow">マイリスト</a>
     </p>
     <p class="copy">© MedilenZ</p>
   </div>
 </footer>
+<script>
+document.querySelectorAll("[data-star]").forEach(function (b) {
+  var item; try { item = JSON.parse(b.dataset.star); } catch (e) { return; }
+  function paint(on) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.querySelector(".st-i").textContent = on ? "★" : "☆";
+    b.querySelector(".st-t").textContent = on ? "マイリストに入っています" : "マイリストに入れる"; }
+  paint(mlList.has(item.id));
+  b.addEventListener("click", function () {
+    var on = mlList.toggle(item);
+    if (on === null) { alert("このブラウザでは保存できません（プライベートモードなど）。"); return; }
+    paint(on);
+    if (window.gtag) gtag("event", on ? "mylist_add" : "mylist_remove", {});
+  });
+});
+</script>
 <script>document.querySelectorAll("[data-feedback]").forEach(a => a.addEventListener("click", () => { if (window.gtag) gtag("event", "feedback_open", { page_path: location.pathname }); }));</script>
 {# 来訪者アンケート（1問）。答えはアナリティクスの survey_answer イベント（visitor_role、出した場所は survey_place）。
    出す場面は3つ：①同じ訪問で2ページ目以降を見た人に右下のカード（popup）、②CSVをダウンロードした直後に右下のカード（csv）、
@@ -231,7 +267,7 @@ document.querySelectorAll(".wmode").forEach(function (g) {
 });
 /* 医療機関ページのPDF（押された数を数える） */
 document.querySelectorAll("[data-pdf]").forEach(function (a) {
-  a.addEventListener("click", function () { if (window.gtag) gtag("event", "pdf_download", { link_url: a.getAttribute("href") }); });
+  a.addEventListener("click", function () { if (window.gtag) gtag("event", "pdf_download", { link_url: a.getAttribute("href"), pdf_type: a.dataset.pdf || "full" }); });
 });
 /* 医療機関ページのタブ（概要／診療実績／職員・病棟／施設基準／診療時間）。JSが無い時は全部並べて見せる */
 (function () {

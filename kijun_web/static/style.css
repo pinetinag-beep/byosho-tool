@@ -1107,3 +1107,40 @@ table.mix-trend td.miss { color: var(--ink-muted); }
   table.mix-trend thead th:first-child { background: var(--surface); }
   table.mix-trend thead th:first-child { z-index: 2; }
 }
+
+/* 検索結果の「表で見る／地図で見る」 */
+.view-switch { display: inline-flex; border: 1px solid var(--field-line); border-radius: 999px; padding: 3px; margin: 4px 0 12px; background: var(--card); }
+.view-switch button { border: 0; background: none; padding: 6px 16px; border-radius: 999px; font: inherit; font-size: 0.88rem; color: var(--ink-muted); cursor: pointer; }
+.view-switch button[aria-selected="true"] { background: var(--brand); color: var(--card); font-weight: 700; }
+.res-map { margin-bottom: 16px; }
+.map-box { height: 560px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); z-index: 0; }
+.map-note { margin: 0 0 8px; }
+.map-legend { margin: 8px 0 0; }
+.map-legend .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--line); }
+.map-legend .dot.hosp { background: var(--brand); }
+.map-legend .dot.clinic { background: var(--ink-muted); }
+.leaflet-popup-content { font-size: 0.85rem; line-height: 1.6; margin: 10px 14px; }
+.leaflet-popup-content .mp-name { font-weight: 700; color: var(--brand); }
+.leaflet-popup-content .mp-sub { color: var(--ink-muted); font-size: 0.8rem; }
+.leaflet-popup-content .mp-vals { margin-top: 4px; }
+.leaflet-popup-content .mp-route { display: inline-block; margin-top: 6px; font-size: 0.8rem; }
+@media (max-width: 640px) { .map-box { height: 65vh; } }
+.leaflet-popup-content .mp-route { color: var(--brand); }
+
+/* マイリスト（☆） */
+.star-wrap { margin: 10px 0 4px; }
+.star-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--brand-line); background: var(--card); color: var(--brand); border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.star-btn:hover { background: var(--brand-soft); }
+.star-btn[aria-pressed="true"] { background: var(--brand-soft); }
+.star-btn .st-i { font-size: 1rem; line-height: 1; }
+button.linkish { border: 0; background: none; padding: 0; font: inherit; font-size: 0.85rem; color: var(--brand); text-decoration: underline; cursor: pointer; }
+table.ml-t td.ck, table.ml-t th.ck { width: 2em; min-width: 2em !important; }
+table.ml-t td:nth-child(2) { min-width: 11em; }
+.ml-recent { padding-left: 1.2em; line-height: 1.9; }
+.ml-actions { margin: 10px 0 0; }
+table.ml-t td:nth-child(3) { white-space: nowrap; }
+.my-entry { margin: 6px 0 0; padding: 8px 12px; background: var(--brand-soft); border-radius: var(--radius); }
+ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
+.f-side .star-wrap { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.f-side .star-wrap .ml-see { font-size: 0.78rem; }
+@media (max-width: 760px) { .f-side .star-wrap { align-items: flex-start; text-align: left; } }

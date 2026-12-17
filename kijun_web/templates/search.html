@@ -51,6 +51,17 @@
   <div class="count">{{ "{:,}".format(total) }} 件{% if total > 0 %}（{{ page }} / {{ pages }} ページ）{% endif %}</div>
   {% if total > 0 %}<a class="btn secondary" href="{{ csv_url }}">CSVダウンロード（無料）</a>{% endif %}
 </div>
+{% if total > 0 %}
+<div class="view-switch" role="tablist" aria-label="表示">
+  <button type="button" role="tab" data-view="list" aria-selected="true">表で見る</button>
+  <button type="button" role="tab" data-view="map" aria-selected="false">地図で見る</button>
+</div>
+<div id="res-map" class="res-map" hidden data-src="/search/map.json?{{ cond.query() }}">
+  <p class="map-note small muted" id="map-note">地図を読み込んでいます…</p>
+  <div id="map" class="map-box"></div>
+  <p class="map-legend small"><span class="dot hosp"></span>病院　<span class="dot clinic"></span>診療所　<span class="muted">点を押すと医療機関の名前と、検索結果に出している値が出ます。</span></p>
+</div>
+{% endif %}
 
 {% if total > 0 %}
 {% set n_added = cond.adds|length + sh_labels|length + (cond.dxs|reject("in", cond.dx)|list|length) %}
@@ -84,6 +95,7 @@
   {% if "tx" in kinds or "grp" in kinds %}<p class="muted">治療・まとめの名前はMedilenZによる言い換えです。</p>{% endif %}
 </div>
 {% endif %}
+<div id="res-list">
 {% if rows %}
 {% macro sort_th(col, label, cls="", first="desc") -%}
 <th class="{{ cls }}"{% if cond.eff_sort == col %} aria-sort="{{ 'ascending' if cond.eff_order == 'asc' else 'descending' }}"{% endif %}><a class="sort{% if cond.eff_sort == col %} on{% endif %}" href="{{ sort_url(col, first) }}" rel="nofollow" title="{{ label }}で並べ替え">{{ label }}<span class="sort-i" aria-hidden="true">{% if cond.eff_sort == col %}{{ '▲' if cond.eff_order == 'asc' else '▼' }}{% else %}↕{% endif %}</span></a></th>
@@ -134,7 +146,69 @@
 {% else %}
 <p class="note">条件に合う医療機関は見つかりませんでした。届出項目を「いずれか」にする、地域を広げるなどして探してみてください。</p>
 {% endif %}
+</div>
 {% if hosp_cols %}<p class="note small">病床・職員・実績は{{ reiwa(meta.hstats_byosho_year|int) }}（手術などの件数は前年度の実績）、DPCは{{ reiwa(meta.hstats_dpc_year|int) }}、紹介率は{{ reiwa(meta.hstats_gairai_year|int) }}の値。{% if has_occ %}病床稼働率＝在棟延べ数÷（許可病床数×365）。{% endif %}{% if hosp_cols|selectattr("unit", "equalto", "")|list %}救急・承認は病院が報告した認定・承認の有無（○が有り）。{% endif %}{% if has_ward_staff %}病棟の職員は7月1日時点でその病棟で勤務時間の概ね8割以上働く職員（常勤＋非常勤の常勤換算）、100床あたり＝人数÷病棟の許可病床数×100。{% endif %}「—」は報告・公表されていない値で、病床・実績を条件にすると結果に出ません。</p>{% endif %}
-{% if total %}{% include "_survey_inline.html" %}{% endif %}
+{% if total %}
+<script>
+/* 最近の検索としてこのブラウザに覚える（マイリストのページに出す。ページ番号は外す） */
+(function () {
+  if (!window.mlList) return;
+  var q = new URLSearchParams(location.search); q.delete("page");
+  var label = Array.prototype.map.call(document.querySelectorAll(".cond-summary .v"), function (e) { return e.textContent.replace(/\s+/g, " ").trim(); }).join("／");
+  mlList.addRecent({ url: "/search?" + q.toString(), label: "病院・診療所：" + (label || "条件を選んでいません"), total: {{ total }} });
+})();
+/* 検索結果を地図で見る（医療情報ネットの所在地座標）。Leaflet はこのサイトに置いたもの、地図は国土地理院の地理院タイル */
+(function () {
+  var box = document.getElementById("res-map"), list = document.getElementById("res-list");
+  if (!box) return;
+  var tabs = document.querySelectorAll(".view-switch [data-view]"), loaded = false;
+  function addCss(href) { var l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; document.head.appendChild(l); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); }
+  function draw(d) {
+    var css = getComputedStyle(document.documentElement);
+    var cHosp = css.getPropertyValue("--brand").trim(), cCli = css.getPropertyValue("--ink-muted").trim(), cRing = css.getPropertyValue("--card").trim();
+    var map = L.map("map", { scrollWheelZoom: false });
+    map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+    L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {
+      maxZoom: 18, attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>'
+    }).addTo(map);
+    var pts = [];
+    d.items.slice().reverse().forEach(function (it) {   // 並びの上（大きい順など）の点を上に重ねる
+      var hosp = it.type === "病院";
+      var m = L.circleMarker([it.lat, it.lng], { radius: hosp ? 7 : 5, color: cRing, weight: 2, fillColor: hosp ? cHosp : cCli, fillOpacity: 0.9 });
+      m.bindPopup('<a class="mp-name" href="' + it.url + '">' + esc(it.name) + '</a><div class="mp-sub">' + esc(it.type) + "　" + esc(it.addr) + "</div>"
+        + (it.vals.length ? '<div class="mp-vals">' + it.vals.map(esc).join("<br>") + "</div>" : "")
+        + '<a class="mp-route" href="https://www.google.com/maps/search/?api=1&query=' + it.lat + "," + it.lng + '" target="_blank" rel="noopener nofollow">Googleマップで開く</a>');
+      m.on("popupopen", function () { if (window.gtag) gtag("event", "map_marker", { content_group: "検索結果" }); });
+      m.addTo(map); pts.push([it.lat, it.lng]);
+    });
+    if (pts.length === 1) map.setView(pts[0], 15); else if (pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom: 15 });
+    else map.setView([36.5, 137.5], 5);
+    var shown = d.items.length, msg = "地図に出しているのは " + shown.toLocaleString() + " 件";
+    if (d.no_pos) msg += "（位置が分からない " + d.no_pos.toLocaleString() + " 件は出ていません）";
+    if (d.total - d.no_pos > shown) msg += "。多いため、並び順の上から " + d.max.toLocaleString() + " 件だけです。地域や条件を絞ると全部出ます";
+    document.getElementById("map-note").textContent = msg + "。";
+  }
+  function load() {
+    if (loaded) return; loaded = true;
+    addCss("/static/leaflet/leaflet.css");
+    var s = document.createElement("script"); s.src = "/static/leaflet/leaflet.js";
+    s.onload = function () {
+      fetch(box.dataset.src).then(function (r) { return r.json(); }).then(draw)
+        .catch(function () { document.getElementById("map-note").textContent = "地図を読み込めませんでした。"; });
+    };
+    document.head.appendChild(s);
+  }
+  function show(v, push) {
+    tabs.forEach(function (t) { t.setAttribute("aria-selected", t.dataset.view === v ? "true" : "false"); });
+    box.hidden = v !== "map"; list.hidden = v === "map";
+    if (v === "map") load();
+    if (push) { history.replaceState(null, "", v === "map" ? "#map" : location.pathname + location.search); if (window.gtag) gtag("event", "search_view", { view: v }); }
+  }
+  tabs.forEach(function (t) { t.addEventListener("click", function () { show(t.dataset.view, true); }); });
+  if (location.hash === "#map") show("map", false);
+})();
+</script>
+{% include "_survey_inline.html" %}{% endif %}
 {% include "_ad.html" %}
 {% endblock %}

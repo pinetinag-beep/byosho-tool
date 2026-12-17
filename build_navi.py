@@ -292,6 +292,15 @@ def _facilities(path: Path, digit: str) -> pd.DataFrame:
                          "name": df["医療機関名称"].map(fix_gaiji), "address": df["住所"].map(fix_gaiji)})
 
 
+def _coord(v, lo: float, hi: float) -> float | None:
+    """医療情報ネットの所在地座標（緯度・経度）。日本の範囲外・空欄は None。"""
+    try:
+        x = float(unicodedata.normalize("NFKC", str(v or "")).strip())
+    except ValueError:
+        return None
+    return round(x, 6) if lo <= x <= hi else None
+
+
 def build(d: Path) -> pd.DataFrame:
     as_of = re.search(r"(\d{8})", d.name)
     as_of = f"{as_of.group(1)[:4]}-{as_of.group(1)[4:6]}-{as_of.group(1)[6:]}" if as_of else ""
@@ -301,6 +310,8 @@ def build(d: Path) -> pd.DataFrame:
         name_col = "正式名称" if "正式名称" in info.columns else "名称"
         url_col = next(c for c in info.columns if "ホームページ" in c)
         other_col = next((c for c in info.columns if c.startswith("その他の休診日") or c.startswith("その他の閉店日")), None)
+        lat_col = next((c for c in info.columns if "緯度" in c), None)
+        lng_col = next((c for c in info.columns if "経度" in c), None)
         nav = pd.DataFrame({"navi_id": info["ID"], "pref": info["都道府県コード"].str.zfill(2),
                             "name": info[name_col], "address": info["所在地"]})
         fac = _facilities(src, digit)
@@ -325,6 +336,8 @@ def build(d: Path) -> pd.DataFrame:
                          "specs": "｜".join(s["specs"]),
                          "sched": json.dumps(s["groups"], ensure_ascii=False, separators=(",", ":")) if s["groups"] else "",
                          "closed": "・".join(closed_days(s)),
+                         "lat": _coord(meta.at[nid, lat_col] if lat_col else "", 20, 46),
+                         "lng": _coord(meta.at[nid, lng_col] if lng_col else "", 122, 154),
                          "other_holiday": re.sub(r"[、,\s]*\(?改行\)?[、,\s]*", "、", unicodedata.normalize("NFKC", other)).strip("、, ")[:200],
                          "as_of": as_of})
         df = pd.DataFrame(rows)

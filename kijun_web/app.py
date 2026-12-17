@@ -223,7 +223,7 @@ GA_PAGE = {
     "guide_nyuin_kubun.html": "解説", "guide_changes.html": "解説",
     "howto_list.html": "使い方", "howto_columns.html": "使い方", "howto_facility.html": "使い方", "howto_changes_area.html": "使い方", "about.html": "データについて", "method.html": "データについて",
     "city.html": "市区町村", "area.html": "二次医療圏", "specialty.html": "診療科から探す",
-    "404.html": "ページが見つかりません", "compare.html": "比較", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "changes_report.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
+    "404.html": "ページが見つかりません", "compare.html": "比較", "mylist.html": "マイリスト", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "changes_report.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
     "y_kijun.html": "薬局の施設基準", "y_pref.html": "薬局×都道府県", "y_city.html": "薬局×市区町村",
     # 歯科（/shika）も同じ y_*.html を使い、render() で「薬局」を「歯科」に置き換える
 }
@@ -1250,6 +1250,90 @@ def search(request: Request, page: int = Query(1, ge=1)):
     )
 
 
+MYLIST_MAX = 100   # マイリストに入れられる医療機関の数（ブラウザに保存。サーバーには残さない）
+
+
+def _mylist_kind(fid: str):
+    """IDから医科（9桁）・歯科（10桁、3桁目が3）・薬局（10桁、3桁目が4）を見分ける。"""
+    if re.fullmatch(r"\d{9}", fid):
+        return "", "facilities", "kdiff", facility_url(fid)
+    if re.fullmatch(r"\d{2}[34]\d{7}", fid):
+        K = ymod.SHIKA if fid[2] == "3" else ymod.YAKKYOKU
+        return K.word, K.t("fac"), K.t("kdiff"), K.url(fid)
+    return None
+
+
+@app.get("/mylist", response_class=HTMLResponse)
+def mylist(request: Request):
+    """マイリスト：☆を付けた医療機関と最近の検索（どちらもこのブラウザに保存したもの）。"""
+    return render(request, "mylist.html")
+
+
+@app.get("/mylist/rows.json")
+def mylist_rows(id: list[str] = Query([], max_length=MYLIST_MAX)):
+    """マイリストの医療機関の今の情報（名前・種類・所在地・届出の数・許可病床数・最新の月の届出の動き）。"""
+    out = []
+    with db() as con:
+        hv = _hosp_values(con, [i for i in id if re.fullmatch(r"\d{9}", i)])
+        for fid in dict.fromkeys(id):
+            k = _mylist_kind(fid)
+            if not k:
+                continue
+            word, ft, dt, url = k
+            r = con.execute(f"SELECT * FROM {ft} WHERE id = ?", (fid,)).fetchone()
+            if not r:
+                out.append({"id": fid, "gone": True})
+                continue
+            item = {"id": fid, "url": url, "name": r["name"], "type": r["ftype"] if not word else word,
+                    "pref": r["pref_name"], "city": r["city"] or "", "n_kijun": r["n_kijun"],
+                    "beds": (hv.get(fid) or {}).get("beds")}
+            if cmod.has_table(con, dt):
+                last = con.execute(f"SELECT MAX(month) FROM {dt} WHERE pref_code = ?", (r["pref_code"],)).fetchone()[0]
+                if last:
+                    cnt = dict(con.execute(f"SELECT kind, COUNT(*) FROM {dt} WHERE facility_id = ? AND month = ? GROUP BY kind",
+                                           (fid, last)).fetchall())
+                    item["month"] = last
+                    item["changes"] = {k2: cnt.get(k2, 0) for k2 in ("新規", "変更", "取り下げ")}
+            out.append(item)
+    return JSONResponse({"items": out}, headers={"X-Robots-Tag": "noindex"})
+
+
+MAP_MAX = 3000   # 地図に出す医療機関の上限（多いと点が重なって見えず、ブラウザも重くなる）
+
+
+@app.get("/search/map.json")
+def search_map(request: Request):
+    """検索結果を地図に出すための位置（医療情報ネットの所在地座標）。並びは検索結果と同じで、上から MAP_MAX 件まで。
+    点を押した時に出す値は、検索結果に出している列（許可病床数・追加した列など）と同じ。"""
+    c = Cond.from_request(request)
+    if c.kx and not c.k:
+        c.k, c.kx = c.kx, ""
+    with db() as con:
+        where, params, _, _ = _search_sql(con, c)
+        hosp_cols = _hosp_cols(c)
+        join, order = _order_sql(c, hosp_cols)
+        total = con.execute(f"SELECT COUNT(*) FROM facilities f WHERE {where}", params).fetchone()[0]
+        no_pos = con.execute(
+            f"""SELECT COUNT(*) FROM facilities f WHERE {where}
+                AND f.id NOT IN (SELECT facility_id FROM navi WHERE lat IS NOT NULL)""", params).fetchone()[0]
+        rows = con.execute(
+            f"""SELECT f.id, f.name, f.ftype, f.pref_name, f.address, n.lat, n.lng FROM facilities f {join}
+                JOIN navi n ON n.facility_id = f.id AND n.lat IS NOT NULL
+                WHERE {where} ORDER BY {order} LIMIT ?""", params + [MAP_MAX]).fetchall()
+        ids = [r["id"] for r in rows]
+        hv = _hosp_values(con, ids, dpc6s=[h["dpc"] for h in hosp_cols if h.get("dpc")]) if hosp_cols else {}
+    items = []
+    for r in rows:
+        v = hv.get(r["id"]) or {}
+        vals = [f"{h['label']} {_hosp_fmt(v[h['col']], h['unit'])}{h['unit']}" for h in hosp_cols
+                if v.get(h["col"]) is not None][:4]
+        items.append({"id": r["id"], "name": r["name"], "type": r["ftype"],
+                      "addr": f"{r['pref_name']}{r['address'] or ''}" if not (r["address"] or "").startswith(r["pref_name"])
+                      else r["address"], "lat": r["lat"], "lng": r["lng"], "url": facility_url(r["id"]), "vals": vals})
+    return JSONResponse({"total": total, "no_pos": no_pos, "max": MAP_MAX, "items": items},
+                        headers={"X-Robots-Tag": "noindex"})
+
+
 # CSVの医療機関の列。都道府県コードは2桁（01〜47、名簿の値のまま）。FAC_SQL は同じ並びのSELECT
 FACILITY_COLS = ["都道府県コード", "都道府県", "医療機関番号", "医療機関名称", "施設種別", "住所", "市区町村", "二次医療圏"]
 FAC_SQL = "f.pref_code, f.pref_name, f.code, f.name, f.ftype, f.address, f.city, f.area"
@@ -1540,6 +1624,19 @@ def facility_pdf(fid: str):
     url = SITE_URL + facility_url(fid)
     return pdf_response(lambda m: m.medical(c, url, jdate, cmod.month_label, MHLW_URLS),
                         c["f"]["name"], f"{c['f']['name']}.pdf")
+
+
+@app.get("/facility/{fid}/brief.pdf")
+def facility_brief_pdf(fid: str):
+    """訪問用の1枚（A4・1ページ）。規模・入院料・病棟の変化・主な治療・最近の届出の動き・診療科。"""
+    with db() as con:
+        c = _facility_data(con, fid)
+    from . import facility_pdf as fp
+    url = SITE_URL + facility_url(fid)
+    data = fp.brief_pdf(c, url, jdate, cmod.month_label, MHLW_URLS, c["f"]["name"], SITE_URL)
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(c['f']['name'] + '（1枚）.pdf')}",
+        "X-Robots-Tag": "noindex", "Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/facility/{fid}", response_class=HTMLResponse)
@@ -2800,6 +2897,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-17", "検索結果を地図で見られるようにしました（表の上の「地図で見る」。位置は医療情報ネットのオープンデータの所在地座標、地図は国土地理院の地理院タイル）。医療機関のページの「☆ マイリストに入れる」と、マイリストのページ（☆を付けた医療機関の今の情報と最新の月の届出の動き・最近の検索。このブラウザにだけ保存）を加えました。病院・診療所のページに「訪問用の1枚（PDF）」（規模・入院料・病棟の変化・主な治療・最近の届出の動き・診療科をA4の1枚に）を加えました。"),
     ("2026-12-17", "病院のページの「概要」に「病棟の構成の変化」を足しました。病床機能報告の2022〜2025年の各7月1日時点の入院料ごとの許可病床数を年ごとに並べ、新たにできた・なくなった入院料と増減が分かります（入院料が空欄で報告された病棟が多い年は比べる対象から外しています）。PDFにも入れました。"),
     ("2026-12-15", "施設基準の届出（医科・歯科・薬局）を最新の名簿に更新しました（北海道・東海北陸・近畿・四国・九州は2026年12月1日時点、東北・関東信越・中国は11月1日時点）。新規届出・取り下げのページに今月の動きを加えました。"),
     ("2026-12-15", "ダウンロードするCSV（検索結果・医療機関ごと・比較・新規届出、歯科・薬局も）に、都道府県名の前に都道府県コード（01〜47の2桁）の列を足しました。"),

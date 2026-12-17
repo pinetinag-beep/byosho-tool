@@ -10,7 +10,20 @@
     {% if kd_top and kd_top.month %}<a href="/changes" data-ga-sec="top_changes">{{ month_label(kd_top.month) }}の新規届出 {{ "{:,}".format(kd_top.n_new) }}件</a>{% endif %}</p>
   <p class="tour-entry"><button type="button" class="tour-btn" id="tour-start" hidden>はじめての方へ：画面で案内（5ステップ）</button>
     <a href="/guide/howto/list">写真つきの使い方</a></p>
+  <p class="my-entry small" id="my-entry" hidden data-ga-sec="top_mylist"></p>
 </section>
+<script>
+/* 前に使った人には「最近の検索」と「マイリスト」を出す（このブラウザに保存したものだけ） */
+(function () {
+  var el = document.getElementById("my-entry"), rec = mlList.recent()[0], n = mlList.stars().length;
+  if (!rec && !n) return;
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); }
+  var h = [];
+  if (rec) h.push('前回の検索：<a href="' + esc(rec.url) + '">' + esc(rec.label) + "</a>");
+  h.push('<a href="/mylist" rel="nofollow">マイリスト' + (n ? "（☆ " + n + "件）" : "") + "・最近の検索</a>");
+  el.innerHTML = h.join("　"); el.hidden = false;
+})();
+</script>
 
 <form class="ct-form" id="ct" action="/search" method="get" autocomplete="off">
 

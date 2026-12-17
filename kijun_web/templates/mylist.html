@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}マイリスト{% endblock %}
+{% block robots %}<meta name="robots" content="noindex,nofollow">{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">トップ</a> › マイリスト</p>
+<h1>マイリスト</h1>
+<p class="muted small">医療機関のページで☆を付けた医療機関と、最近の検索です。このブラウザにだけ保存され、ほかのパソコン・スマホとは共有されません。</p>
+
+<h2>☆を付けた医療機関<small class="h-sub" id="ml-star-n"></small></h2>
+<div id="ml-stars"><p class="muted small">読み込んでいます…</p></div>
+<p class="ml-actions" id="ml-cmp-wrap" hidden><button type="button" class="btn" id="ml-cmp" disabled>チェックした病院・診療所を比べる</button> <span class="muted small" id="ml-cmp-note">2〜5件をチェック</span></p>
+
+<h2>最近の検索<small class="h-sub">新しい順に10件まで</small></h2>
+<div id="ml-recent"></div>
+
+<script>
+(function () {
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]; }); }
+  var stars = mlList.stars(), box = document.getElementById("ml-stars");
+  function renderStars(items) {
+    var byId = {}; items.forEach(function (x) { byId[x.id] = x; });
+    var list = mlList.stars();
+    document.getElementById("ml-star-n").textContent = list.length ? list.length + "件" : "";
+    if (!list.length) { box.innerHTML = '<p class="muted small">まだありません。医療機関のページの「☆ マイリストに入れる」で追加できます。</p>'; document.getElementById("ml-cmp-wrap").hidden = true; return; }
+    var any1 = false, h = '<div class="table-wrap"><table class="near ml-t"><thead><tr><th class="ck"></th><th>医療機関名</th><th>所在地</th><th class="num">許可病床数</th><th class="num">届出の数</th><th>最新の月の届出の動き</th><th></th></tr></thead><tbody>';
+    list.forEach(function (s) {
+      var x = byId[s.id] || {};
+      var med = /^\d{9}$/.test(s.id); if (med && !x.gone) any1 = true;
+      var ch = "";
+      if (x.changes) {
+        var c = x.changes, parts = [];
+        if (c["新規"]) parts.push("新規 " + c["新規"]); if (c["変更"]) parts.push("区分の変更 " + c["変更"]); if (c["取り下げ"]) parts.push("取り下げ " + c["取り下げ"]);
+        var m = x.month ? x.month.replace(/^(\d{4})-0?(\d+)$/, "$1年$2月") : "";
+        ch = parts.length ? '<a href="' + esc(x.url) + '#kijun">' + esc(m + "：" + parts.join("・")) + "</a>" : '<span class="muted">' + esc(m) + "：なし</span>";
+      }
+      h += "<tr>" + '<td class="ck">' + (med && !x.gone ? '<input type="checkbox" class="ml-ck" value="' + esc(s.id) + '" aria-label="比べる">' : "") + "</td>"
+        + "<td>" + (x.gone ? esc(s.name) + '<br><span class="muted small">今の名簿に載っていません（廃止・休止など）</span>' : '<a href="' + esc(x.url || s.url) + '">' + esc(x.name || s.name) + "</a>")
+        + '<br><span class="muted small">' + esc(x.type || s.type) + "</span></td>"
+        + "<td>" + esc((x.pref || s.pref || "") + (x.city || "")) + "</td>"
+        + '<td class="num">' + (x.beds != null ? Number(x.beds).toLocaleString() + "床" : "—") + "</td>"
+        + '<td class="num">' + (x.n_kijun != null ? x.n_kijun : "—") + "</td>"
+        + '<td class="small">' + ch + "</td>"
+        + '<td><button type="button" class="linkish ml-rm" data-id="' + esc(s.id) + '">外す</button></td></tr>';
+    });
+    box.innerHTML = h + "</tbody></table></div>";
+    document.getElementById("ml-cmp-wrap").hidden = !any1;
+    box.querySelectorAll(".ml-rm").forEach(function (b) { b.addEventListener("click", function () {
+      mlList.remove(b.dataset.id); renderStars(items); if (window.gtag) gtag("event", "mylist_remove", {});
+    }); });
+    box.querySelectorAll(".ml-ck").forEach(function (c) { c.addEventListener("change", cmpState); });
+    cmpState();
+  }
+  function cmpState() {
+    var ids = Array.prototype.map.call(document.querySelectorAll(".ml-ck:checked"), function (c) { return c.value; });
+    var b = document.getElementById("ml-cmp"); b.disabled = ids.length < 2 || ids.length > 5;
+    document.getElementById("ml-cmp-note").textContent = ids.length ? ids.length + "件チェック（2〜5件で比べられます）" : "2〜5件をチェック";
+    b.onclick = function () { location.href = "/compare?" + ids.map(function (i) { return "id=" + encodeURIComponent(i); }).join("&"); };
+  }
+  if (stars.length) {
+    fetch("/mylist/rows.json?" + stars.map(function (s) { return "id=" + encodeURIComponent(s.id); }).join("&"))
+      .then(function (r) { return r.json(); }).then(function (d) { renderStars(d.items); })
+      .catch(function () { renderStars([]); });
+  } else renderStars([]);
+
+  var rec = mlList.recent(), rb = document.getElementById("ml-recent");
+  function renderRecent() {
+    rec = mlList.recent();
+    if (!rec.length) { rb.innerHTML = '<p class="muted small">まだありません。検索するとここに残ります。</p>'; return; }
+    rb.innerHTML = '<ul class="ml-recent">' + rec.map(function (r) {
+      return '<li><a href="' + esc(r.url) + '">' + esc(r.label) + '</a> <span class="muted small">' + Number(r.total || 0).toLocaleString() + "件（" + esc(r.at || "") + "）</span></li>";
+    }).join("") + '</ul><p><button type="button" class="linkish" id="ml-rec-clear">最近の検索を消す</button></p>';
+    document.getElementById("ml-rec-clear").addEventListener("click", function () { mlList.clearRecent(); renderRecent(); });
+  }
+  renderRecent();
+})();
+</script>
+{% endblock %}
