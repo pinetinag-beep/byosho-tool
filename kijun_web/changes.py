@@ -133,7 +133,8 @@ def changes(C: Cat, request: Request, page: int):
     A = _a()
     with A.db() as con:
         months = _months(con, C)
-        c = DCond(request, months, _pref_months(con, C) if months else None)
+        pm = _pref_months(con, C) if months else None
+        c = DCond(request, months, pm)
         tabs = _tabs(con, C)
         if not months:
             return A.render(request, "changes.html", C=C, tabs=tabs, c=c, months=[], month_label=month_label, empty=True)
@@ -159,9 +160,16 @@ def changes(C: Cat, request: Request, page: int):
             FROM {C.table} WHERE month = ? GROUP BY pref_code ORDER BY pref_code""", (c.month,)).fetchall()
         prefs = A._prefs(con)
     pref = next((p for p in by_pref if p["pref_code"] == c.pref), None)
+    # 正規URL：県だけ（その県の最新の月）はサイトマップと同じ ?pref=、それ以外の月は月も入れる
+    canon = []
+    if c.month != (pm.get(c.pref) if pref else months[0]):
+        canon.append(("month", c.month))
+    if pref:
+        canon.append(("pref", c.pref))
+    canon_q = ("?" + urlencode(canon)) if canon and not c.filtered else ""
     return A.render(
         request, "changes.html", C=C, tabs=tabs, c=c, months=months, month_label=month_label, rows=rows, total=total, page=page,
-        pages=pages, counts=counts, fac_events=fac_events, by_kijun=by_kijun, by_pref=by_pref, prefs=prefs, pref=pref,
+        pages=pages, canon_q=canon_q, counts=counts, fac_events=fac_events, by_kijun=by_kijun, by_pref=by_pref, prefs=prefs, pref=pref,
         page_url=lambda p: f"{C.base}?" + c.query(page=p if p > 1 else ""), csv_url=f"{C.base}.csv?" + c.query())
 
 

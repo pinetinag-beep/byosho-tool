@@ -4,6 +4,7 @@
 {% set T = "施設基準の" if C.med else C.word + "の施設基準の" %}
 {% block title %}{{ T }}新規届出・取り下げ（{{ ml }}の名簿{% if pref %}・{{ pref.pref_name }}{% endif %}）{% endblock %}
 {% block description %}地方厚生局の{% if not C.med %}{{ C.word }}の{% endif %}施設基準の届出名簿（{{ ml }}時点）を前回の名簿と比べ、新たに届け出た{{ W }}、区分を変えた{{ W }}、届出が無くなった（辞退・失効など）{{ W }}を届出ごと・都道府県ごとにまとめました。CSVで無料ダウンロードできます。{% endblock %}
+{% block canonical %}{{ request.url.path }}{{ canon_q or "" }}{% endblock %}
 {% block robots %}{% if c.filtered %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block ga_events %}gtag("event", "view_changes", { month: {{ c.month|tojson }}, prefecture: {{ (pref.pref_name if pref else "全国")|tojson }}, kind: {{ c.kind|tojson }}, facility_type: {{ C.word|tojson }}, search_term: {{ (c.kijun or c.q)|tojson }}, content_group: "新規届出・取り下げ" });{% endblock %}
 {% block content %}
