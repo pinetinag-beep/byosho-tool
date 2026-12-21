@@ -94,6 +94,10 @@
       <th scope="row">救急・承認<small>病院の報告</small></th>
       <td><div class="ct-checks">
         {% for k, col, name in h_role %}<label{% if name|length > 10 %} class="w2"{% endif %}><input type="checkbox" name="role" value="{{ k }}" {% if k in cond.roles %}checked{% endif %}><span>{{ name }}<small>{{ "{:,}".format(hosp_counts.get(col, 0)) }}</small></span></label>{% endfor %}
+      </div>
+      <div class="ct-mode2 ct-rmode" id="ct-rmode" {% if cond.roles|length < 2 %}hidden{% endif %}>2つ以上選んだとき
+        <label><input type="radio" name="rmode" value="and" {% if cond.rmode != 'or' %}checked{% endif %}>すべてに当てはまる</label>
+        <label><input type="radio" name="rmode" value="or" {% if cond.rmode == 'or' %}checked{% endif %}>いずれかに当てはまる</label>
       </div></td>
     </tr>
     <tr>
@@ -380,13 +384,24 @@
   });
   q.addEventListener("blur", () => setTimeout(() => { sug.hidden = true; q.setAttribute("aria-expanded", "false"); }, 150));
 
+  // 救急・承認を2つ以上選んだ時だけ「すべて／いずれか」を出す
+  const rmode = document.getElementById("ct-rmode");
+  const rmodeShow = () => { rmode.hidden = form.querySelectorAll("input[name=role]:checked").length < 2; };
+  form.querySelectorAll("input[name=role]").forEach((i) => i.addEventListener("change", rmodeShow));
+
   // 送信時、空の名前欄はURLに付けない
   form.addEventListener("submit", () => {
     if (!q.value.trim()) q.disabled = true;
     // 空の数値欄はURLに載せない
     form.querySelectorAll("#ct-hosp input[type=number]").forEach((i) => { if (i.value === "") i.disabled = true; });
+    // 救急・承認の「すべて」（初期値）や1つだけの時は rmode を付けない
+    const ro = rmode.querySelector("input[value=or]");
+    if (rmode.hidden || !ro.checked) rmode.querySelectorAll("input").forEach((i) => { i.disabled = true; });
   });
-  window.addEventListener("pageshow", () => { q.disabled = false; });
+  window.addEventListener("pageshow", () => {
+    q.disabled = false;
+    rmode.querySelectorAll("input").forEach((i) => { i.disabled = false; });
+  });
 
   renderAreas(true);
   count();

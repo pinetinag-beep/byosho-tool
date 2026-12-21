@@ -340,7 +340,8 @@ class Cond:
     bmax: float | None = None  # 許可病床数の上限
     funcs: list[str] = field(default_factory=list)   # 持っている病床機能（H_FUNCS のキー。いずれも持つ）
     eqs: list[str] = field(default_factory=list)     # 持っている設備（H_EQUIP のキー。いずれも持つ）
-    roles: list[str] = field(default_factory=list)   # 救急の認定・告示、承認（H_ROLE のキー。いずれも当てはまる）
+    roles: list[str] = field(default_factory=list)   # 救急の認定・告示、承認（H_ROLE のキー）
+    rmode: str = "and"         # 救急・承認を2つ以上選んだ時：すべて当てはまる(and) / いずれかに当てはまる(or)
     nums: dict = field(default_factory=dict)         # 実績の下限（H_NUMS のキー → 値）
     adds: list[str] = field(default_factory=list)    # 結果・CSVに足す列（H_ADD のキー。絞り込みには使わない）
     # DPCの病気（診断群分類の上6桁）。dx＝その病気の退院患者数の下限で絞り込む（dx=060020 または dx=060020:50）、
@@ -396,6 +397,7 @@ class Cond:
             funcs=[v for v in dict.fromkeys(qp.getlist("fn")) if v in {k for k, _, _ in H_FUNCS}],
             eqs=[v for v in dict.fromkeys(qp.getlist("eq")) if v in {k for k, _, _ in H_EQUIP}],
             roles=[v for v in dict.fromkeys(qp.getlist("role")) if v in {k for k, _, _ in H_ROLE}],
+            rmode="or" if qp.get("rmode") == "or" else "and",
             nums={k: n for k, _, _, _ in H_NUM_ALL if (n := _pos_num(qp.get(k))) is not None},
             # 前に PT・OT・ST を1列にまとめていた wreh は、3つの列として読む（古いURL）
             adds=[v for v in dict.fromkeys(x for a in qp.getlist("add") for x in (("wpt", "wot", "wst") if a == "wreh" else (a,)))
@@ -422,6 +424,8 @@ class Cond:
         pairs += [("k", self.k), ("kx", self.kx)]
         pairs += [("bmin", _fmt_num(self.bmin)), ("bmax", _fmt_num(self.bmax))]
         pairs += [("fn", f) for f in self.funcs] + [("eq", e) for e in self.eqs] + [("role", r) for r in self.roles]
+        if len(self.roles) > 1 and self.rmode == "or":
+            pairs.append(("rmode", "or"))
         pairs += [(k, _fmt_num(v)) for k, v in self.nums.items()]
         pairs += [("dx", d if v <= 1 else f"{d}:{_fmt_num(v)}") for d, v in self.dx.items()]
         if add:
@@ -473,7 +477,10 @@ class Cond:
         names = dict((k, n) for k, _, n in H_EQUIP)
         out += [f"{names[e]}あり" for e in self.eqs]
         names = dict((k, n) for k, _, n in H_ROLE)
-        out += [names[r] for r in self.roles]
+        if len(self.roles) > 1 and self.rmode == "or":
+            out.append("いずれか：" + "・".join(names[r] for r in self.roles))
+        else:
+            out += [names[r] for r in self.roles]
         for k, _, n, unit in H_NUM_ALL:
             if k in self.nums:
                 out.append(f"{n} {_fmt_num(self.nums[k])}{unit}以上")
@@ -581,7 +588,10 @@ def _hosp_sql(c: Cond) -> tuple[str, list]:
     cols = dict((k, col) for k, col, _ in H_EQUIP)
     w += [f"{cols[e]} > 0" for e in c.eqs]
     cols = dict((k, col) for k, col, _ in H_ROLE)
-    w += [f"{cols[r]} = 1" for r in c.roles]
+    if len(c.roles) > 1 and c.rmode == "or":
+        w.append("(" + " OR ".join(f"{cols[r]} = 1" for r in c.roles) + ")")
+    else:
+        w += [f"{cols[r]} = 1" for r in c.roles]
     cols = dict((k, col) for k, col, _, _ in H_NUM_ALL)
     for k, v in c.nums.items():
         w.append(f"{cols[k]} >= ?"); p.append(v)

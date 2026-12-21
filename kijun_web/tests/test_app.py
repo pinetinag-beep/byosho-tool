@@ -1220,6 +1220,28 @@ def test_facility_roles_and_search():
     assert "認定・告示なし" in client.get(f"/facility/{fid}").text
 
 
+def test_role_any_mode():
+    """救急・承認を2つ以上選んだ時、「いずれかに当てはまる」（rmode=or）も選べる。初期値は「すべて」。"""
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    both, either = con.execute("""SELECT SUM(r_sanji = 1 AND r_niji = 1), SUM(r_sanji = 1 OR r_niji = 1)
+        FROM hstats h JOIN facilities f ON f.id = h.facility_id WHERE f.pref_code = '13'""").fetchone()
+    assert either > both
+    res = client.get("/search?pref=13&role=sanji&role=niji").text
+    assert f'<div class="count">{both:,} 件' in res
+    res = client.get("/search?pref=13&role=sanji&role=niji&rmode=or").text
+    assert f'<div class="count">{either:,} 件' in res
+    assert "いずれか：三次救急医療施設・二次救急医療施設" in res
+    csv = client.get("/search.csv?pref=13&role=sanji&role=niji&rmode=or").text
+    assert sum(1 for l in csv.splitlines() if l.startswith("13,")) == either
+    # 条件を変更して戻ると、条件表の切り替えが「いずれか」のまま
+    top = client.get("/?pref=13&role=sanji&role=niji&rmode=or").text
+    box = top[top.index('id="ct-rmode"'):top.index("</div>", top.index('id="ct-rmode"'))]
+    assert 'value="or" checked' in box and "hidden" not in box.split(">")[0]
+    # 1つだけなら rmode は無視し、条件表の切り替えも隠す
+    assert 'id="ct-rmode" hidden' in client.get("/?role=niji&rmode=or").text
+
+
 def test_facility_kijun_list_mobile_compact_css():
     """スマホでは施設基準の届出一覧を1つの届出ずつ詰める（見出し行を隠し、行をflexにする）。"""
     from pathlib import Path
