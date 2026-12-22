@@ -39,7 +39,6 @@ from .kijun_desc import describe as kijun_describe
 HERE = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("KIJUN_DB", DEFAULT_DB))
 SITE_URL = os.environ.get("SITE_URL", "https://medilenz.jp").rstrip("/")
-STREAMLIT_URL = os.environ.get("STREAMLIT_URL", "https://byosho-tool-testver.streamlit.app").rstrip("/")
 PAGE_SIZE = 50
 SITEMAP_CHUNK = 40_000
 FTYPES = ["病院", "有床診療所", "無床診療所"]
@@ -138,10 +137,6 @@ def area_url(pref_name: str, area: str) -> str:
     return f"/area/{quote(pref_name, safe='')}/{quote(area, safe='')}"
 
 
-def streamlit_url(byosho_name: str | None) -> str | None:
-    return f"{STREAMLIT_URL}/?hospital={quote(byosho_name)}" if byosho_name else None
-
-
 def jdate(iso: str | None) -> str:
     """「2026-06-01」→「2026年6月1日」"""
     try:
@@ -207,7 +202,7 @@ app.include_router(cmod.router)   # 新規届出・取り下げ（/changes・/sh
 app.include_router(ymod.router)   # 薬局・歯科を探す（/yakkyoku/…・/shika/…）
 templates.env.globals["css_version"] = int((HERE / "static" / "style.css").stat().st_mtime)
 templates.env.globals.update(
-    kijun_url=kijun_url, kubun_url=kubun_url, facility_url=facility_url, city_url=city_url, area_url=area_url, streamlit_url=streamlit_url, streamlit_home=STREAMLIT_URL,
+    kijun_url=kijun_url, kubun_url=kubun_url, facility_url=facility_url, city_url=city_url, area_url=area_url,
     site_url=SITE_URL, kouseikyoku_url=KOUSEIKYOKU_URL, pdl_url=PDL_URL,
     mhlw_terms_url=MHLW_TERMS_URL, ftypes=FTYPES, kubun_ref_note=kubun_ref_note,
     adsense_client=ADSENSE_CLIENT, adsense_slot=ADSENSE_SLOT, contact_email=CONTACT_EMAIL, operator_name=OPERATOR_NAME, ga_id=GA_MEASUREMENT_ID,

@@ -1,8 +1,7 @@
 # 施設基準届出 検索サイト（kijun_web）
 
 全国の病院・診療所の施設基準届出を、無料で検索・CSVダウンロードできるWebサイト。
-medilenz.jp のトップとして公開する想定（2026年10月〜開発）。既存のStreamlit版（病床機能報告・DPCの分析）は
-そのまま残し、病院ページから「病床機能報告・DPCで詳しく見る」でリンクする。
+medilenz.jp で公開している。以前のStreamlit版（病床機能報告・DPCの分析）は、機能をこのサイトに移して2026年12月22日に廃止した。
 
 ## なぜStreamlitとは別に作ったか
 
@@ -93,7 +92,7 @@ python -m pytest kijun_web/tests -q
 ```
 
 環境変数: `SITE_URL`（canonical・sitemapのURL、既定 `https://medilenz.jp`）、
-`STREAMLIT_URL`（分析版へのリンク先）、`KIJUN_DB`（DBの場所）。
+`KIJUN_DB`（DBの場所）。
 
 ## 毎月の更新
 
