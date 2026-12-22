@@ -1615,3 +1615,12 @@ def test_brief_pdf_one_page():
         assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
         assert len(re.findall(rb"/Type\s*/Page\b(?!s)", r.content)) == 1, i
     assert "/facility/390110406/brief.pdf" in _get("/facility/390110406")
+
+
+def test_trend_has_no_surgery_column():
+    """手術の件数は年度によって期間の表し方・伏せ字の有無が違い、並べて比べられないので推移の表に出さない。"""
+    html = client.get("/facility/390110406").text
+    i = html.index("<th>報告年度</th>")
+    head = html[i:html.index("</thead>", i)]
+    assert "救急車受入" in head and "手術" not in head
+    assert "6,816" in html      # 最新の年度の件数は残る

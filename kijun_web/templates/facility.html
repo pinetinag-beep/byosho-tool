@@ -186,14 +186,13 @@
 {% if b.trend|length > 1 %}
 <h3>年度ごとの推移</h3>
 <div class="table-wrap"><table class="trend">
-  <thead><tr><th>報告年度</th><th class="num">許可病床数</th><th>病床機能の内訳</th><th class="num">病床稼働率 ※</th><th class="num">常勤医師</th><th class="num">常勤看護師</th><th class="num">救急車受入</th>{% if b.surg %}<th class="num">手術</th>{% endif %}</tr></thead>
+  <thead><tr><th>報告年度</th><th class="num">許可病床数</th><th>病床機能の内訳</th><th class="num">病床稼働率 ※</th><th class="num">常勤医師</th><th class="num">常勤看護師</th><th class="num">救急車受入</th></tr></thead>
   <tbody>{% for t in b.trend %}<tr>
     <td class="nowrap">{{ t.label }}</td><td class="num">{{ "{:,}".format(t.total) }}</td>
     <td class="small">{% for n, _ in [('高度急性期',0),('急性期',0),('回復期',0),('慢性期',0)] %}{% if t.beds[loop.index0] %}{{ n }} {{ t.beds[loop.index0] }}{% if not loop.last %}　{% endif %}{% endif %}{% endfor %}</td>
     <td class="num">{{ t.occ if t.occ is not none else '—' }}{% if t.occ is not none %}%{% endif %}</td>
     <td class="num">{{ t.doctors if t.doctors is not none else '—' }}</td><td class="num">{{ t.nurses if t.nurses is not none else '—' }}</td>
     <td class="num">{{ "{:,}".format(t.ambulance) if t.ambulance is not none else '—' }}</td>
-    {% if b.surg %}<td class="num">{% if t.surg is none %}—{% elif t.surg == '＊' %}＊{% else %}{{ "{:,}".format(t.surg) }}{% endif %}</td>{% endif %}
   </tr>{% endfor %}</tbody>
 </table></div>
 {% endif %}

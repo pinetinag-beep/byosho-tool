@@ -282,12 +282,12 @@ def medical(c: dict, url: str, jdate, month_label, src_urls: dict) -> list:
         if len(b["trend"]) > 1:
             story.append(_p("年度ごとの推移", S_H3))
             names = ["高度急性期", "急性期", "回復期", "慢性期"]
-            head = ["報告年度", "許可病床数", "病床機能の内訳", "稼働率※", "常勤医師", "常勤看護師", "救急車受入"] + (["手術"] if sg else [])
+            head = ["報告年度", "許可病床数", "病床機能の内訳", "稼働率※", "常勤医師", "常勤看護師", "救急車受入"]
             story.append(_table(head,
                                 [[t["label"], _num(t["total"]), " ".join(f"{n}{v}" for n, v in zip(names, t["beds"]) if v),
                                   f"{t['occ']}%" if t["occ"] is not None else "—", _num(t["doctors"]), _num(t["nurses"]),
-                                  _num(t["ambulance"])] + ([fmt(t["surg"])] if sg else []) for t in b["trend"]],
-                                [1.5, 1.2, 3.6, 1, 1, 1.1, 1.1] + ([1] if sg else []), 1))
+                                  _num(t["ambulance"])] for t in b["trend"]],
+                                [1.5, 1.2, 3.6, 1, 1, 1.1, 1.1], 1))
         story.append(_p("※ 病床稼働率＝在棟患者延べ数 ÷（許可病床数 × 365日）。病床機能報告の定義による。許可病床数は高度急性期〜慢性期の"
                         "病棟の合計（休棟中の病棟を除く）で各年度の7月1日時点、在棟患者延べ数はその前年度1年間の実績のため、期間が1年ずれています。"
                         "救急車・手術・入院と退院の件数は前年度4月〜3月の1年間の実績。", S_SMALL))

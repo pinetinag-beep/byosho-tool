@@ -1959,7 +1959,8 @@ def _masked(v):
 
 def _surg_ctx(con, code: str, year: int) -> dict | None:
     try:
-        rows = con.execute("SELECT * FROM byosho_surg WHERE code = ? ORDER BY year", (code,)).fetchall()
+        # 2022・2023の行は、年度の表し方が違う（報告年度ではなく実績の年度のファイル）ので使わない
+        rows = con.execute("SELECT * FROM byosho_surg WHERE code = ? AND year >= 2024 ORDER BY year", (code,)).fetchall()
     except sqlite3.OperationalError:
         return None
     if not rows:
@@ -1974,10 +1975,9 @@ def _surg_ctx(con, code: str, year: int) -> dict | None:
             organs.append({"label": o, "n": a, "ga": g})
     if not main and not organs:
         return None
-    by_year = {x["year"]: _masked(x["手術総数"]) for x in rows}
     return {"year": r["year"], "label": reiwa(r["year"]), "period": jperiod(r["year"]), "main": main, "organs": organs,
             "total": _masked(_col(r, "手術総数")),
-            "by_year": by_year, "has_mask": any(x["n"] == "＊" for x in main) or any("＊" in (x["n"], x["ga"]) for x in organs)}
+            "has_mask": any(x["n"] == "＊" for x in main) or any("＊" in (x["n"], x["ga"]) for x in organs)}
 
 
 def _flow_ctx(con, code: str, year: int) -> dict | None:
@@ -2217,7 +2217,6 @@ def _byosho_ctx(con, code: str | None) -> dict | None:
     surg = _surg_ctx(con, code, r["year"])
     trend = [{
         "year": x["year"], "label": reiwa(x["year"]),
-        "surg": (surg or {}).get("by_year", {}).get(x["year"]),
         "beds": [_num(x[f"{n}_許可病床数"]) or 0 for n, _ in BED_FUNCS], "total": _num(x["合計_許可病床数"]) or 0,
         "occ": _occupancy(x), "doctors": _num(x["常勤医師数"]), "nurses": _num(x["常勤看護師数"]),
         "ambulance": _num(x["救急搬送件数"]),
@@ -2907,6 +2906,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-22", "【訂正】病院のページの「年度ごとの推移」から手術の件数の列を外しました（PDFも同じ）。令和4・5年度の行に1年後の期間の件数が入っていたことと、令和6年度の報告までは病棟ごとに伏せ字（＊）が多く、伏せ字の無い令和7年度の報告と並べると、実際より大きく増えて見えるためです。最新の年度の手術の件数は今までどおりです。"),
     ("2026-12-17", "トップの都道府県で、「関東」「九州・沖縄」などの地方の名前にチェックを入れると、その地方の都道府県をまとめて選べるようにしました。"),
     ("2026-12-17", "検索結果を地図で見られるようにしました（表の上の「地図で見る」。位置は医療情報ネットのオープンデータの所在地座標、地図は国土地理院の地理院タイル）。医療機関のページの「☆ マイリストに入れる」と、マイリストのページ（☆を付けた医療機関の今の情報と最新の月の届出の動き・最近の検索。このブラウザにだけ保存）を加えました。病院・診療所のページに「訪問用の1枚（PDF）」（規模・入院料・病棟の変化・主な治療・最近の届出の動き・診療科をA4の1枚に）を加えました。"),
     ("2026-12-17", "病院のページの「概要」に「病棟の構成の変化」を足しました。病床機能報告の2022〜2025年の各7月1日時点の入院料ごとの許可病床数を年ごとに並べ、新たにできた・なくなった入院料と増減が分かります（入院料が空欄で報告された病棟が多い年は比べる対象から外しています）。PDFにも入れました。"),
