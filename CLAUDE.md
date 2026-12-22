@@ -2,8 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-> **【2026年12月22日・Streamlit版は廃止】**（ユーザー判断「廃盤にしちゃっていい」）。今のサービスは `kijun_web/`（medilenz.jp）だけ。以下に残るStreamlit版（`app.py`・`charts.py`・`demo.py`・`auth.py`など、Streamlit Community Cloud、`master`へのpush）の記述は当時の記録で、**新しい機能・データの反映・誤りの修正はStreamlit版にはしない**。
+> **【2026年12月22日・Streamlit版は廃止】**（ユーザー判断「廃盤にしちゃっていい」）。今のサービスは `kijun_web/`（medilenz.jp）だけ。以下に残るStreamlit版（リポジトリ直下の`app.py`・`charts.py`・`demo.py`・`auth.py`など、Streamlit Community Cloud、`master`へのpush）の記述は当時の記録で、**新しい機能・データの反映・誤りの修正はStreamlit版にはしない**。
 > - 6時間おきに起こしていたGitHub Actions（`keep-awake.yml`）は止めて、このブランチから消した。`master`には残っているが、GitHub側で無効にしてある。
+> - **コードも同日に消した**（ユーザー指示「消しちゃって」）：`app.py`・`admin_app.py`・`auth.py`・`backup.py`・`charts.py`・`community.py`・`create_account.py`・`demo.py`・`geocoder.py`・`mailer.py`・`payments.py`・`report_pdf.py`・`sample_data.py`・`shisetsu_search.py`・`data_sources.py`・`assets/`・`.streamlit/`・`.devcontainer/`・`Dockerfile`・`docker-compose.yml`。必要になったら`git checkout e0e4640 -- <ファイル名>`で戻せる。以下で「`app.py`」とだけ書いてあるもののうち、施設基準検索サイトの節の中のものは`kijun_web/app.py`のこと。
+> - 直下の`requirements.txt`はデータの取込み用だけにした。出典の一覧は`kijun_web/sources.py`と`/about`だけを直せばよい（`data_sources.py`は無い）。
+> - `.gitignore`の会員データの行（`data/auth_config.yaml`など）は残す（ユーザーのPCに退避した控えを誤ってcommitしないため）。
 > - Streamlit Community Cloud上のアプリ（`byosho-tool-testver.streamlit.app`）の削除は、ユーザーが管理画面で行う。
 > - **`data_processor.py`と`theme.py`は消さないこと**（病床機能報告の取込み`build_byosho_r7.py`・`build_yoshiki2_from_byosho.py`が使う）。`build_*.py`・`fetch_*.py`・`parse_*.py`とparquetもサイトのデータづくりに使う。
 > - Streamlit版だけが使っていたデータ（`dpc_surgery_detail.parquet`・`dpc_mdc_ratio.parquet`・`dpc_readmission.parquet`・`gairai_form1_monthly.parquet`・`gakkai_nintei_cache.parquet`・`locations_cache.parquet`）は、今後更新しなくてよい。

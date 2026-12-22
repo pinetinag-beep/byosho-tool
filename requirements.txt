@@ -1,14 +1,8 @@
-streamlit>=1.35.0
-streamlit-authenticator>=0.4.2
-stripe>=10.0.0
+# データの取込み（build_*.py・fetch_*.py・parse_*.py）用。サイト（kijun_web/）は kijun_web/requirements.txt を使う
 pandas>=2.0.0
-plotly>=5.20.0
-openpyxl>=3.1.0
 numpy>=1.24.0
 pyarrow>=14.0
+openpyxl>=3.1.0
 duckdb>=0.10.0
-folium>=0.17.0
-streamlit-folium>=0.22.0
-geopy>=2.4.0
-anthropic>=0.40.0
-reportlab>=4.0.0
+pdfplumber
+beautifulsoup4
