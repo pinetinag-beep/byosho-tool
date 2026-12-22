@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 > - **コードも同日に消した**（ユーザー指示「消しちゃって」）：`app.py`・`admin_app.py`・`auth.py`・`backup.py`・`charts.py`・`community.py`・`create_account.py`・`demo.py`・`geocoder.py`・`mailer.py`・`payments.py`・`report_pdf.py`・`sample_data.py`・`shisetsu_search.py`・`data_sources.py`・`assets/`・`.streamlit/`・`.devcontainer/`・`Dockerfile`・`docker-compose.yml`。必要になったら`git checkout e0e4640 -- <ファイル名>`で戻せる。以下で「`app.py`」とだけ書いてあるもののうち、施設基準検索サイトの節の中のものは`kijun_web/app.py`のこと。
 > - 直下の`requirements.txt`はデータの取込み用だけにした。出典の一覧は`kijun_web/sources.py`と`/about`だけを直せばよい（`data_sources.py`は無い）。
 > - `.gitignore`の会員データの行（`data/auth_config.yaml`など）は残す（ユーザーのPCに退避した控えを誤ってcommitしないため）。
-> - Streamlit Community Cloud上のアプリ（`byosho-tool-testver.streamlit.app`）の削除は、ユーザーが管理画面で行う。
+> - Streamlit Community Cloud上のアプリ（`byosho-tool-testver.streamlit.app`）は、2026年12月22日にユーザーが管理画面で削除した（一覧が空になったことをスクリーンショットで確認）。
 > - **`data_processor.py`と`theme.py`は消さないこと**（病床機能報告の取込み`build_byosho_r7.py`・`build_yoshiki2_from_byosho.py`が使う）。`build_*.py`・`fetch_*.py`・`parse_*.py`とparquetもサイトのデータづくりに使う。
 > - Streamlit版だけが使っていたデータ（`dpc_surgery_detail.parquet`・`dpc_mdc_ratio.parquet`・`dpc_readmission.parquet`・`gairai_form1_monthly.parquet`・`gakkai_nintei_cache.parquet`・`locations_cache.parquet`）は、今後更新しなくてよい。
 
