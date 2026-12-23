@@ -1643,3 +1643,14 @@ def test_hours_fix_switches_on_the_day(monkeypatch):
     # 元のデータが新しくなって前の時間が無くなったら何もしない
     assert hours_fix.apply(fid, [{"specs": [], "rows": [("診療", ["14:00-17:00"])]}]) is None
     assert "navi-fix" not in _get(f"/facility/{_first_facility_id('近森病院')}")
+
+
+def test_homepage_fix():
+    """ホームページのリンクの差し替え。元のデータが新しくなったら何もしない（2026年12月）。"""
+    from kijun_web import hours_fix
+    for fid, x in hours_fix.URL_FIX.items():
+        assert hours_fix.homepage(fid, "https://example.jp/") == "https://example.jp/"
+        assert hours_fix.homepage(fid, x["old"]) == x["new"]
+    h = _get("/shika/0330830175")
+    assert 'href="https://uchikoshi-dental-preview.cocoa-bloom-5512.chatgpt.site/"' in h and "facebook.com/Uchikoshi" not in h
+    assert client.get("/shika/0330830175.pdf").status_code == 200
