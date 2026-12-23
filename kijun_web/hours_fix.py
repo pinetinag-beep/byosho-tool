@@ -15,6 +15,9 @@ HOURS_FIX = {
     # あや内科クリニック（大阪市港区）。2026-12-23 に医療機関から連絡、同日に公式サイトのお知らせで確認
     "270403029": {"from": "2027-01-01", "from_label": "2027年1月", "what": "午後の診療時間",
                   "old": "15:00-18:00", "new": "14:00-17:00", "checked": "2026-12-23"},
+    # 打越歯科医院（岩手県遠野市）。2026-12-15 に連絡、公式サイトで確認。いつ変わったかは書かれていないので from_label なし
+    "0330830175": {"from": "2026-12-23", "from_label": "", "what": "午前の診療時間",
+                   "old": "9:00-12:00", "new": "9:00-12:30", "checked": "2026-12-23"},
 }
 
 # ホームページのリンクの差し替え（運営者が認めたものだけ）。元のデータの値が old と違ったら（＝元のデータが
@@ -48,5 +51,7 @@ def apply(fid: str, groups: list) -> dict | None:
     y, m, d = (int(v) for v in x["checked"].split("-"))
     new = x["new"].replace("-", "〜")
     src = f"（医療機関の公式サイトで{y}年{m}月{d}日に確認）"
+    if done and not x["from_label"]:        # 変わった日が公式サイトに書かれていない
+        return {"done": True, "text": f"{x['what']}は、医療機関の公式サイトに合わせて{new}にしています（{y}年{m}月{d}日に確認）。"}
     return {"done": done, "text": (f"{x['what']}は、{x['from_label']}から{new}に変わりました{src}。" if done else
                                    f"{x['from_label']}から、{x['what']}が{new}に変わります{src}。")}

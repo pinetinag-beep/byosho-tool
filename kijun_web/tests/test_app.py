@@ -1654,3 +1654,10 @@ def test_homepage_fix():
     h = _get("/shika/0330830175")
     assert 'href="https://uchikoshi-dental-preview.cocoa-bloom-5512.chatgpt.site/"' in h and "facebook.com/Uchikoshi" not in h
     assert client.get("/shika/0330830175.pdf").status_code == 200
+
+
+def test_hours_fix_without_start_date():
+    """変わった日が公式サイトに無い時は、確認した日だけを書いて時間を置き換える（2026年12月）。"""
+    h = _get("/shika/0330830175")
+    assert "午前の診療時間は、医療機関の公式サイトに合わせて9:00〜12:30にしています（2026年12月23日に確認）" in h
+    assert h.count("9:00<wbr>〜12:30") == 6 and "9:00<wbr>〜12:00" not in h and h.count("14:30<wbr>〜17:30") == 6
