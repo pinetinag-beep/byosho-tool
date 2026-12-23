@@ -146,6 +146,8 @@ def _hours(navi: dict, word: str) -> list:
     if navi.get("closed") or navi.get("other"):
         out.append(_p(f"{'定休日' if word == '薬局' else '休診日'}：{navi.get('closed') or '—'}"
                       + (f"（{navi['other']}）" if navi.get("other") else ""), S_P))
+    if navi.get("fix"):
+        out.append(_p("お知らせ：" + navi["fix"]["text"], S_P))
     days = navi["days"]
     for g in navi["groups"]:
         block = []

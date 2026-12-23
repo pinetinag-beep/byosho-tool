@@ -7,6 +7,7 @@
 {% if navi.closed or navi.other %}
 <p class="navi-closed"><b>{{ "定休日" if kind_word == "薬局" else "休診日" }}</b>　{{ navi.closed or "—" }}{% if navi.other %}<span class="muted small">（{{ navi.other }}）</span>{% endif %}</p>
 {% endif %}
+{% if navi.fix %}<p class="navi-fix"><b>お知らせ</b>　{{ navi.fix.text }}</p>{% endif %}
 {% for g in navi.groups %}
 {% if loop.index == navi_max + 1 %}<details class="navi-more"><summary>ほかの診療科の時間（{{ navi.groups|length - navi_max }}）</summary>{% endif %}
 <div class="navi-group">
@@ -18,5 +19,5 @@
 </div>
 {% if loop.last and loop.index > navi_max %}</details>{% endif %}
 {% endfor %}
-<p class="note small">{{ navi.as_of_label }}時点で{{ '薬局' if kind_word == '薬局' else '医療機関' }}が都道府県に報告した内容で、変わっていることがあります。{{ '行く' if kind_word == '薬局' else '受診の' }}前に{{ '薬局' if kind_word == '薬局' else '医療機関' }}に確かめてください。</p>
+<p class="note small">{% if navi.fix and navi.fix.done %}上のお知らせの時間のほかは、{% endif %}{{ navi.as_of_label }}時点で{{ '薬局' if kind_word == '薬局' else '医療機関' }}が都道府県に報告した内容で、変わっていることがあります。{{ '行く' if kind_word == '薬局' else '受診の' }}前に{{ '薬局' if kind_word == '薬局' else '医療機関' }}に確かめてください。</p>
 {% endif %}

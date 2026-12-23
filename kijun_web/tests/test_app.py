@@ -1624,3 +1624,22 @@ def test_trend_has_no_surgery_column():
     head = html[i:html.index("</thead>", i)]
     assert "救急車受入" in head and "手術" not in head
     assert "6,816" in html      # 最新の年度の件数は残る
+
+
+def test_hours_fix_switches_on_the_day(monkeypatch):
+    """公式サイトで確かめた診療時間の変更：変わる日より前は案内だけ、その日から時間を置き換える（2026年12月）。"""
+    from kijun_web import hours_fix
+    fid = "270403029"
+    monkeypatch.setattr(hours_fix, "today", lambda: "2026-12-31")
+    h = _get(f"/facility/{fid}")
+    assert "2027年1月から、午後の診療時間が14:00〜17:00に変わります" in h
+    assert "15:00<wbr>〜18:00" in h and "14:00<wbr>〜17:00" not in h
+    monkeypatch.setattr(hours_fix, "today", lambda: "2027-01-01")
+    h = _get(f"/facility/{fid}")
+    assert "午後の診療時間は、2027年1月から14:00〜17:00に変わりました" in h
+    assert h.count("14:00<wbr>〜17:00") == 4 and "15:00<wbr>〜18:00" not in h
+    assert h.count("9:30<wbr>〜12:30") == 5
+    assert client.get(f"/facility/{fid}.pdf").status_code == 200
+    # 元のデータが新しくなって前の時間が無くなったら何もしない
+    assert hours_fix.apply(fid, [{"specs": [], "rows": [("診療", ["14:00-17:00"])]}]) is None
+    assert "navi-fix" not in _get(f"/facility/{_first_facility_id('近森病院')}")

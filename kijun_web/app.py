@@ -33,6 +33,7 @@ from .specialties import build as build_specialties
 from . import yakkyoku as ymod
 from . import changes as cmod
 from . import dpc_topics
+from . import hours_fix
 from .kijun_req import KIJUN_REQ
 from .kijun_desc import describe as kijun_describe
 
@@ -1680,10 +1681,11 @@ def navi_ctx(con, fid: str) -> dict | None:
     days = NAVI_DAYS if hol else NAVI_DAYS[:7]
     for g in groups:
         g["rows"] = [(lab, x[:len(days)]) for lab, x in g["rows"]]
+    fix = hours_fix.apply(fid, groups)      # 公式サイトで確かめた時間の変更（個別の訂正）
     closed = [d for d in (r["closed"] or "").split("・") if d]
     closed_label = "・".join(("祝日" if d == "祝" else d + "曜") for d in closed)
     as_of = meta_value(con, "navi_as_of")
-    return {"specs": [x for x in (r["specs"] or "").split("｜") if x], "groups": groups,
+    return {"specs": [x for x in (r["specs"] or "").split("｜") if x], "groups": groups, "fix": fix,
             "days": days, "closed": closed_label, "other": r["other_holiday"] or "",
             "url": r["url"] or "", "as_of": as_of, "as_of_label": jdate(as_of) if as_of else "",
             "src_url": MHLW_URLS.get("医療情報ネット", ""),
@@ -2901,6 +2903,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-23", "医療機関から診療時間が変わったと連絡があり、その医療機関の公式サイトで確かめられた時は、次のデータの更新を待たずにページの診療時間を直し、確認した日を添えるようにしました（1件：大阪市港区の診療所の2027年1月からの午後の診療時間）。"),
     ("2026-12-22", "【訂正】病院のページの「年度ごとの推移」から手術の件数の列を外しました（PDFも同じ）。令和4・5年度の行に1年後の期間の件数が入っていたことと、令和6年度の報告までは病棟ごとに伏せ字（＊）が多く、伏せ字の無い令和7年度の報告と並べると、実際より大きく増えて見えるためです。最新の年度の手術の件数は今までどおりです。"),
     ("2026-12-17", "トップの都道府県で、「関東」「九州・沖縄」などの地方の名前にチェックを入れると、その地方の都道府県をまとめて選べるようにしました。"),
     ("2026-12-17", "検索結果を地図で見られるようにしました（表の上の「地図で見る」。位置は医療情報ネットのオープンデータの所在地座標、地図は国土地理院の地理院タイル）。医療機関のページの「☆ マイリストに入れる」と、マイリストのページ（☆を付けた医療機関の今の情報と最新の月の届出の動き・最近の検索。このブラウザにだけ保存）を加えました。病院・診療所のページに「訪問用の1枚（PDF）」（規模・入院料・病棟の変化・主な治療・最近の届出の動き・診療科をA4の1枚に）を加えました。"),
