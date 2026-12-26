@@ -1661,3 +1661,31 @@ def test_hours_fix_without_start_date():
     h = _get("/shika/0330830175")
     assert "午前の診療時間は、医療機関の公式サイトに合わせて9:00〜12:30にしています（2026年12月23日に確認）" in h
     assert h.count("9:00<wbr>〜12:30") == 6 and "9:00<wbr>〜12:00" not in h and h.count("14:30<wbr>〜17:30") == 6
+
+
+def test_kijun_pages_lead_to_search():
+    """施設基準のページから、その届出（と県）を選んだまま条件を足せる。診療所が多い届出は診療所の一覧も出す（2026年12月）。"""
+    import re as _re
+    from html import unescape
+    pm = "/kijun/" + quote("ペースメーカー移植術及びペースメーカー交換術") + "/" + quote("大阪府")
+    h = _get(pm)
+    url = unescape(_re.search(r'href="(/\?item=[^"]+)"', h).group(1))
+    assert "pref=27" in url and url.endswith("#ct-beds") and "許可病床数</th>" in h
+    top = client.get(url.split("#")[0]).text
+    iid = _re.search(r"item=(\d+)", url).group(1)
+    assert _re.search(rf'name="item" value="{iid}"[^>]*checked', top) and 'id="ct-beds"' in top
+    # 行の並び：病院は許可病床数の多い順
+    beds = [int(x.replace(",", "")) for x in _re.findall(r'<td class="num nowrap">([\d,]+)床</td>', h)]
+    assert len(beds) > 50 and beds == sorted(beds, reverse=True)
+    # 件数がページと検索結果で一致する
+    total = _re.search(r"医療機関は <b>([\d,]+) 件", h).group(1)
+    assert f"{total} 件" in client.get(f"/search?item={iid}&pref=27").text
+    # 診療所が多い届出だけに診療所の一覧
+    n = _get("/kijun/" + quote("二段階胚移植術"))
+    m = _re.search(r'href="(/search\?item=[^"]+)"[^>]*>届け出ている診療所([\d,]+)件をすべて見る', n)
+    assert m and f"{m.group(2)} 件" in client.get(unescape(m.group(1))).text
+    assert "届け出ている主な診療所" not in _get("/kijun/" + quote("看護・多職種協働加算"))
+    # 受理記号が2つある届出は「いずれか」で開く
+    two = _get("/kijun/" + quote("電子的診療情報連携体制整備加算１"))
+    assert "mode=or" in _re.search(r'href="(/\?item=[^"]+)"', two).group(1)
+    assert "Disallow: /?item=" in client.get("/robots.txt").text

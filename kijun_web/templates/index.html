@@ -69,7 +69,7 @@
 
 
   {% if hosp_counts %}
-  <h2 class="ct-h">病床・設備・実績<small class="h-sub">病院のみ・{{ reiwa(meta.hstats_byosho_year|int) }}</small></h2>
+  <h2 class="ct-h" id="ct-beds">病床・設備・実績<small class="h-sub">病院のみ・{{ reiwa(meta.hstats_byosho_year|int) }}</small></h2>
   <table class="ct ct-items ct-hosp" id="ct-hosp">
     <tr>
       <th scope="row">許可病床数</th>
@@ -312,11 +312,14 @@
   const isEx = (i) => i.name === "nx" || i.name === "nkb";
   const setEx = (i, ex) => { i.name = isKb(i) ? (ex ? "nkb" : "kb") : (ex ? "nx" : "item"); i.closest("label").classList.toggle("ex", ex); };
   const escH = (t) => String(t).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  // 施設基準のページの「条件を足して検索する」から来た時（#ct・#ct-beds）は、略称だけだと何か分からないので正式名称も出す
+  const fromKijun = /^#ct(-beds)?$/.test(location.hash);
   function renderChips() {
     const on = [...table.querySelectorAll(".ct-grid input:checked")];
     chipsBox.innerHTML = on.map((i, n) => {
       const lab = i.closest("label"), ex = isEx(i);
       return `<span class="chip2${ex ? " ex" : ""}" data-n="${n}" title="${escH(lab.title)}"><span class="chip2-name">${escH(lab.querySelector(".s").textContent)}</span>` +
+        (fromKijun && on.length < 3 ? `<span class="chip2-full">${escH(lab.title.replace(/（[\d,]+施設）$/, ""))}</span>` : "") +
         `<span class="seg" role="group" aria-label="この届出の条件"><button type="button" data-v="in" aria-pressed="${!ex}">あり</button><button type="button" data-v="ex" aria-pressed="${ex}">なし</button></span>` +
         `<button type="button" class="chip-x" aria-label="外す">×</button></span>`;
     }).join("");

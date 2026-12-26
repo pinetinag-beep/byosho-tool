@@ -2500,6 +2500,23 @@ def kijun_index(request: Request):
     return render(request, "kijun_index.html", rows=rows)
 
 
+CLINICS = ("有床診療所", "無床診療所")
+
+
+def _kijun_item_ids(con, kid: int) -> str:
+    """施設基準の届出項目のID（検索条件の item=。受理記号が2つある届出は「.」でつなぐ）。"""
+    return ".".join(str(i) for (i,) in con.execute("SELECT id FROM items WHERE kijun_id = ? ORDER BY id", (kid,)))
+
+
+def _refine_url(item_ids: str, pref: str = "", anchor: str = "ct") -> str:
+    """施設基準のページから、その届出（と県）を選んだ状態でトップの条件の表を開くURL。
+    item を先頭に置く（robots.txt の /?item= で巡回させない。ページの数だけ同じトップのURLが増えるため）。"""
+    q = [("item", i) for i in item_ids.split(".") if i]
+    if len(q) > 1:
+        q.append(("mode", "or"))
+    return "/?" + urlencode(q + ([("pref", pref)] if pref else [])) + "#" + anchor
+
+
 @app.get("/kijun/{name}", response_class=HTMLResponse)
 def kijun_detail(request: Request, name: str):
     with db() as con:
@@ -2530,13 +2547,23 @@ def kijun_detail(request: Request, name: str):
                WHERE f.ftype = '病院' AND f.id IN (SELECT facility_id FROM filings WHERE kijun_id = ?)
                ORDER BY COALESCE(h.beds, 0) DESC, f.n_kijun DESC LIMIT 30""",
             (kj["id"],)).fetchall()
+        type_counts = {r["ftype"]: r["n"] for r in by_type}
+        n_clinic = sum(type_counts.get(t, 0) for t in CLINICS)
+        # 診療所のほうが多い届出（不妊治療・在宅など）は、診療所の一覧も出す（施設基準の届出の多い順）
+        clinics = con.execute(
+            """SELECT f.id, f.name, f.ftype, f.city, f.n_kijun, p.name AS pref_name
+               FROM facilities f JOIN prefs p ON p.code = f.pref_code
+               WHERE f.ftype <> '病院' AND f.id IN (SELECT facility_id FROM filings WHERE kijun_id = ?)
+               ORDER BY f.n_kijun DESC, f.pref_code, f.name LIMIT 30""",
+            (kj["id"],)).fetchall() if n_clinic > type_counts.get("病院", 0) else []
+        item_ids = _kijun_item_ids(con, kj["id"])
         rel = con.execute(
             """SELECT k.name, r.n, k.n_facilities FROM kijun_rel r JOIN kijun k ON k.id = r.rel_id
                WHERE r.kijun_id = ? ORDER BY r.rk""", (kj["id"],)).fetchall()
         kd = _kdiff_summary(con, kj["name"])
         kubun_pages = {r[0] for r in con.execute("SELECT name FROM kubuns WHERE kijun_id = ?", (kj["id"],))}
-    type_counts = {r["ftype"]: r["n"] for r in by_type}
-    return render(request, "kijun.html", kj=kj, kd=kd, by_pref=by_pref, type_counts=type_counts, kubun=kubun,
+    return render(request, "kijun.html", kj=kj, kd=kd, clinics=clinics, n_clinic=n_clinic, item_ids=item_ids,
+                  refine_url=_refine_url(item_ids), by_pref=by_pref, type_counts=type_counts, kubun=kubun,
                   kubun_pages=kubun_pages,
                   hosp=hosp, rel=rel, desc=kijun_describe(kj["name"]), csv_url=_url("/search.csv", kx=name),
                   req=KIJUN_REQ.get(kj["name"]))
@@ -2559,20 +2586,28 @@ def kijun_pref(request: Request, name: str, pref_name: str, page: int = Query(1,
         pages = max(1, math.ceil(total / size))
         page = min(page, pages)
         rows = con.execute(
-            """SELECT f.id, f.name, f.ftype, f.address,
+            """SELECT f.id, f.name, f.ftype, f.address, h.beds,
                       MIN(NULLIF(x.start_date, '')) AS start_date,
                       GROUP_CONCAT(DISTINCT NULLIF(x.kubun, '')) AS kubun,
                       GROUP_CONCAT(DISTINCT NULLIF(x.kubun_ref, '')) AS kubun_ref
                FROM filings x JOIN facilities f ON f.id = x.facility_id
+               LEFT JOIN hstats h ON h.facility_id = f.id
                WHERE x.kijun_id = ? AND f.pref_code = ?
                GROUP BY f.id
-               ORDER BY CASE f.ftype WHEN '病院' THEN 0 WHEN '有床診療所' THEN 1 ELSE 2 END, f.name
+               ORDER BY CASE f.ftype WHEN '病院' THEN 0 WHEN '有床診療所' THEN 1 ELSE 2 END,
+                        CASE f.ftype WHEN '病院' THEN COALESCE(h.beds, 0) ELSE 0 END DESC, f.name
                LIMIT ? OFFSET ?""",
             (kj["id"], pref["code"], size, (page - 1) * size),
         ).fetchall()
         ex = _kijun_pref_extra(con, kj, pref) if page == 1 else None
+        n_hosp = con.execute(
+            """SELECT COUNT(DISTINCT f.id) FROM filings x JOIN facilities f ON f.id = x.facility_id
+               WHERE x.kijun_id = ? AND f.pref_code = ? AND f.ftype = '病院'""", (kj["id"], pref["code"])).fetchone()[0]
+        # 病院が多い届出は病床・設備・実績の条件の所を、診療所が多い届出は条件の表の頭を開く
+        refine_url = _refine_url(_kijun_item_ids(con, kj["id"]), pref["code"], "ct-beds" if n_hosp * 2 >= total else "ct")
     return render(
         request, "kijun_pref.html", kj=kj, pref=pref, rows=rows, total=total, page=page, pages=pages,
+        refine_url=refine_url, has_beds=any(r["beds"] for r in rows), has_kubun=any(r["kubun"] or r["kubun_ref"] for r in rows),
         desc=kijun_describe(kj["name"]), ex=ex, req=KIJUN_REQ.get(kj["name"]),
         csv_url=_url("/search.csv", kx=name, pref=pref["code"]),
         page_url=lambda p: kijun_url(name, pref_name) + (f"?page={p}" if p > 1 else ""),
@@ -2747,7 +2782,7 @@ def _kijun_pref_extra(con, kj, pref) -> dict:
            JOIN facilities f ON f.id = x.facility_id LEFT JOIN kubuns b ON b.kijun_id = x.kijun_id AND b.name = x.kubun
            WHERE x.kijun_id = ? AND f.pref_code = ? AND x.kubun <> '' GROUP BY x.kubun ORDER BY n DESC, x.kubun""",
         (kid, pc)).fetchall()
-    item_ids = ".".join(str(i) for (i,) in con.execute("SELECT id FROM items WHERE kijun_id = ? ORDER BY id", (kid,)))
+    item_ids = _kijun_item_ids(con, kid)
     n_type = {r[0]: r[1] for r in con.execute(
         "SELECT ftype, COUNT(*) FROM facilities WHERE pref_code = ? GROUP BY ftype", (pc,))}
     return {"rank": rank, "n_prefs": len(ns), "n_nation": kj["n_facilities"], "types": types, "n_type": n_type,
@@ -2904,6 +2939,7 @@ def about(request: Request):
 
 # 更新履歴（データの更新・誤りの訂正・ページの追加）。新しいものを上に足す
 UPDATES = [
+    ("2026-12-26", "施設基準の都道府県ごとのページに、許可病床数の列と「条件を足して検索する」（その県・その届出を選んだまま、病床数や診療実績などの条件を足せる）を付けました。診療所の届出のほうが多い施設基準のページには、届け出ている診療所の一覧も出すようにしました。「看護・多職種協働加算」に説明と主な施設基準を足しました。"),
     ("2026-12-23", "連絡のあった歯科診療所1件（岩手県遠野市）のホームページのリンクを、Facebookから今のホームページに直しました。午前の診療時間も、そのホームページに合わせて直しました。"),
     ("2026-12-23", "医療機関から診療時間が変わったと連絡があり、その医療機関の公式サイトで確かめられた時は、次のデータの更新を待たずにページの診療時間を直し、確認した日を添えるようにしました（1件：大阪市港区の診療所の2027年1月からの午後の診療時間）。"),
     ("2026-12-22", "【訂正】病院のページの「年度ごとの推移」から手術の件数の列を外しました（PDFも同じ）。令和4・5年度の行に1年後の期間の件数が入っていたことと、令和6年度の報告までは病棟ごとに伏せ字（＊）が多く、伏せ字の無い令和7年度の報告と並べると、実際より大きく増えて見えるためです。最新の年度の手術の件数は今までどおりです。"),
@@ -3109,6 +3145,7 @@ def robots():
     return (
         "User-agent: *\n"
         "Disallow: /search\n"
+        "Disallow: /?item=\n"
         "Disallow: /*.csv\n"
         "Disallow: /compare\n"
         "Disallow: /*.pdf\n"

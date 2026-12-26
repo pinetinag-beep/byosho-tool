@@ -421,7 +421,8 @@ table.mdc .hbar { display: block; height: 10px; border-radius: 0 4px 4px 0; back
 .sp-toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
 .sp-toc a { font-size: 0.82rem; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); text-decoration: none; color: var(--ink); }
 .sp-toc a:hover { border-color: var(--brand); color: var(--brand-dark); }
-.sp-sec { scroll-margin-top: 12px; }
+.sp-sec, #ct, #ct-beds { scroll-margin-top: 12px; }
+.rh-act { display: flex; gap: 10px; flex-wrap: wrap; }
 .sp-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .sp-all { font-size: 0.85rem; color: var(--ink-muted); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .sp-table td { vertical-align: top; }
@@ -769,6 +770,7 @@ table.dpc-tx th small.per, table.dpc-dis th small.per { display: block; font-wei
 .ct-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip2 { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--brand-line); border-radius: 999px; background: var(--brand-soft); font-size: 0.85rem; }
 .chip2-name { font-weight: 700; color: var(--brand-dark); }
+.chip2-full { max-width: min(26em, 32vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip2.ex { background: var(--bg); border-color: var(--field-line); }
 .chip2.ex .chip2-name { color: var(--ink-muted); text-decoration: line-through; }
 .seg { display: inline-flex; border: 1px solid var(--field-line); border-radius: 999px; overflow: hidden; background: var(--card); }

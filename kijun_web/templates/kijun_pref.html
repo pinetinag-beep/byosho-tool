@@ -23,21 +23,23 @@
 {% endif %}
 
 <div class="result-head">
-  <div class="count">{{ "{:,}".format(total) }} 件{% if pages > 1 %}（{{ page }} / {{ pages }} ページ）{% endif %}</div>
-  <a class="btn secondary" href="{{ csv_url }}">CSVダウンロード（無料）</a>
+  <div class="count">{{ "{:,}".format(total) }} 件{% if pages > 1 %}（{{ page }} / {{ pages }} ページ）{% endif %}{% if has_beds %}<span class="muted small">　病院は許可病床数の多い順（{{ reiwa(meta.hstats_byosho_year|int) }}）</span>{% endif %}</div>
+  <div class="rh-act"><a class="btn" href="{{ refine_url }}" rel="nofollow" data-ga-sec="kijun_pref_refine">条件を足して検索する</a>
+  <a class="btn secondary" href="{{ csv_url }}">CSVダウンロード（無料）</a></div>
 </div>
 
 <div class="table-wrap">
 <table class="near">
-  <thead><tr><th>医療機関名</th><th>種類</th><th>住所</th><th>算定開始日</th><th>区分</th></tr></thead>
+  <thead><tr><th>医療機関名</th><th>種類</th>{% if has_beds %}<th class="num">許可病床数</th>{% endif %}<th>住所</th><th>算定開始日</th>{% if has_kubun %}<th>区分</th>{% endif %}</tr></thead>
   <tbody>
   {% for r in rows %}
     <tr>
       <td><a href="{{ facility_url(r.id) }}">{{ r.name }}</a></td>
       <td><span class="tag {% if r.ftype == '病院' %}hosp{% endif %}">{{ r.ftype }}</span></td>
+      {% if has_beds %}<td class="num nowrap">{% if r.beds %}{{ "{:,}".format(r.beds) }}床{% else %}—{% endif %}</td>{% endif %}
       <td class="addr">{{ pref.name }}{{ r.address or '' }}</td>
       <td class="nowrap">{{ r.start_date|jdate }}</td>
-      <td class="small">{% if r.kubun %}{{ r.kubun }}{% elif r.kubun_ref %}<span class="kubun-ref"><span class="tag ref">参考</span>{{ r.kubun_ref }}{% set note = kubun_ref_note(r.kubun_ref, r.start_date, meta.kubun_ref_date) %}{% if note == "likely_changed" %} ※※{% elif note == "changed" %} ※{% endif %}</span>{% endif %}</td>
+      {% if has_kubun %}<td class="small">{% if r.kubun %}{{ r.kubun }}{% elif r.kubun_ref %}<span class="kubun-ref"><span class="tag ref">参考</span>{{ r.kubun_ref }}{% set note = kubun_ref_note(r.kubun_ref, r.start_date, meta.kubun_ref_date) %}{% if note == "likely_changed" %} ※※{% elif note == "changed" %} ※{% endif %}</span>{% endif %}</td>{% endif %}
     </tr>
   {% endfor %}
   </tbody>

@@ -17,7 +17,7 @@
 </div>
 
 <div class="result-head">
-  <a class="btn" href="/search?k={{ kj.name|urlencode }}">条件を足して検索する</a>
+  <a class="btn" href="{{ refine_url }}" rel="nofollow" data-ga-sec="kijun_refine">条件を足して検索する</a>
   <a class="btn secondary" href="{{ csv_url }}">全国分をCSVダウンロード（無料）</a>
 </div>
 
@@ -43,15 +43,26 @@
 </table>
 </div>
 {% endif %}
+{% if clinics %}
+<h2>届け出ている主な診療所（施設基準の届出の多い順）</h2>
+<div class="table-wrap" data-ga-sec="kijun_clinics"><table class="near" data-fold="15">
+  <thead><tr><th>診療所名</th><th>種類</th><th>所在地</th><th class="num">施設基準の届出</th></tr></thead>
+  <tbody>{% for r in clinics %}<tr><td><a href="{{ facility_url(r.id) }}">{{ r.name }}</a></td>
+    <td class="nowrap"><span class="tag">{{ r.ftype }}</span></td>
+    <td class="nowrap"><a href="/pref/{{ r.pref_name }}">{{ r.pref_name }}</a>{% if r.city %} <a href="{{ city_url(r.pref_name, r.city) }}">{{ r.city }}</a>{% endif %}</td>
+    <td class="num">{{ r.n_kijun }}種類</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if n_clinic > clinics|length %}<p class="muted small"><a href="/search?item={{ item_ids }}&amp;ftype=有床診療所&amp;ftype=無床診療所" data-ga-sec="kijun_clinics">届け出ている診療所{{ "{:,}".format(n_clinic) }}件をすべて見る</a></p>{% endif %}
+{% endif %}
 {% if hosp %}
 <h2>届け出ている主な病院（許可病床数の多い順）</h2>
-<div class="table-wrap" data-ga-sec="kijun_hospitals"><table class="near">
+<div class="table-wrap" data-ga-sec="kijun_hospitals"><table class="near"{% if clinics %} data-fold="10"{% endif %}>
   <thead><tr><th>病院名</th><th>所在地</th><th class="num">許可病床数</th><th class="num">施設基準の届出</th></tr></thead>
   <tbody>{% for r in hosp %}<tr><td><a href="{{ facility_url(r.id) }}">{{ r.name }}</a></td>
     <td class="nowrap"><a href="/pref/{{ r.pref_name }}">{{ r.pref_name }}</a>{% if r.city %} <a href="{{ city_url(r.pref_name, r.city) }}">{{ r.city }}</a>{% endif %}</td>
     <td class="num">{% if r.beds %}{{ "{:,}".format(r.beds) }}床{% else %}—{% endif %}</td><td class="num">{{ r.n_kijun }}種類</td></tr>{% endfor %}</tbody>
 </table></div>
-<p class="muted small">{% if type_counts.get('病院', 0) > hosp|length %}届け出ている病院{{ "{:,}".format(type_counts['病院']) }}件のうち、{% endif %}許可病床数の多い{{ hosp|length }}件。すべては<a href="/search?k={{ kj.name|urlencode }}">検索</a>で見られます。</p>
+<p class="muted small">{% if type_counts.get('病院', 0) > hosp|length %}届け出ている病院{{ "{:,}".format(type_counts['病院']) }}件のうち、{% endif %}許可病床数の多い{{ hosp|length }}件。すべては<a href="/search?item={{ item_ids }}&amp;ftype=病院">検索</a>で見られます。</p>
 {% endif %}
 
 {% if rel %}
