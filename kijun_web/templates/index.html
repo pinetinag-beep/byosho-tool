@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}施設基準届出データベース — 全国の病院・診療所を条件で抽出・CSVダウンロード{% endblock %}
+{% block title %}医療機関データブック — 施設基準・病床数・診療実績で病院・診療所を検索{% endblock %}
 {% block canonical %}/{% endblock %}
 {% block content %}
 {% with cur = "med" %}{% include "_kind_tabs.html" %}{% endwith %}
 <section class="db-head">
-  <h1>施設基準届出データベース</h1>
-  <p class="lead">地域・施設の種類・届出項目を選んで、医療機関のリストを作れます（CSVでダウンロード可、無料・登録不要）。何も選ばなければすべての医療機関が出ます。
+  <h1>医療機関データブック</h1>
+  <p class="lead">全国の病院・診療所を、施設基準の届出、病床数、診療実績などの条件で探せます。リストはCSVで無料ダウンロード、登録はいりません。
     <span class="muted small">地方厚生局の名簿（{{ meta.as_of_max_label }}までの公表分）、医療機関 {{ "{:,}".format(meta.n_facilities|int) }} 件・届出 {{ "{:,}".format(meta.n_filings|int) }} 件。</span>
     {% if kd_top and kd_top.month %}<a href="/changes" data-ga-sec="top_changes">{{ month_label(kd_top.month) }}の新規届出 {{ "{:,}".format(kd_top.n_new) }}件</a>{% endif %}</p>
   <p class="tour-entry"><button type="button" class="tour-btn" id="tour-start" hidden>はじめての方へ：画面で案内（5ステップ）</button>

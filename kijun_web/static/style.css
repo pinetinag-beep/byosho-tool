@@ -1,4 +1,4 @@
-/* MedilenZ 施設基準届出 検索 — Streamlit版（app.py）と同じブランドトークン */
+/* MedilenZ 医療機関データブック — Streamlit版（app.py）と同じブランドトークン */
 :root {
   --brand: #12886D;
   --brand-dark: #0B5E4B;
@@ -37,7 +37,7 @@ a:hover { color: var(--brand); }
 /* ── ヘッダー／フッター ── */
 .site-header { background: var(--card); border-bottom: 1px solid var(--line); }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; flex-wrap: wrap; }
-.logo { font-weight: 900; font-size: 1.45rem; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
+.logo { font-weight: 900; font-size: 1.45rem; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; white-space: nowrap; }
 .logo span { color: var(--brand); }
 .logo small { font-size: 0.75rem; font-weight: 700; color: var(--ink-muted); margin-left: 10px; letter-spacing: 0; }
 .nav { display: flex; gap: 18px; font-size: 0.9rem; }
@@ -220,7 +220,7 @@ td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: t
   .hero { padding-top: 32px; }
   .hero h1 { font-size: 1.5rem; }
   h1 { font-size: 1.35rem; }
-  .logo small { display: none; }
+  .logo small { font-size: 0.7rem; margin-left: 8px; }
   /* スマホでは地域などの条件を縦に並べる */
   .sx { padding: 16px 14px 10px; }
   .sx-filters { flex-direction: column; align-items: stretch; }
