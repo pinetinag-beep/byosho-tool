@@ -1,0 +1,20 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<style>
+/* 色は kijun_web/static/style.css・ロゴと同じ値 */
+:root{--deep:#0B4F40;--on:#fff;--soft:#BFDFD4;--dim:#2F6F60;--hit:#fff}
+*{box-sizing:border-box}
+body{margin:0;width:1280px;height:670px;background:var(--deep);color:var(--on);font-family:"Zen Kaku Gothic New",sans-serif;
+ padding:52px 72px 54px;display:flex;flex-direction:column;justify-content:space-between;font-feature-settings:"palt"}
+.top{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:34px;color:var(--soft)}
+.top b{color:var(--on)}
+.main{display:flex;align-items:center;gap:36px}
+.num{font-weight:900;font-size:330px;line-height:.8;letter-spacing:-.03em;font-feature-settings:normal}
+.msg{font-weight:900;font-size:88px;line-height:1.25;white-space:nowrap;padding-top:22px}
+.cells{display:flex;gap:7px;height:46px}
+.cells i{flex:1;border-radius:5px;background:var(--dim)}.cells i.on{background:var(--hit)}
+.cap{margin-top:16px;display:flex;justify-content:space-between;align-items:baseline;font-weight:700;font-size:32px}
+.cap span:last-child{color:var(--soft);font-size:28px}
+</style>
+<body><div class="top"><b id="series"></b><span id="period"></span></div>
+<div class="main"><div class="num" id="num"></div><div class="msg" id="msg"></div></div>
+<div><div class="cells" id="cells"></div><div class="cap"><span id="cap"></span><span>MedilenZ</span></div></div></body></html>
