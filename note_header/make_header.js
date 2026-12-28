@@ -7,6 +7,7 @@ const {chromium} = require('playwright'), fs = require('fs'), path = require('pa
   const [json, out, fontRoot] = process.argv.slice(2);
   const d = JSON.parse(fs.readFileSync(json, 'utf8'));
   if (!(d.hit >= 0 && d.hit <= d.num)) throw new Error('hit は 0〜num にする');
+  if (!Number.isInteger(d.no)) throw new Error('no（連載の回）を書く');
   const b = await chromium.launch();
   const p = await b.newPage({viewport: {width: 1280, height: 670}, deviceScaleFactor: 1});
   await p.goto('file://' + path.join(__dirname, 'header.html'));
@@ -16,6 +17,7 @@ const {chromium} = require('playwright'), fs = require('fs'), path = require('pa
       'file://' + path.resolve(fontRoot, 'node_modules/@fontsource/zen-kaku-gothic-new', w + '.css'));
   const over = await p.evaluate(async d => {
     const $ = id => document.getElementById(id);
+    $('no').textContent = `連載 第${d.no}回`;
     for (const k of ['series', 'period', 'num', 'cap']) $(k).textContent = d[k];
     d.msg.forEach((t, i) => { if (i) $('msg').append(document.createElement('br')); $('msg').append(t); });
     if (d.num <= 100) for (let i = 0; i < d.num; i++) { const c = document.createElement('i'); if (i < d.hit) c.className = 'on'; $('cells').append(c); }
