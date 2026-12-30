@@ -45,6 +45,13 @@ def to_text(path):
         return re.sub(r"\n\s*\n+", "\n", t)
     r = subprocess.run(["pdftotext", "-layout", str(path), "-"], capture_output=True, check=True)
     pages = r.stdout.decode("utf-8", "ignore").rstrip("\f").split("\f")
+    if b"language pack" in r.stderr:
+        # 日本語の書体が埋め込まれていないPDFは pdftotext だと文字が抜けるので、pdfplumber で読む
+        import pdfplumber
+        with pdfplumber.open(path) as p:
+            pages = [q.extract_text() or "" for q in p.pages]
+    if not "".join(pages).strip():
+        print(f"文字が入っていない（画像だけのPDF）: {path.name}")
     return "\n".join(f"<{i}>\n{p}" for i, p in enumerate(pages, 1))
 
 
