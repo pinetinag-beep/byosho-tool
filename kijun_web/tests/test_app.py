@@ -363,6 +363,19 @@ def test_weekly_column_shokai_tesuryo(with_drafts):
     assert "/column/2026-12" in box and "shokai-tesuryo" not in box
 
 
+def test_weekly_column_byoin_tatekae(with_drafts):
+    """建て替えの補助の記事：図の割合・棟の数と、本文の数字が合う。"""
+    from kijun_web.columns import TATEKAE_ADDED, TATEKAE_SIZES
+    r = client.get("/column/byoin-tatekae")
+    assert r.status_code == 200
+    body = re.sub(r"<[^>]+>", "", r.text)
+    assert sum(n for _, n, _ in TATEKAE_SIZES) == 4252 and sum(k for *_, k in TATEKAE_SIZES) == 1082 and "4,252病院" in body
+    assert round(1082 / 4252 * 100) == 25 and [round(k / n * 100) for _, n, k in TATEKAE_SIZES] == [12, 22, 33, 41, 50]
+    assert sum(n for _, n, _ in TATEKAE_ADDED) + 7 + 54 == 1316 and "7棟と、2023年以降の54棟" in body
+    assert 46.5 * 0.1 < 46.5 - 33.4 and 0.35 < 46.5 / 33.4 - 1 < 0.4   # 「4割近く」「値上がり分にも届きません」
+    assert "国が作成したものではありません" in body
+
+
 def test_column_list(monkeypatch):
     """記事の一覧は、見せられる記事が2本以上になってから。フッターとサイトマップもそれに合わせる。"""
     from kijun_web import columns as cm

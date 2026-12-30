@@ -29,6 +29,15 @@ def _a():
 
 
 COLUMNS = {   # 新しい順
+    "byoin-tatekae": {
+        "draft": True,
+        "series": "厚労省の発表を読む",
+        "label": "厚労省の発表を読む",
+        "template": "column_byoin_tatekae.html",
+        "date": "2027-01-05",
+        "title": "病棟を継ぎ足してきた病院は、どう建て替えるのか",
+        "desc": "2027年度の予算案に、築40年以上の病院の建て替えを助ける370億円が入りました。400床以上の病院のほぼ半分は、完成した年の違う病棟を継ぎ足してできています。長く複雑になった動線と、病床を減らすという条件から、この補助を読みます。",
+    },
     "shokai-tesuryo": {
         "series": "厚労省の発表を読む",
         "label": "厚労省の発表を読む",
@@ -166,7 +175,18 @@ def _ctx_shokai_tesuryo() -> dict:
     return {"dots": [tuple(float(v) for v in p.split(",")) for p in TESURYO_KANGO.split()], "ymax": 45}
 
 
-CONTEXT = {"2026-12": _ctx_2026_12, "shokai-tesuryo": _ctx_shokai_tesuryo}
+# 「病棟を継ぎ足してきた病院」：令和7年度病床機能報告の病棟票の「建築時期」（byosho_wdetail.built）から。すべての病棟の年を書いた、病棟が2つ以上ある
+# 4,252病院を数えた。同じ病院の同じ年の病棟は1棟とする（厚生労働省 2025年8月8日の資料と同じ数え方）
+TATEKAE_SIZES = [("100床未満", 1030, 124), ("100〜199床", 1891, 422), ("200〜299床", 527, 173), ("300〜399床", 394, 160), ("400床以上", 410, 203)]   # 病院数, 年の違う病棟がある病院
+# いちばん古い棟より5年以上あとの棟（1,316棟。1972年以前の7棟と2023年以降の54棟は図に出さず、数え方のメモに書いた）。True＝病床が最多だった1992年よりあと
+TATEKAE_ADDED = [("1973〜82", 43, False), ("1983〜92", 114, False), ("1993〜02", 341, True), ("2003〜12", 379, True), ("2013〜22", 378, True)]
+
+
+def _ctx_byoin_tatekae() -> dict:
+    return {"sizes": TATEKAE_SIZES, "total": sum(n for _, n, _ in TATEKAE_SIZES), "added": TATEKAE_ADDED, "amax": max(n for _, n, _ in TATEKAE_ADDED)}
+
+
+CONTEXT = {"byoin-tatekae": _ctx_byoin_tatekae, "2026-12": _ctx_2026_12, "shokai-tesuryo": _ctx_shokai_tesuryo}
 
 
 def _with_label(key: str, c: dict) -> dict:

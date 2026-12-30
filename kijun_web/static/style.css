@@ -1178,6 +1178,13 @@ ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
 .col-time .c.on em { color: var(--ink); font-weight: 700; }
 .col-time .cut { position: absolute; top: 0; bottom: 0; right: 33.333%; padding-right: 9px; border-right: 2px dashed var(--ink-muted); text-align: right; font-size: 0.82rem; line-height: 1.5; }
 /* 点の図（紹介会社の事業所ごとの、手数料率と半年以内の離職率） */
+/* 横の棒（割合） */
+.col-hbar { width: 100%; margin: 12px 0 6px; border-collapse: collapse; background: none; border: 0; }
+.col-hbar th, .col-hbar td { padding: 6px 0; border: 0; background: none; }
+.col-hbar th { width: 7em; text-align: left; font-size: 0.9rem; font-weight: 400; color: var(--ink); white-space: nowrap; }
+.col-hbar td { display: flex; align-items: center; gap: 9px; }
+.col-hbar i { flex: 0 0 auto; width: calc(var(--w) * 1.55); height: 20px; background: var(--brand-dark); border-radius: 0 4px 4px 0; }
+.col-hbar b { font-size: 1.05rem; line-height: 1.3; }
 .col-dots { position: relative; height: 260px; margin: 34px 10px 48px 34px; border-left: 1px solid var(--field-line); border-bottom: 1px solid var(--field-line); }
 .col-dots i { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 50%; background: var(--brand-dark); opacity: .4; }
 .col-dots .band { position: absolute; left: 0; right: 0; background: var(--brand-soft); border-top: 1px solid var(--brand-light); border-bottom: 1px solid var(--brand-light); }
