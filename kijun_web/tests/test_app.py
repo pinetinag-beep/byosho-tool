@@ -362,6 +362,8 @@ def test_monthly_column(with_drafts):
     gone = {x for (x,) in con.execute("""SELECT facility_id FROM kdiff WHERE kijun_name = '一般病棟入院基本料' AND kind = '取り下げ'
                                          AND ftype = '病院' AND month BETWEEN '2026-10' AND '2026-12'""")}
     assert {x[0] for x in rows} <= gone and len(gone) == 47
+    assert COLUMNS["2026-12"]["note_url"].startswith("https://note.com/medilenz/n/")   # noteの記事へのリンク
+    assert f'href="{COLUMNS["2026-12"]["note_url"]}"' in r.text
     # 切り替えた月、包括期充実体制加算（地域包括医療病棟の9病院のうち8病院は同じ日から）、先に一部の病棟で始めていた5病院
     ctx = _ctx_2026_12()
     g1 = ctx["groups"][0]["rows"]
