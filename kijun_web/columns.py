@@ -29,7 +29,6 @@ def _a():
 
 COLUMNS = {   # 新しい順
     "2026-12": {
-        "draft": True,
         "no": 1,
         "template": "column_2026_12.html",
         "date": "2026-12-30",

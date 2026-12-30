@@ -328,15 +328,20 @@ def test_ad_code_only_on_pages_with_own_content(with_drafts):
         g["adsense_client"], g["adsense_slot"] = old
 
 
-def test_draft_column_is_hidden():
-    """下書きの記事は、ページも入口もサイトマップも出さない。"""
+def test_draft_column_is_hidden(monkeypatch):
+    """下書きの記事は、ページも入口もサイトマップも出さない。公開した記事は出る。"""
     from kijun_web import columns as cm
-    top, sm = client.get("/").text, client.get("/sitemap-static.xml").text
-    for m, c in cm.COLUMNS.items():
-        hidden = bool(c.get("draft")) and not cm.SHOW_DRAFTS
-        assert (client.get(f"/column/{m}").status_code == 404) == hidden, m
-        if hidden:
-            assert f"/column/{m}" not in top and f"/column/{m}" not in sm and c["title"] not in top, m
+    m = "2099-01"   # 新しい順なので、下書きは一番上に足す
+    monkeypatch.setattr(cm, "COLUMNS", {m: {**cm.COLUMNS["2026-12"], "draft": True, "title": "下書きの見本"}, **cm.COLUMNS})
+    monkeypatch.setitem(cm.CONTEXT, m, cm.CONTEXT["2026-12"])
+    pages = lambda: (client.get("/").text, client.get("/changes").text, client.get("/sitemap-static.xml").text)
+    monkeypatch.setitem(appmod.templates.env.globals, "columns", cm.visible())
+    assert client.get(f"/column/{m}").status_code == 404 and client.get("/column/2026-12").status_code == 200
+    assert all(f"/column/{m}" not in t and "下書きの見本" not in t for t in pages())
+    assert all("/column/2026-12" in t for t in pages())
+    monkeypatch.setattr(cm, "SHOW_DRAFTS", True)   # COLUMN_DRAFTS=1 と同じ
+    monkeypatch.setitem(appmod.templates.env.globals, "columns", cm.visible())
+    assert client.get(f"/column/{m}").status_code == 200 and "下書きの見本" in client.get("/").text
 
 
 @pytest.fixture
