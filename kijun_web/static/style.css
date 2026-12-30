@@ -462,7 +462,7 @@ table.mdc .hbar { display: block; height: 10px; border-radius: 0 4px 4px 0; back
 .y-table td.y-name { min-width: 11em; }
 @media (max-width: 760px) {
   /* ヘッダーのメニューが増えたので、スマホでは1行に並べて横にスクロールできるようにする */
-  .nav { width: 100%; gap: 14px; overflow-x: auto; font-size: 0.85rem; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+  .nav { width: 100%; gap: 11px; overflow-x: auto; font-size: 0.85rem; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
 }
 
 /* トップ：探す対象の切り替え（病院・診療所／薬局／診療科） */
@@ -1203,6 +1203,13 @@ ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
 .col-list td small { display: block; color: var(--ink-muted); font-size: 0.78rem; line-height: 1.5; }
 .col-list td b { color: var(--brand-dark); }
 .col-author { margin-top: 32px; }
+.db-head .tour-entry { margin-bottom: 18px; }
+/* 記事の欄（トップ・新規届出・施設基準のページ） */
+.col-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.col-box a { display: block; height: 100%; padding: 13px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); text-decoration: none; line-height: 1.6; }
+.col-box a:hover { border-color: var(--brand); }
+.col-box small { display: block; font-size: 0.78rem; font-weight: 700; color: var(--brand-dark); }
+.col-box b { word-break: auto-phrase; }
 .col-more { margin: 26px 0 8px; }
 .col-more ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .col-more li { padding: 10px 0; border-top: 1px solid var(--line); line-height: 1.6; }
@@ -1213,8 +1220,6 @@ ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
 .col-index h2 { margin: 4px 0 6px; padding: 0; border: 0; font-size: 1.1rem; line-height: 1.6; }
 .col-index li > p:last-child { margin: 0; color: var(--ink-muted); font-size: 0.9rem; line-height: 1.8; }
 .col-author p { margin: 4px 0 0; }
-.col-entry { margin: 10px 0 16px; font-size: 0.9rem; line-height: 1.6; }
-.col-entry span { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-dark); font-size: 0.76rem; font-weight: 700; }
 @media (max-width: 640px) {
   .col-fig { padding: 14px 14px 8px; }
   /* 一覧は1病院ずつ「病院／前／今」を縦に並べる（3列のままだと細くて縦に伸びるため） */

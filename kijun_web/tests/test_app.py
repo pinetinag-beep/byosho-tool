@@ -359,8 +359,8 @@ def test_weekly_column_shokai_tesuryo(with_drafts):
     title = COLUMNS["shokai-tesuryo"]["title"]
     assert title in re.search(r"<title>([^<]*)", r.text).group(1) and title in re.sub(r"\s+", "", body)
     assert "/column/shokai-tesuryo" in client.get("/").text   # いちばん新しい記事
-    entry = re.search(r'class="col-entry".*?</p>', client.get("/changes").text, re.S).group(0)
-    assert "/column/2026-12" in entry and "毎月の記事" in entry
+    box = re.search(r'class="col-box".*?</ul>', client.get("/changes").text, re.S).group(0)
+    assert "/column/2026-12" in box and "shokai-tesuryo" not in box
 
 
 def test_column_list(monkeypatch):
@@ -369,9 +369,9 @@ def test_column_list(monkeypatch):
     one_article = {"2026-12": cm.COLUMNS["2026-12"]}
     monkeypatch.setattr(cm, "COLUMNS", one_article)
     monkeypatch.setitem(appmod.templates.env.globals, "columns", cm.visible())
-    foot = lambda: client.get("/about").text.split("<footer")[1]
+    head = lambda: client.get("/about").text.split("</header>")[0]
     assert client.get("/column").status_code == 404 and "/column</loc>" not in client.get("/sitemap-static.xml").text
-    assert 'href="/column/2026-12"' in foot() and "記事の一覧" not in foot() and "ほかの記事" not in client.get("/column/2026-12").text
+    assert 'href="/column/2026-12"' in head() and "ほかの記事" not in client.get("/column/2026-12").text
     second = {**one_article["2026-12"], "title": "2本目の見本", "date": "2027-01-20", "series": "見本", "label": "見本"}
     monkeypatch.setattr(cm, "COLUMNS", {"sample": second, **one_article})
     monkeypatch.setitem(cm.CONTEXT, "sample", cm.CONTEXT["2026-12"])
@@ -380,9 +380,25 @@ def test_column_list(monkeypatch):
     assert t.index("2本目の見本") < t.index(one_article["2026-12"]["title"]) and "2027年1月20日" in t   # 新しい順
     assert "noindex" not in t.split("</head>")[0] and 'href="https://medilenz.jp/column"' in t.replace(appmod.SITE_URL, "https://medilenz.jp")
     assert "/column</loc><lastmod>2027-01-20" in re.sub(r"\s+", "", client.get("/sitemap-static.xml").text)
-    assert 'href="/column"' in foot()
+    assert 'href="/column"' in head()
     more = client.get("/column/2026-12").text.split('class="col-more"')[1]
     assert "2本目の見本" in more and "/column/sample" in more
+
+
+def test_column_box_places():
+    """記事の欄は、検索や絞り込みの前に置かない。施設基準のページには、その届出を扱った記事だけを出す。"""
+    from kijun_web import columns as cm
+    top = client.get("/").text
+    assert top.index('id="ct"') < top.index('class="col-box"')
+    ch = client.get("/changes").text
+    assert ch.index('class="sp-opts"') < ch.index("届出ごとの動き") < ch.index('class="col-box"')
+    assert 'class="col-box"' in client.get("/changes/report/2026-12").text
+    assert 'class="col-box"' not in client.get("/changes?pref=39").text
+    for m, c in cm.visible().items():
+        for name in c.get("kijun", ()):
+            r = client.get("/kijun/" + quote(name))
+            assert r.status_code == 200 and f'href="/column/{m}"' in r.text.split('class="col-box"')[1], name
+    assert 'class="col-box"' not in client.get("/kijun/" + quote(KIJUN)).text
 
 
 def test_draft_column_is_hidden(monkeypatch):

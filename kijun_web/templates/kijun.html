@@ -34,6 +34,8 @@
   {% for p in by_pref %}<li>{% if p.n %}<a href="{{ kijun_url(kj.name, p.name) }}"><span>{{ p.name }}</span><b>{{ "{:,}".format(p.n) }}</b></a>{% else %}<span class="pc-0"><span>{{ p.name }}</span><b>0</b></span>{% endif %}</li>{% endfor %}
 </ul>
 
+{% with box_kijun = kj.name, box_title = "この届出を扱った記事", box_max = 3, box_sec = "column_kijun" %}{% include "_column_box.html" %}{% endwith %}
+
 {% if kubun %}
 <h2>区分の内訳<small class="h-sub">参考値を除く</small></h2>
 <div class="table-wrap">

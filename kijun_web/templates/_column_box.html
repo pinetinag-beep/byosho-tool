@@ -1,0 +1,6 @@
+{#- 記事の欄。box_series＝その種類の記事だけ、box_kijun＝その施設基準を扱った記事だけ（columns.COLUMNS の kijun）、box_max＝何本まで、box_sec＝GAの名前。
+     検索や絞り込みの前には置かず、そのページの用事が済んだ所に置く -#}
+{% for m, c in columns.items() if (not box_series or c.series == box_series) and (not box_kijun or box_kijun in c.get("kijun", ())) %}{% if loop.first %}<h2>{{ box_title or "記事" }}</h2>
+<ul class="col-box" data-ga-sec="{{ box_sec }}">{% endif %}
+{% if loop.index <= (box_max or 1) %}<li><a href="/column/{{ m }}"><small>{{ c.label }}</small><b>{{ c.title }}</b></a></li>{% endif %}
+{% if loop.last %}</ul>{% endif %}{% endfor %}

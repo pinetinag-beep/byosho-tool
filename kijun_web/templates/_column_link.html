@@ -1,2 +1,0 @@
-{#- いちばん新しい記事への1行。column_series を渡すと、その種類の記事だけから選ぶ（新規届出のページは「毎月の記事」） -#}
-{% for m, c in columns.items() if not column_series or c.series == column_series %}{% if loop.first %}<p class="col-entry" data-ga-sec="column_entry"><span>{{ c.series }}</span><a href="/column/{{ m }}">{{ c.title }}</a></p>{% endif %}{% endfor %}
