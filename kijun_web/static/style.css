@@ -17,6 +17,7 @@
   --warn: #A8630A;
   --danger: #B3362B;
   --mark: #FCE7A4;         /* 探した文字の印 */
+  --brand-light: #79C2AA;  /* グラフの2段目（ブランド緑の濃淡のいちばん淡い段） */
 }
 
 * { box-sizing: border-box; }
@@ -1150,3 +1151,54 @@ ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
 .f-side .star-wrap { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .f-side .star-wrap .ml-see { font-size: 0.78rem; }
 @media (max-width: 760px) { .f-side .star-wrap { align-items: flex-start; text-align: left; } }
+
+/* 毎月の記事（/column/…） */
+.col { max-width: 45em; margin: 0 auto; }
+.col > p, .col > ul:not(.note) { line-height: 1.95; }
+.col > p { margin: 0 0 1.15em; }
+.col > h2 { margin: 2.4em 0 .9em; font-size: 1.22rem; }
+.col h1 { margin: 6px 0 22px; word-break: auto-phrase; text-wrap: balance; }
+.col ul.note { padding-left: 1.3em; }
+.col ul.note li { margin: 0 0 .35em; }
+.col-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; font-size: 0.85rem; color: var(--ink-muted); }
+.col > p.col-meta { margin: 18px 0 0; }
+.col-meta b { color: var(--brand-dark); }
+.col-fig { margin: 22px 0 26px; padding: 18px 20px 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.col-fig figcaption { font-weight: 700; line-height: 1.5; }
+.col-fig figcaption small, .col-bar small { display: block; font-weight: 400; font-size: 0.8rem; color: var(--ink-muted); line-height: 1.4; }
+.col-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; list-style: none; margin: 10px 0 14px; padding: 0; font-size: 0.82rem; }
+.col-legend i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
+.col-legend .s1, .col-bar .s1 { background: var(--brand-dark); }
+.col-legend .s2, .col-bar .s2 { background: var(--brand-light); }
+.col-legend .s0, .col-bar .s0 { background: var(--surface); box-shadow: inset 0 0 0 1px var(--field-line); }
+.col-bar { display: grid; grid-template-columns: 12.5em 1fr 4.2em; gap: 4px 12px; align-items: center; padding: 8px 0; color: var(--ink); text-decoration: none; border-radius: 8px; }
+.col-bar:hover .lab { text-decoration: underline; }
+.col-bar .lab { font-weight: 700; line-height: 1.4; }
+.col-bar .bar { display: flex; gap: 2px; height: 38px; }
+.col-bar .bar span { display: flex; align-items: center; justify-content: flex-start; padding-left: 9px; box-sizing: border-box; border-radius: 4px; font-weight: 700; min-width: 22px; }
+.col-bar .bar .s1 { color: var(--card); }
+.col-bar .tot { font-size: 1.25rem; font-weight: 700; white-space: nowrap; }
+.col-bar .tot small { display: inline; margin-left: 2px; }
+.col-list { table-layout: fixed; }
+.col-list th:nth-child(1) { width: 34%; }
+.col-list th:nth-child(2) { width: 25%; }
+.col-list td { vertical-align: top; }
+.col-list td small { display: block; color: var(--ink-muted); font-size: 0.78rem; line-height: 1.5; }
+.col-author { margin-top: 32px; }
+.col-author p { margin: 4px 0 0; }
+.col-entry { margin: 10px 0 16px; font-size: 0.9rem; line-height: 1.6; }
+.col-entry span { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-dark); font-size: 0.76rem; font-weight: 700; }
+@media (max-width: 640px) {
+  .col-fig { padding: 14px 14px 8px; }
+  .col-bar { grid-template-columns: 1fr auto; }
+  .col-bar .bar { grid-column: 1 / -1; grid-row: 2; height: 34px; }
+  /* 一覧は1病院ずつ「病院／前／今」を縦に並べる（3列のままだと細くて縦に伸びるため） */
+  .col-list, .col-list tbody, .col-list tr, .col-list td { display: block; width: auto; }
+  .col-list thead { display: none; }
+  .col-list tr { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .col-list tr:last-child { border-bottom: 0; }
+  .col-list td, table.near.col-list td:first-child { padding: 0; border: 0; min-width: 0; line-height: 1.7; }
+  .col-list td[data-l] { padding-left: 2em; position: relative; font-size: 0.86rem; }
+  .col-list td[data-l]::before { content: attr(data-l); position: absolute; left: 0; color: var(--ink-muted); font-size: 0.78rem; }
+  table.col-list.folded tr.fx { display: none; }
+}

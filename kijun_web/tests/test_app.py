@@ -284,7 +284,7 @@ def test_ad_slot_renders_when_configured():
         g["adsense_client"], g["adsense_slot"] = old
 
 
-def test_ad_code_only_on_pages_with_own_content():
+def test_ad_code_only_on_pages_with_own_content(with_drafts):
     """広告のコードは、文章で説明しているページと、データをまとめた病院のページだけに入れる（AD_PAGES）。
 
     Google の「自動生成されたページや、独自のコンテンツがほとんどないページには広告コードを設置しない」に合わせたもの。
@@ -298,7 +298,7 @@ def test_ad_code_only_on_pages_with_own_content():
     names = [r[0] for r in con.execute("SELECT name FROM kijun ORDER BY n_facilities DESC")]
     plain = next(n for n in names if not appmod.kijun_describe(n) and n not in appmod.KIJUN_REQ)
     try:
-        for path in ["/", "/guide", "/guide/dpc", "/guide/howto/list", "/changes", "/changes/report/" + one("SELECT MAX(month) FROM kdiff"),
+        for path in ["/", "/guide", "/guide/dpc", "/guide/howto/list", "/column/2026-12", "/changes", "/changes/report/" + one("SELECT MAX(month) FROM kdiff"),
                      "/kijun/" + quote(KIJUN), "/kubun/" + quote("一般病棟入院基本料") + "/" + quote("急性期一般入院料１"),
                      "/facility/" + _first_facility_id("近森病院"), "/shika", "/yakkyoku"]:
             r = client.get(path)
@@ -316,6 +316,48 @@ def test_ad_code_only_on_pages_with_own_content():
             assert "adsbygoogle" not in html and "ca-pub-" not in html and "ad-slot" not in html, path
     finally:
         g["adsense_client"], g["adsense_slot"] = old
+
+
+def test_draft_column_is_hidden():
+    """下書きの記事は、ページも入口もサイトマップも出さない。"""
+    from kijun_web import columns as cm
+    top, sm = client.get("/").text, client.get("/sitemap-static.xml").text
+    for m, c in cm.COLUMNS.items():
+        hidden = bool(c.get("draft")) and not cm.SHOW_DRAFTS
+        assert (client.get(f"/column/{m}").status_code == 404) == hidden, m
+        if hidden:
+            assert f"/column/{m}" not in top and f"/column/{m}" not in sm and c["title"] not in top, m
+
+
+@pytest.fixture
+def with_drafts(monkeypatch):
+    """下書きの記事も見える状態にする（COLUMN_DRAFTS=1 と同じ）。"""
+    from kijun_web import columns as cm
+    monkeypatch.setattr(cm, "SHOW_DRAFTS", True)
+    monkeypatch.setitem(appmod.templates.env.globals, "columns", cm.visible())
+
+
+def test_monthly_column(with_drafts):
+    """毎月の記事：本文の数字（18・12・8病院、17病院が急性期一般）と、図・一覧の数字が一致し、入口とサイトマップから辿れる。"""
+    import json as _json
+    from kijun_web.columns import COLUMNS, ROWS_2026_12, _ctx_2026_12
+    assert client.get("/column/2020-01").status_code == 404
+    r = client.get("/column/2026-12")
+    assert r.status_code == 200 and "noindex" not in r.text.split("</head>")[0]
+    assert [len(ROWS_2026_12[k]) for k in (1, 2, 3)] == [18, 12, 8]
+    assert [[s["n"] for s in g["seg"]] for g in _ctx_2026_12()["groups"]] == [[17, 1, 0], [5, 5, 2], [0, 8, 0]]
+    rows = [x for g in ROWS_2026_12.values() for x in g]
+    assert len({x[0] for x in rows}) == 38 and sum(x[4] >= 200 for x in rows) == 2
+    assert all(x[7].startswith("地域包括医療病棟１") for x in ROWS_2026_12[1])
+    assert r.text.count('<a href="/facility/') >= 35      # 名簿に残っている病院にはリンクがある
+    for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', r.text, re.S):
+        _json.loads(m)
+    newest = next(iter(COLUMNS))
+    for path in ["/", "/changes", "/changes/report/2026-12", "/about"]:
+        assert f'href="/column/{newest}"' in client.get(path).text, path
+    assert f"/column/{newest}</loc>" in client.get("/sitemap-static.xml").text
+    img = re.search(r'property="og:image" content="[^"]*(/static/[^"]+)"', r.text).group(1)
+    assert client.get(img).status_code == 200
 
 
 def test_ad_pages_are_all_indexable():

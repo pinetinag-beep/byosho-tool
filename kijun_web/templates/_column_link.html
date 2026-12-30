@@ -1,0 +1,2 @@
+{#- いちばん新しい「毎月の記事」への1行 -#}
+{% for m, c in columns.items() %}{% if loop.first %}<p class="col-entry" data-ga-sec="column_entry"><span>毎月の記事</span><a href="/column/{{ m }}">{{ c.title }}</a></p>{% endif %}{% endfor %}

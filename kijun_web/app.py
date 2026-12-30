@@ -32,6 +32,7 @@ from .sources import BASE as KOUSEIKYOKU_BASE, BUREAUS, MHLW_URLS
 from .specialties import build as build_specialties
 from . import yakkyoku as ymod
 from . import changes as cmod
+from . import columns as colmod
 from . import dpc_topics
 from . import hours_fix
 from .kijun_req import KIJUN_REQ
@@ -200,6 +201,7 @@ templates.env.globals["WARD_SCORE_URL"] = "/method#ward-score"
 templates.env.globals.update(y_url=ymod.y_url, y_pref_url=ymod.y_pref_url, y_city_url=ymod.y_city_url,
                              y_kijun_url=ymod.y_kijun_url, month_label=cmod.month_label)
 app.include_router(cmod.router)   # 新規届出・取り下げ（/changes・/shika/changes・/yakkyoku/changes。/shika/{id} より先に）
+app.include_router(colmod.router)   # 毎月の記事（/column/YYYY-MM）
 app.include_router(ymod.router)   # 薬局・歯科を探す（/yakkyoku/…・/shika/…）
 templates.env.globals["css_version"] = int((HERE / "static" / "style.css").stat().st_mtime)
 templates.env.globals.update(
@@ -207,7 +209,7 @@ templates.env.globals.update(
     site_url=SITE_URL, kouseikyoku_url=KOUSEIKYOKU_URL, pdl_url=PDL_URL,
     mhlw_terms_url=MHLW_TERMS_URL, ftypes=FTYPES, kubun_ref_note=kubun_ref_note,
     adsense_client=ADSENSE_CLIENT, adsense_slot=ADSENSE_SLOT, contact_email=CONTACT_EMAIL, operator_name=OPERATOR_NAME, ga_id=GA_MEASUREMENT_ID,
-    contact_form_url=CONTACT_FORM_URL, ad_preview=AD_PREVIEW, mhlw_urls=MHLW_URLS, feedback_url=feedback_url,
+    contact_form_url=CONTACT_FORM_URL, ad_preview=AD_PREVIEW, columns=colmod.visible(), mhlw_urls=MHLW_URLS, feedback_url=feedback_url,
 )
 
 
@@ -222,6 +224,7 @@ GA_PAGE = {
     "404.html": "ページが見つかりません", "compare.html": "比較", "mylist.html": "マイリスト", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "changes_report.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
     "y_kijun.html": "薬局の施設基準", "y_pref.html": "薬局×都道府県", "y_city.html": "薬局×市区町村",
     # 歯科（/shika）も同じ y_*.html を使い、render() で「薬局」を「歯科」に置き換える
+    **{c["template"]: "毎月の記事" for c in colmod.COLUMNS.values()},
 }
 
 
@@ -237,6 +240,7 @@ AD_PAGES = {
     "guide_nyuin_kubun.html": _always, "guide_changes.html": _always,
     "howto_list.html": _always, "howto_columns.html": _always, "howto_facility.html": _always, "howto_changes_area.html": _always,
     "changes_report.html": _always,
+    **{c["template"]: _always for c in colmod.COLUMNS.values()},                # 毎月の記事
     "changes.html": lambda c: not c.get("empty") and not c["c"].filtered,       # 絞り込みの結果には入れない
     "kijun.html": lambda c: bool(c.get("desc") or c.get("req")),                # 説明か要件を書いてある施設基準
     "kubun.html": lambda c: not c.get("thin"),
@@ -3255,6 +3259,7 @@ def sitemap_part(part: str):
         lm, lm_max = _lastmods(con)
         if part == "static":
             urls = [(p, None) for p in ["/guide"] + [f"/guide/{k}" for k in GUIDES] + [f"/guide/howto/{k}" for k in HOWTOS] + ["/method", "/about", "/operator", "/contact", "/privacy"]]
+            urls += [(f"/column/{m}", c.get("updated") or c["date"]) for m, c in colmod.visible().items()]
             urls += [(p, lm_max) for p in ["/", "/kijun", "/specialty", "/changes"]]
             for base, t in (("/changes", "kdiff"), ("/shika/changes", "d_kdiff"), ("/yakkyoku/changes", "y_kdiff")):
                 if not cmod.has_table(con, t):
