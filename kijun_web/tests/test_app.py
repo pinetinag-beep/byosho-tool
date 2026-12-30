@@ -372,6 +372,9 @@ def test_weekly_column_byoin_tatekae(with_drafts):
     assert sum(n for _, n, _ in TATEKAE_SIZES) == 4252 and sum(k for *_, k in TATEKAE_SIZES) == 1082 and "4,252病院" in body
     assert round(1082 / 4252 * 100) == 25 and [round(k / n * 100) for _, n, k in TATEKAE_SIZES] == [12, 22, 33, 41, 50]
     assert sum(n for _, n, _ in TATEKAE_ADDED) + 7 + 54 == 1316 and "7棟と、2023年以降の54棟" in body
+    for t in ("350万人", "964万人", "建物や動線の話は、出てこない", "zaiseia20261120"):
+        assert t in r.text, t
+    assert 964 - 350 > 600 and 0.15 < 1 - 83 / 100 < 0.2
     assert 46.5 * 0.1 < 46.5 - 33.4 and 0.35 < 46.5 / 33.4 - 1 < 0.4   # 「4割近く」「値上がり分にも届きません」
     assert "国が作成したものではありません" in body
 
