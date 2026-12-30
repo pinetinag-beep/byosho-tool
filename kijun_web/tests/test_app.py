@@ -350,7 +350,7 @@ def test_weekly_column_shokai_tesuryo(with_drafts):
     assert 0.73 < sum(19.95 <= y <= 25.05 for _, y in dots) / n < 0.78   # 「4つに3つ」
     assert min(x for x, _ in dots) == 0 and max(x for x, _ in dots) == 100
     body = re.sub(r"<[^>]+>", "", r.text)
-    for t in ("23.4%", "12.9%", "22.6%", "4.8%", "73.5%", "60.1%", "8.0%", "およそ117万円", "278か所"):
+    for t in ("23.4%", "12.9%", "22.6%", "4.8%", "73.5%", "60.1%", "8.0%", "およそ117万円", "278か所", "55ありました。43の病院", "説明の深さ"):
         assert t in body, t
     assert round(500 * 0.234) == 117
     for t in ("看護職員夜間配置加算", "急性期看護補助体制加算"):
@@ -361,6 +361,28 @@ def test_weekly_column_shokai_tesuryo(with_drafts):
     assert "/column/shokai-tesuryo" in client.get("/").text   # いちばん新しい記事
     entry = re.search(r'class="col-entry".*?</p>', client.get("/changes").text, re.S).group(0)
     assert "/column/2026-12" in entry and "毎月の記事" in entry
+
+
+def test_column_list(monkeypatch):
+    """記事の一覧は、見せられる記事が2本以上になってから。フッターとサイトマップもそれに合わせる。"""
+    from kijun_web import columns as cm
+    one_article = {"2026-12": cm.COLUMNS["2026-12"]}
+    monkeypatch.setattr(cm, "COLUMNS", one_article)
+    monkeypatch.setitem(appmod.templates.env.globals, "columns", cm.visible())
+    foot = lambda: client.get("/about").text.split("<footer")[1]
+    assert client.get("/column").status_code == 404 and "/column</loc>" not in client.get("/sitemap-static.xml").text
+    assert 'href="/column/2026-12"' in foot() and "記事の一覧" not in foot() and "ほかの記事" not in client.get("/column/2026-12").text
+    second = {**one_article["2026-12"], "title": "2本目の見本", "date": "2027-01-20", "series": "見本", "label": "見本"}
+    monkeypatch.setattr(cm, "COLUMNS", {"sample": second, **one_article})
+    monkeypatch.setitem(cm.CONTEXT, "sample", cm.CONTEXT["2026-12"])
+    monkeypatch.setitem(appmod.templates.env.globals, "columns", cm.visible())
+    t = client.get("/column").text
+    assert t.index("2本目の見本") < t.index(one_article["2026-12"]["title"]) and "2027年1月20日" in t   # 新しい順
+    assert "noindex" not in t.split("</head>")[0] and 'href="https://medilenz.jp/column"' in t.replace(appmod.SITE_URL, "https://medilenz.jp")
+    assert "/column</loc><lastmod>2027-01-20" in re.sub(r"\s+", "", client.get("/sitemap-static.xml").text)
+    assert 'href="/column"' in foot()
+    more = client.get("/column/2026-12").text.split('class="col-more"')[1]
+    assert "2本目の見本" in more and "/column/sample" in more
 
 
 def test_draft_column_is_hidden(monkeypatch):
@@ -421,10 +443,10 @@ def test_monthly_column(with_drafts):
     assert r.text.count('<a href="/facility/') >= 35      # 名簿に残っている病院にはリンクがある
     for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', r.text, re.S):
         _json.loads(m)
-    newest = next(iter(COLUMNS))
-    for path in ["/", "/changes", "/changes/report/2026-12", "/about"]:
-        assert f'href="/column/{newest}"' in client.get(path).text, path
-    assert f"/column/{newest}</loc>" in client.get("/sitemap-static.xml").text
+    for path in ["/changes", "/changes/report/2026-12"]:   # 新規届出のページの入口は、毎月の記事
+        assert 'href="/column/2026-12"' in client.get(path).text, path
+    assert f'href="/column/{next(iter(COLUMNS))}"' in client.get("/").text   # トップは、いちばん新しい記事
+    assert "/column/2026-12</loc>" in client.get("/sitemap-static.xml").text
     img = re.search(r'property="og:image" content="[^"]*(/static/[^"]+)"', r.text).group(1)
     assert client.get(img).status_code == 200
 

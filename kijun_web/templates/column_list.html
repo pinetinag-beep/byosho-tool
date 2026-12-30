@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}記事の一覧{% endblock %}
+{% block description %}病院の届出の変化を毎月くらべる記事と、厚生労働省の発表を病院のデータとあわせて読む記事の一覧です。{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="/">トップ</a> › 記事の一覧</p>
+<h1>記事の一覧</h1>
+<ul class="col-index" data-ga-sec="column_list">
+  {% for r in rows %}<li>
+    <p class="col-meta"><b>{{ r.label }}</b><time datetime="{{ r.date }}">{{ r.date_label }}</time></p>
+    <h2><a href="/column/{{ r.key }}">{{ r.title }}</a></h2>
+    <p>{{ r.desc }}</p>
+  </li>{% endfor %}
+</ul>
+{% endblock %}

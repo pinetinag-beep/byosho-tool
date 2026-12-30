@@ -224,7 +224,7 @@ GA_PAGE = {
     "404.html": "ページが見つかりません", "compare.html": "比較", "mylist.html": "マイリスト", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "changes_report.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
     "y_kijun.html": "薬局の施設基準", "y_pref.html": "薬局×都道府県", "y_city.html": "薬局×市区町村",
     # 歯科（/shika）も同じ y_*.html を使い、render() で「薬局」を「歯科」に置き換える
-    **{c["template"]: c["series"] for c in colmod.COLUMNS.values()},
+    "column_list.html": "記事の一覧", **{c["template"]: c["series"] for c in colmod.COLUMNS.values()},
 }
 
 
@@ -3261,7 +3261,8 @@ def sitemap_part(part: str):
         lm, lm_max = _lastmods(con)
         if part == "static":
             urls = [(p, None) for p in ["/guide"] + [f"/guide/{k}" for k in GUIDES] + [f"/guide/howto/{k}" for k in HOWTOS] + ["/method", "/about", "/operator", "/contact", "/privacy"]]
-            urls += [(f"/column/{m}", c.get("updated") or c["date"]) for m, c in colmod.visible().items()]
+            cols = [(f"/column/{m}", c.get("updated") or c["date"]) for m, c in colmod.visible().items()]
+            urls += cols + ([("/column", max(d for _, d in cols))] if len(cols) > 1 else [])   # 一覧は2本以上になってから
             urls += [(p, lm_max) for p in ["/", "/kijun", "/specialty", "/changes"]]
             for base, t in (("/changes", "kdiff"), ("/shika/changes", "d_kdiff"), ("/yakkyoku/changes", "y_kdiff")):
                 if not cmod.has_table(con, t):

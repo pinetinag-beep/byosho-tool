@@ -35,8 +35,8 @@ COLUMNS = {   # 新しい順
         "label": "厚労省の発表を読む",
         "template": "column_shokai_tesuryo.html",
         "date": "2026-12-30",
-        "title": "紹介会社の手数料は横並び。違うのは、半年後も働いているかどうか",
-        "desc": "厚生労働省が2026年12月25日に出した、人材紹介の手数料率と離職率の資料を読みます。看護師の手数料率は平均23.4%で、7割の事業所が20%台。一方、半年以内に辞めた人の割合は、事業所によって0%から100%まで違いました。看護師が足りずに止まっている病棟の数も、病床機能報告から数えています。",
+        "title": "紹介会社の手数料は横並び。では、何で選ぶのか",
+        "desc": "厚生労働省が2026年12月25日に出した、人材紹介の資料を読みます。看護師の手数料率は平均23.4%で、7割の事業所が20%台。一方、半年以内に辞めた人の割合は、0%から100%まで違いました。紹介会社の数字の調べ方と、病院の事務長だったころに見ていたことを書いています。",
     },
     "2026-12": {
         "series": "毎月の記事",
@@ -168,10 +168,23 @@ def _ctx_shokai_tesuryo() -> dict:
 CONTEXT = {"2026-12": _ctx_2026_12, "shokai-tesuryo": _ctx_shokai_tesuryo}
 
 
+def _with_label(key: str, c: dict) -> dict:
+    y, m, d = c["date"].split("-")
+    return {**c, "key": key, "date_label": f"{int(y)}年{int(m)}月{int(d)}日"}
+
+
+@router.get("/column", response_class=HTMLResponse)
+def column_list(request: Request):
+    """記事の一覧。記事が1本の間は出さない（入口から直接その記事へ行けるため）。"""
+    rows = [_with_label(k, c) for k, c in visible().items()]
+    if len(rows) < 2:
+        raise HTTPException(404)
+    return _a().render(request, "column_list.html", rows=rows)
+
+
 @router.get("/column/{month}", response_class=HTMLResponse)
 def column(request: Request, month: str):
     c = visible().get(month)
     if not c:
         raise HTTPException(404)
-    y, m, d = c["date"].split("-")
-    return _a().render(request, c["template"], col={**c, "date_label": f"{int(y)}年{int(m)}月{int(d)}日"}, **CONTEXT[month]())
+    return _a().render(request, c["template"], col=_with_label(month, c), **CONTEXT[month]())
