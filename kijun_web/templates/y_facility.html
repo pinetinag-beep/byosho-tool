@@ -91,5 +91,4 @@
 <h2>{{ f.city }}の病院</h2>
 <ul class="chips" data-ga-sec="{{ K.x }}_hosp">{% for h in hosp %}<li><a href="{{ facility_url(h.id) }}">{{ h.name }}{% if h.beds %}<span class="n">{{ h.beds }}床</span>{% endif %}</a></li>{% endfor %}</ul>
 {% endif %}
-{% include "_ad.html" %}
 {% endblock %}

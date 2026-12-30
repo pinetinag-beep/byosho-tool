@@ -55,7 +55,7 @@ if (/(^|\.)medilenz\.jp$/.test(location.hostname) && /^Asia\/Tokyo$/.test(mlTz))
   });
 }
 </script>{% endif %}
-{% if adsense_client %}<meta name="google-adsense-account" content="{{ adsense_client }}">
+{% if adsense_client and ads_ok %}<meta name="google-adsense-account" content="{{ adsense_client }}">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ adsense_client }}" crossorigin="anonymous"></script>{% endif %}
 </head>
 <body class="notranslate">

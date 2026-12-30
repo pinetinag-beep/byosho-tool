@@ -225,6 +225,27 @@ GA_PAGE = {
 }
 
 
+# 広告のコード（AdSense）を入れるページ。値は、そのページの中身を見て入れてよいかを返す関数。
+# Google の決まりで「自動生成されたページや、独自のコンテンツがほとんどないか、まったくないページには、広告コードを設置しない」
+# （https://support.google.com/adsense/answer/81904）ため、MedilenZが文章で説明しているページと、複数の公表データを1つに
+# まとめた病院のページだけにする。ここに無いページ（診療所・歯科・薬局の個別ページ、都道府県や市区町村の一覧、検索結果、
+# 比較、エラー画面など）には入らない。新しいページを足した時も、ここに書くまでは入らない（2026年12月30日）
+_always = lambda c: True
+AD_PAGES = {
+    "index.html": _always,
+    "guide.html": _always, "guide_byosho.html": _always, "guide_dpc.html": _always,
+    "guide_nyuin_kubun.html": _always, "guide_changes.html": _always,
+    "howto_list.html": _always, "howto_columns.html": _always, "howto_facility.html": _always, "howto_changes_area.html": _always,
+    "changes_report.html": _always,
+    "changes.html": lambda c: not c.get("empty") and not c["c"].filtered,       # 絞り込みの結果には入れない
+    "kijun.html": lambda c: bool(c.get("desc") or c.get("req")),                # 説明か要件を書いてある施設基準
+    "kubun.html": lambda c: not c.get("thin"),
+    "facility.html": lambda c: c["f"]["ftype"] == "病院" and bool(c.get("byosho")),   # 病床・職員・診療実績までまとめた病院
+    "y_index.html": _always,
+    "y_kijun.html": lambda c: bool(c.get("desc")),
+}
+
+
 def render(request: Request, template: str, status_code: int = 200, **ctx) -> HTMLResponse:
     with db() as con:
         ctx.setdefault("meta", _meta(con))
@@ -232,6 +253,7 @@ def render(request: Request, template: str, status_code: int = 200, **ctx) -> HT
     if template.startswith("y_") and ctx.get("K") is not None and ctx["K"].x != "y":   # 歯科も同じテンプレート
         ga = ga.replace("薬局", "歯科")
     ctx.setdefault("ga_page", ga)
+    ctx["ads_ok"] = template in AD_PAGES and AD_PAGES[template](ctx)
     return templates.TemplateResponse(request, template, ctx, status_code=status_code)
 
 

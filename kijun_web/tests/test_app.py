@@ -284,6 +284,59 @@ def test_ad_slot_renders_when_configured():
         g["adsense_client"], g["adsense_slot"] = old
 
 
+def test_ad_code_only_on_pages_with_own_content():
+    """広告のコードは、文章で説明しているページと、データをまとめた病院のページだけに入れる（AD_PAGES）。
+
+    Google の「自動生成されたページや、独自のコンテンツがほとんどないページには広告コードを設置しない」に合わせたもの。
+    """
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    one = lambda q: con.execute(q).fetchone()[0]
+    g = appmod.templates.env.globals
+    old = (g["adsense_client"], g["adsense_slot"])
+    g["adsense_client"], g["adsense_slot"] = "ca-pub-0000000000000000", "1234567890"
+    names = [r[0] for r in con.execute("SELECT name FROM kijun ORDER BY n_facilities DESC")]
+    plain = next(n for n in names if not appmod.kijun_describe(n) and n not in appmod.KIJUN_REQ)
+    try:
+        for path in ["/", "/guide", "/guide/dpc", "/guide/howto/list", "/changes", "/changes/report/" + one("SELECT MAX(month) FROM kdiff"),
+                     "/kijun/" + quote(KIJUN), "/kubun/" + quote("一般病棟入院基本料") + "/" + quote("急性期一般入院料１"),
+                     "/facility/" + _first_facility_id("近森病院"), "/shika", "/yakkyoku"]:
+            r = client.get(path)
+            assert r.status_code == 200, path
+            assert "adsbygoogle.js" in r.text and r.text.count('class="ad-slot"') == 1, path
+        clinic = one("SELECT id FROM facilities WHERE ftype = '無床診療所' LIMIT 1")
+        no_byosho = one("SELECT id FROM facilities WHERE ftype = '病院' AND COALESCE(byosho_code, '') = '' LIMIT 1")
+        for path in ["/facility/" + clinic, "/facility/" + no_byosho, "/shika/" + one("SELECT id FROM d_fac LIMIT 1"),
+                     "/yakkyoku/" + one("SELECT id FROM y_fac LIMIT 1"), "/search?pref=39", "/shika/search?pref=39", "/kijun",
+                     "/kijun/" + quote(plain, safe=""), "/kijun/" + quote(KIJUN) + "/" + quote("高知県"), "/pref/" + quote("高知県"),
+                     "/city/" + quote("高知県") + "/" + quote("高知市"), "/area/" + quote("高知県") + "/" + quote("中央"),
+                     "/shika/pref/" + quote("高知県"), "/changes?q=" + quote("地域包括ケア"), "/compare?id=" + clinic, "/mylist",
+                     "/privacy", "/contact", "/no-such-page"]:
+            html = client.get(path).text
+            assert "adsbygoogle" not in html and "ca-pub-" not in html and "ad-slot" not in html, path
+    finally:
+        g["adsense_client"], g["adsense_slot"] = old
+
+
+def test_ad_pages_are_all_indexable():
+    """検索に出さない（noindex）ページに広告のコードを入れない。"""
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    ids = [r[0] for r in con.execute("SELECT id FROM facilities WHERE ftype = '病院' ORDER BY id LIMIT 40 OFFSET 1000")]
+    paths = ["/facility/" + i for i in ids[::4]] + ["/changes", "/changes?pref=39", "/changes?kind=" + quote("新規"), "/shika", "/yakkyoku"]
+    paths += ["/kubun/" + quote(a, safe="") + "/" + quote(b, safe="") for a, b in con.execute(
+        "SELECT k.name, b.name FROM kubuns b JOIN kijun k ON k.id = b.kijun_id ORDER BY b.n_facilities LIMIT 6")]
+    paths += ["/shika/kijun/" + quote(r[0], safe="") for r in con.execute("SELECT name FROM d_kijun ORDER BY n_facilities LIMIT 4")]
+    if not appmod.ADSENSE_CLIENT:
+        pytest.skip("ADSENSE_CLIENT がありません")
+    for path in paths:
+        r = client.get(path)
+        assert r.status_code == 200, path
+        head = r.text.split("</head>")[0]
+        if "adsbygoogle.js" in head:
+            assert 'name="robots" content="noindex' not in head, path
+
+
 def _get(path: str) -> str:
     return client.get(path).text
 

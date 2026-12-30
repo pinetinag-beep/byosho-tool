@@ -35,5 +35,4 @@
   <tbody>{% for c in cities %}<tr><td><a href="{{ city_url(pref.name, c.city) }}">{{ c.city }}</a></td><td class="num">{{ c.n_hosp }}件</td><td class="num">{{ "{:,}".format(c.n) }}件</td></tr>{% endfor %}</tbody>
 </table></div>
 {{ local_kijun(ex, area ~ "医療圏", "&area=" ~ (area|urlencode)) }}
-{% include "_ad.html" %}
 {% endblock %}

@@ -116,6 +116,7 @@ python -m pytest kijun_web/tests -q
   スタートアップスクリプトを入れ忘れた時は、サーバーを作り直すのが早い
 - 公開しているブランチは `/etc/kijun-web.branch`（今は `claude/clever-brown-95s15n`。master にマージしたら書き換える）
 - 広告（AdSense）のIDなどは `/etc/kijun-web.env` に書いて `systemctl restart kijun-web`
+- 広告のコードが入るのは `app.py` の `AD_PAGES` に書いたページだけ（自動で作った一覧・検索結果・エラー画面などには入れない。Googleの決まり）
 - ドメイン: お名前.com で `medilenz.jp`（と `www`）のAレコードをこのIPに向けると、`update.sh` が自動で Let's Encrypt の証明書を取る
 
 ## 本番環境（当初の予定）

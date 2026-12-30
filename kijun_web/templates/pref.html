@@ -32,5 +32,4 @@
   <tbody>{% for h in hospitals %}<tr><td><a href="{{ facility_url(h.id) }}">{{ h.name }}</a></td><td class="num">{{ h.n_kijun }}</td></tr>{% endfor %}</tbody>
 </table>
 </div>
-{% include "_ad.html" %}
 {% endblock %}
