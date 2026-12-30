@@ -224,7 +224,7 @@ GA_PAGE = {
     "404.html": "ページが見つかりません", "compare.html": "比較", "mylist.html": "マイリスト", "gone.html": "名簿から削除された医療機関", "changes.html": "新規届出・取り下げ", "changes_report.html": "新規届出・取り下げ", "y_index.html": "薬局トップ", "y_search.html": "薬局の検索結果", "y_facility.html": "薬局",
     "y_kijun.html": "薬局の施設基準", "y_pref.html": "薬局×都道府県", "y_city.html": "薬局×市区町村",
     # 歯科（/shika）も同じ y_*.html を使い、render() で「薬局」を「歯科」に置き換える
-    **{c["template"]: "毎月の記事" for c in colmod.COLUMNS.values()},
+    **{c["template"]: c["series"] for c in colmod.COLUMNS.values()},
 }
 
 

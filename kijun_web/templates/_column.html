@@ -1,4 +1,4 @@
-{#- 毎月の記事「病院の届出の変化」の共通の枠（題名・日付・書いた人）。本文は column_YYYY_MM.html の article ブロック -#}
+{#- 記事のページの共通の枠（題名・日付・書いた人）。本文は column_*.html の article ブロック -#}
 {% extends "base.html" %}
 {% block title %}{{ col.title }}{% endblock %}
 {% block description %}{{ col.desc }}{% endblock %}
@@ -6,9 +6,9 @@
 <meta property="og:type" content="article">
 <meta property="og:title" content="{{ col.title }}">
 <meta property="og:description" content="{{ col.desc }}">
-<meta property="og:image" content="{{ site_url }}/static/column/header.png">
+{% if col.image %}<meta property="og:image" content="{{ site_url }}{{ col.image }}">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{{ {
+{% endif %}<script type="application/ld+json">{{ {
   "@context": "https://schema.org",
   "@graph": [
     {
@@ -17,7 +17,7 @@
       "description": col.desc,
       "datePublished": col.date,
       "dateModified": col.updated or col.date,
-      "image": site_url ~ "/static/column/header.png",
+      "image": site_url ~ (col.image or "/static/icon-512.png"),
       "mainEntityOfPage": site_url ~ request.url.path,
       "author": {"@type": "Organization", "name": operator_name, "url": site_url ~ "/operator"},
       "publisher": {"@type": "Organization", "name": "MedilenZ", "url": site_url ~ "/"},
@@ -26,18 +26,18 @@
       "@type": "BreadcrumbList",
       "itemListElement": [
         {"@type": "ListItem", "position": 1, "name": "トップ", "item": site_url ~ "/"},
-        {"@type": "ListItem", "position": 2, "name": "新規届出・取り下げ", "item": site_url ~ "/changes"},
-        {"@type": "ListItem", "position": 3, "name": col.title, "item": site_url ~ request.url.path},
+      ] + ([{"@type": "ListItem", "position": 2, "name": col.parent[0], "item": site_url ~ col.parent[1]}] if col.parent else []) + [
+        {"@type": "ListItem", "position": 3 if col.parent else 2, "name": col.title, "item": site_url ~ request.url.path},
       ],
     },
   ],
 }|tojson }}</script>
 {% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/">トップ</a> › <a href="/changes">新規届出・取り下げ</a> › 毎月の記事</p>
+<p class="crumbs"><a href="/">トップ</a> ›{% if col.parent %} <a href="{{ col.parent[1] }}">{{ col.parent[0] }}</a> ›{% endif %} {{ col.series }}</p>
 <article class="col">
-  <p class="col-meta"><b>病院の届出の変化　第{{ col.no }}回のつづき</b><time datetime="{{ col.date }}">{{ col.date_label }}</time></p>
-  <h1>{{ col.title }}</h1>
+  <p class="col-meta"><b>{{ col.label }}</b><time datetime="{{ col.date }}">{{ col.date_label }}</time></p>
+  <h1>{% for t in col.title.split("。") %}<span>{{ t }}{% if not loop.last %}。{% endif %}</span>{% endfor %}</h1>
   {% block article %}{% endblock %}
   <div class="callout col-author">
     <b>書いた人</b>

@@ -328,6 +328,41 @@ def test_ad_code_only_on_pages_with_own_content(with_drafts):
         g["adsense_client"], g["adsense_slot"] = old
 
 
+def test_published_columns_have_no_placeholder():
+    """書き足す場所の印（col-todo）が残っている記事は、下書きのまま。"""
+    from pathlib import Path
+    from kijun_web import columns as cm
+    for m, c in cm.COLUMNS.items():
+        src = (Path(cm.__file__).parent / "templates" / c["template"]).read_text(encoding="utf-8")
+        assert c.get("draft") or "col-todo" not in src, m
+
+
+def test_weekly_column_shokai_tesuryo(with_drafts):
+    """「厚労省の発表を読む」：図の点と本文の数字が合い、新規届出のページの入口は毎月の記事のまま。"""
+    from kijun_web.columns import COLUMNS, _ctx_shokai_tesuryo
+    r = client.get("/column/shokai-tesuryo")
+    assert r.status_code == 200
+    dots = _ctx_shokai_tesuryo()["dots"]
+    n = len(dots)
+    # 読み取った点の平均は、資料に印刷された平均（離職率13.0%・手数料率22.4%、279か所）とほぼ同じ
+    assert n == 278 and r.text.count("<i style=") == n
+    assert abs(sum(x for x, _ in dots) / n - 13.0) < 0.2 and abs(sum(y for _, y in dots) / n - 22.4) < 0.4
+    assert 0.73 < sum(19.95 <= y <= 25.05 for _, y in dots) / n < 0.78   # 「4つに3つ」
+    assert min(x for x, _ in dots) == 0 and max(x for x, _ in dots) == 100
+    body = re.sub(r"<[^>]+>", "", r.text)
+    for t in ("23.4%", "12.9%", "22.6%", "4.8%", "73.5%", "60.1%", "8.0%", "およそ117万円", "278か所"):
+        assert t in body, t
+    assert round(500 * 0.234) == 117
+    for t in ("看護職員夜間配置加算", "急性期看護補助体制加算"):
+        assert client.get(re.search(rf'href="([^"]+)">{t}</a>', r.text).group(1)).status_code == 200
+    assert "newpage_68032.html" in r.text and "国が作成したものではありません" in body
+    title = COLUMNS["shokai-tesuryo"]["title"]
+    assert title in re.search(r"<title>([^<]*)", r.text).group(1) and title in re.sub(r"\s+", "", body)
+    assert "/column/shokai-tesuryo" in client.get("/").text   # いちばん新しい記事
+    entry = re.search(r'class="col-entry".*?</p>', client.get("/changes").text, re.S).group(0)
+    assert "/column/2026-12" in entry and "毎月の記事" in entry
+
+
 def test_draft_column_is_hidden(monkeypatch):
     """下書きの記事は、ページも入口もサイトマップも出さない。公開した記事は出る。"""
     from kijun_web import columns as cm
