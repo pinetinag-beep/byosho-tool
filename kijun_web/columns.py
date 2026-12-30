@@ -30,7 +30,6 @@ def _a():
 
 COLUMNS = {   # 新しい順
     "shokai-tesuryo": {
-        "draft": True,
         "series": "厚労省の発表を読む",
         "label": "厚労省の発表を読む",
         "template": "column_shokai_tesuryo.html",

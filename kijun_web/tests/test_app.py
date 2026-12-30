@@ -395,7 +395,10 @@ def test_draft_column_is_hidden(monkeypatch):
     monkeypatch.setitem(appmod.templates.env.globals, "columns", cm.visible())
     assert client.get(f"/column/{m}").status_code == 404 and client.get("/column/2026-12").status_code == 200
     assert all(f"/column/{m}" not in t and "下書きの見本" not in t for t in pages())
-    assert all("/column/2026-12" in t for t in pages())
+    # 公開した記事：トップはいちばん新しいもの、新規届出のページは毎月の記事、サイトマップは全部
+    top, changes, sitemap = pages()
+    assert f'href="/column/{next(iter(cm.visible()))}"' in top and 'href="/column/2026-12"' in changes
+    assert cm.visible() and all(f"/column/{k}</loc>" in sitemap for k in cm.visible())
     monkeypatch.setattr(cm, "SHOW_DRAFTS", True)   # COLUMN_DRAFTS=1 と同じ
     monkeypatch.setitem(appmod.templates.env.globals, "columns", cm.visible())
     assert client.get(f"/column/{m}").status_code == 200 and "下書きの見本" in client.get("/").text
