@@ -87,3 +87,6 @@ shisetsu_raw_shika/*.xlsx
 
 # 医療情報ネットのオープンデータ（生CSV。build_navi.py が navi_cache.parquet にまとめる）
 navi_*/
+
+# 厚労省の会議の資料（fetch_mhlw_shiryo.py が取り直す。一覧は mhlw_shiryo.csv）
+mhlw_shiryo_raw/
