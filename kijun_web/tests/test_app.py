@@ -364,18 +364,18 @@ def test_weekly_column_shokai_tesuryo(with_drafts):
 
 
 def test_weekly_column_byoin_tatekae(with_drafts):
-    """建て替えの補助の記事：図の割合・棟の数と、本文の数字が合う。"""
-    from kijun_web.columns import TATEKAE_ADDED, TATEKAE_SIZES
+    """建て替えの補助の記事：図の割合と、本文の数字が合う。"""
+    from kijun_web.columns import TATEKAE_SIZES
     r = client.get("/column/byoin-tatekae")
     assert r.status_code == 200
     body = re.sub(r"<[^>]+>", "", r.text)
-    assert sum(n for _, n, _ in TATEKAE_SIZES) == 4252 and sum(k for *_, k in TATEKAE_SIZES) == 1082 and "4,252病院" in body
-    assert round(1082 / 4252 * 100) == 25 and [round(k / n * 100) for _, n, k in TATEKAE_SIZES] == [12, 22, 33, 41, 50]
-    assert sum(n for _, n, _ in TATEKAE_ADDED) + 7 + 54 == 1316 and "7棟と、2023年以降の54棟" in body
-    for t in ("350万人", "964万人", "建物や動線の話は、出てこない", "zaiseia20261120"):
+    n, k = (sum(x[i] for x in TATEKAE_SIZES) for i in (1, 2))
+    assert (n, k) == (4252, 983) and "4,252病院" in body and round(k / n * 100) == 23 and "全体では23%" in body
+    assert [round(k / n * 100) for _, n, k in TATEKAE_SIZES] == [10, 20, 30, 38, 46]
+    for t in ("370億円", "350万人", "964万人", "454", "持分のある医療法人", "zaiseia20261120", "001548611"):
         assert t in r.text, t
-    assert 964 - 350 > 600 and 0.15 < 1 - 83 / 100 < 0.2
-    assert 46.5 * 0.1 < 46.5 - 33.4 and 0.35 < 46.5 / 33.4 - 1 < 0.4   # 「4割近く」「値上がり分にも届きません」
+    assert not re.search("済生会|三田", r.text)   # 例に出した病院の名前は書かない
+    assert 46.5 * 0.1 < 46.5 - 33.4   # 「1割の補助では、この値上がり分に届きません」
     assert "国が作成したものではありません" in body
 
 
