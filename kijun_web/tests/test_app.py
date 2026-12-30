@@ -35,6 +35,16 @@ def test_pages_ok(path):
     assert "出典：地方厚生局・厚生労働省" in r.text  # PDL1.0の出典表示が全ページに出ていること
 
 
+def test_templates_are_not_reread_while_running(monkeypatch):
+    """動いている間はひな形のファイルを読まない（サーバーの更新中に、古いプログラムが新しいひな形を読んで500にならないように）。"""
+    def boom(*a, **k):
+        raise AssertionError("ひな形のファイルを読みに行った")
+    monkeypatch.setattr(appmod.templates.env.loader, "get_source", boom)
+    for path in ["/", "/guide", "/guide/dpc", "/changes", "/kijun", "/shika", "/yakkyoku", "/about", "/method", "/specialty",
+                 "/search?pref=39", "/facility/" + _first_facility_id("近森病院"), "/mylist"]:
+        assert client.get(path).status_code == 200, path
+
+
 def test_not_found():
     assert client.get("/kijun/" + quote("存在しない施設基準")).status_code == 404
     assert client.get("/facility/000000000").status_code == 404

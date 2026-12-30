@@ -3323,3 +3323,12 @@ def sitemap_part(part: str):
 @app.exception_handler(404)
 def not_found(request: Request, exc):
     return render(request, "404.html", status_code=404)
+
+
+# ページのひな形は起動時に全部読み込み、動いている間は読み直さない（手元で直した時は再起動する）。
+# サーバーの更新（deploy/update.sh）は、ファイルを新しくする → データを作り直す（数分） → 再起動、の順に進む。その間に古いプログラムが
+# 新しいひな形を読むと、知らない変数でエラーになる（2026年12月30日、トップと新規届出のページが数分間500になった）
+templates.env.auto_reload = False
+for _name in templates.env.list_templates(extensions=["html"]):
+    templates.env.get_template(_name)
+from . import facility_pdf as _pdf, kubun_req as _kreq  # noqa: E402,F401  使う時に読むプログラムも、同じ理由で先に読んでおく
