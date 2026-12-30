@@ -1165,33 +1165,29 @@ ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
 .col-meta b { color: var(--brand-dark); }
 .col-fig { margin: 22px 0 26px; padding: 18px 20px 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .col-fig figcaption { font-weight: 700; line-height: 1.5; }
-.col-fig figcaption small, .col-bar small { display: block; font-weight: 400; font-size: 0.8rem; color: var(--ink-muted); line-height: 1.4; }
-.col-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; list-style: none; margin: 10px 0 14px; padding: 0; font-size: 0.82rem; }
-.col-legend i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin-right: 6px; vertical-align: -2px; }
-.col-legend .s1, .col-bar .s1 { background: var(--brand-dark); }
-.col-legend .s2, .col-bar .s2 { background: var(--brand-light); }
-.col-legend .s0, .col-bar .s0 { background: var(--surface); box-shadow: inset 0 0 0 1px var(--field-line); }
-.col-bar { display: grid; grid-template-columns: 12.5em 1fr 4.2em; gap: 4px 12px; align-items: center; padding: 8px 0; color: var(--ink); text-decoration: none; border-radius: 8px; }
-.col-bar:hover .lab { text-decoration: underline; }
-.col-bar .lab { font-weight: 700; line-height: 1.4; }
-.col-bar .bar { display: flex; gap: 2px; height: 38px; }
-.col-bar .bar span { display: flex; align-items: center; justify-content: flex-start; padding-left: 9px; box-sizing: border-box; border-radius: 4px; font-weight: 700; min-width: 22px; }
-.col-bar .bar .s1 { color: var(--card); }
-.col-bar .tot { font-size: 1.25rem; font-weight: 700; white-space: nowrap; }
-.col-bar .tot small { display: inline; margin-left: 2px; }
+.col-fig figcaption small { display: block; font-weight: 400; font-size: 0.8rem; color: var(--ink-muted); line-height: 1.4; }
+/* 切り替えた月ごとの病院数（6本の縦棒と、期限の点線） */
+.col-time { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); height: 200px; margin: 16px 0 4px; }
+.col-time .c { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.col-time .c b { font-size: 0.95rem; line-height: 1.6; color: var(--ink-muted); }
+.col-time .c i { width: min(46px, 62%); height: calc(var(--h) * 130px); background: var(--brand-light); border-radius: 4px 4px 0 0; }
+.col-time .c em { width: 100%; padding-top: 5px; border-top: 1px solid var(--field-line); text-align: center; font-style: normal; font-size: 0.85rem; color: var(--ink-muted); }
+.col-time .c.on b { font-size: 1.4rem; line-height: 1.4; color: var(--ink); }
+.col-time .c.on i { background: var(--brand-dark); }
+.col-time .c.on em { color: var(--ink); font-weight: 700; }
+.col-time .cut { position: absolute; top: 0; bottom: 0; right: 33.333%; padding-right: 9px; border-right: 2px dashed var(--ink-muted); text-align: right; font-size: 0.82rem; line-height: 1.5; }
 .col-list { table-layout: fixed; }
 .col-list th:nth-child(1) { width: 34%; }
 .col-list th:nth-child(2) { width: 25%; }
 .col-list td { vertical-align: top; }
 .col-list td small { display: block; color: var(--ink-muted); font-size: 0.78rem; line-height: 1.5; }
+.col-list td b { color: var(--brand-dark); }
 .col-author { margin-top: 32px; }
 .col-author p { margin: 4px 0 0; }
 .col-entry { margin: 10px 0 16px; font-size: 0.9rem; line-height: 1.6; }
 .col-entry span { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-dark); font-size: 0.76rem; font-weight: 700; }
 @media (max-width: 640px) {
   .col-fig { padding: 14px 14px 8px; }
-  .col-bar { grid-template-columns: 1fr auto; }
-  .col-bar .bar { grid-column: 1 / -1; grid-row: 2; height: 34px; }
   /* 一覧は1病院ずつ「病院／前／今」を縦に並べる（3列のままだと細くて縦に伸びるため） */
   .col-list, .col-list tbody, .col-list tr, .col-list td { display: block; width: auto; }
   .col-list thead { display: none; }

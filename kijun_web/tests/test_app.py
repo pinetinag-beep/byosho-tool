@@ -348,17 +348,34 @@ def with_drafts(monkeypatch):
 
 
 def test_monthly_column(with_drafts):
-    """毎月の記事：本文の数字（18・12・8病院、17病院が急性期一般）と、図・一覧の数字が一致し、入口とサイトマップから辿れる。"""
+    """毎月の記事：本文の数字と一覧の数字が一致し、入口とサイトマップから辿れる。"""
     import json as _json
+    import sqlite3
     from kijun_web.columns import COLUMNS, ROWS_2026_12, _ctx_2026_12
     assert client.get("/column/2020-01").status_code == 404
     r = client.get("/column/2026-12")
     assert r.status_code == 200 and "noindex" not in r.text.split("</head>")[0]
-    assert [len(ROWS_2026_12[k]) for k in (1, 2, 3)] == [18, 12, 8]
-    assert [[s["n"] for s in g["seg"]] for g in _ctx_2026_12()["groups"]] == [[17, 1, 0], [5, 5, 2], [0, 8, 0]]
+    body = re.sub(r"<[^>]+>", "", r.text)
     rows = [x for g in ROWS_2026_12.values() for x in g]
-    assert len({x[0] for x in rows}) == 38 and sum(x[4] >= 200 for x in rows) == 2
-    assert all(x[7].startswith("地域包括医療病棟１") for x in ROWS_2026_12[1])
+    assert [len(ROWS_2026_12[k]) for k in (1, 2, 3)] == [18, 12, 8] and len({x[0] for x in rows}) == 38
+    con = sqlite3.connect(appmod.DB_PATH)   # 38病院は、名簿の比較で一般病棟入院基本料が消えた病院
+    gone = {x for (x,) in con.execute("""SELECT facility_id FROM kdiff WHERE kijun_name = '一般病棟入院基本料' AND kind = '取り下げ'
+                                         AND ftype = '病院' AND month BETWEEN '2026-10' AND '2026-12'""")}
+    assert {x[0] for x in rows} <= gone and len(gone) == 47
+    # 切り替えた月、包括期充実体制加算（地域包括医療病棟の9病院のうち8病院は同じ日から）、先に一部の病棟で始めていた5病院
+    ctx = _ctx_2026_12()
+    g1 = ctx["groups"][0]["rows"]
+    assert {t["m"]: t["n"] for t in ctx["timing"]} == {6: 1, 7: 0, 8: 1, 9: 0, 10: 13, 11: 3}
+    assert all(x["now"][0]["name"] == "地域包括医療病棟１" for x in g1)
+    plus = [x for g in ctx["groups"] for x in g["rows"] if x["plus"]]
+    assert (len(plus), sum(bool(x["plus"]) for x in g1), sum(x["plus"] == x["now"][0]["date"] for x in g1)) == (10, 9, 8)
+    early = {x["name"]: re.search(r"(\d+年\d+月)から", x["note"]).group(1) for x in g1 if x["note"].startswith("地域包括医療病棟も")}
+    assert len(early) == 5 and all(f"{n}が{d}" in body for n, d in early.items()), early
+    assert sum(x[5].startswith("地域一般") for x in rows) == 14
+    assert sum(bool(re.fullmatch(r"急性期一般入院料[１-５]", x[5])) for x in rows) == 21
+    for t in ("18病院のうち13病院", "38病院のうち10病院", "9つ。そのうち8つ", "18病院のうち5病院", "急性期一般入院料1〜5だった21病院", "地域一般だった14病院"):
+        assert t in body, t
+    assert client.get(ctx["both_url"]).status_code == 200 and 'class="count"' in client.get(ctx["both_url"]).text
     assert r.text.count('<a href="/facility/') >= 35      # 名簿に残っている病院にはリンクがある
     for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', r.text, re.S):
         _json.loads(m)

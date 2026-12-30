@@ -36,7 +36,7 @@
 {% block content %}
 <p class="crumbs"><a href="/">トップ</a> › <a href="/changes">新規届出・取り下げ</a> › 毎月の記事</p>
 <article class="col">
-  <p class="col-meta"><b>病院の届出の変化　第{{ col.no }}回</b><time datetime="{{ col.date }}">{{ col.date_label }}</time></p>
+  <p class="col-meta"><b>病院の届出の変化　第{{ col.no }}回のつづき</b><time datetime="{{ col.date }}">{{ col.date_label }}</time></p>
   <h1>{{ col.title }}</h1>
   {% block article %}{% endblock %}
   <div class="callout col-author">
