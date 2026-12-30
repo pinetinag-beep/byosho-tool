@@ -1156,7 +1156,7 @@ ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
 .col { max-width: 45em; margin: 0 auto; }
 .col > p, .col > ul:not(.note) { line-height: 1.95; }
 .col > p { margin: 0 0 1.15em; }
-.col > h2 { margin: 2.4em 0 .9em; font-size: 1.22rem; }
+.col > h2 { margin: 2.4em 0 .9em; font-size: 1.22rem; word-break: auto-phrase; }
 .col h1 { margin: 6px 0 22px; word-break: auto-phrase; text-wrap: balance; }
 .col h1 span { display: inline-block; }   /* 文の切れ目（。）で折る */
 .col ul.note { padding-left: 1.3em; }
