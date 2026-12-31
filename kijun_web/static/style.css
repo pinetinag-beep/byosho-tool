@@ -1130,9 +1130,7 @@ table.mix-trend td.miss { color: var(--ink-muted); }
 .leaflet-popup-content .mp-name { font-weight: 700; color: var(--brand); }
 .leaflet-popup-content .mp-sub { color: var(--ink-muted); font-size: 0.8rem; }
 .leaflet-popup-content .mp-vals { margin-top: 4px; }
-.leaflet-popup-content .mp-route { display: inline-block; margin-top: 6px; font-size: 0.8rem; }
 @media (max-width: 640px) { .map-box { height: 65vh; } }
-.leaflet-popup-content .mp-route { color: var(--brand); }
 
 /* マイリスト（☆） */
 .star-wrap { margin: 10px 0 4px; }

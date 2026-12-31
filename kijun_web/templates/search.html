@@ -177,8 +177,7 @@
       var hosp = it.type === "病院";
       var m = L.circleMarker([it.lat, it.lng], { radius: hosp ? 7 : 5, color: cRing, weight: 2, fillColor: hosp ? cHosp : cCli, fillOpacity: 0.9 });
       m.bindPopup('<a class="mp-name" href="' + it.url + '">' + esc(it.name) + '</a><div class="mp-sub">' + esc(it.type) + "　" + esc(it.addr) + "</div>"
-        + (it.vals.length ? '<div class="mp-vals">' + it.vals.map(esc).join("<br>") + "</div>" : "")
-        + '<a class="mp-route" href="https://www.google.com/maps/search/?api=1&query=' + it.lat + "," + it.lng + '" target="_blank" rel="noopener nofollow">Googleマップで開く</a>');
+        + (it.vals.length ? '<div class="mp-vals">' + it.vals.map(esc).join("<br>") + "</div>" : ""));
       m.on("popupopen", function () { if (window.gtag) gtag("event", "map_marker", { content_group: "検索結果" }); });
       m.addTo(map); pts.push([it.lat, it.lng]);
     });
