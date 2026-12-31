@@ -1216,6 +1216,8 @@ ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
 .col-box a:hover { border-color: var(--brand); }
 .col-box small { display: block; font-size: 0.78rem; font-weight: 700; color: var(--brand-dark); }
 .col-box b { word-break: auto-phrase; }
+.col-line { margin: 10px 0 18px; font-size: 0.9rem; line-height: 1.6; }
+.col-line small { margin-right: 8px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; font-size: 0.75rem; color: var(--ink-muted); }
 .col-more { margin: 26px 0 8px; }
 .col-more ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .col-more li { padding: 10px 0; border-top: 1px solid var(--line); line-height: 1.6; }

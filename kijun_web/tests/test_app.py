@@ -406,6 +406,23 @@ def test_column_list(monkeypatch):
     assert "2本目の見本" in more and "/column/sample" in more
 
 
+def test_column_lines():
+    """記事への1行の案内：建て替えの記事は、1987年以前に建った病棟がある病院にだけ出す。"""
+    import sqlite3
+    con = sqlite3.connect(appmod.DB_PATH)
+    q = ("SELECT f.id FROM facilities f JOIN byosho_wdetail w ON w.code = f.byosho_code AND w.year = (SELECT MAX(year) FROM byosho_wdetail)"
+         " WHERE w.built <> '' GROUP BY f.id HAVING MIN(CAST(w.built AS INT)) %s ORDER BY f.id LIMIT 1")
+    old, new = (con.execute(q % c).fetchone()[0] for c in ("BETWEEN 1 AND 1987", "> 1987"))
+    a, b = client.get(f"/facility/{old}").text, client.get(f"/facility/{new}").text
+    assert 'data-ga-sec="column_ward"' in a and 'data-ga-sec="column_ward"' not in b
+    for t in (a, b):
+        assert t.count('data-ga-sec="column_staff"') == 1 and "/column/shokai-tesuryo" in t
+    area = client.get("/area/高知県/中央").text
+    assert area.index('data-ga-sec="area_hospitals"') < area.index('data-ga-sec="column_area"') < area.index("<h2>市区町村ごとの医療機関")
+    clinic = con.execute("SELECT id FROM facilities WHERE ftype = '無床診療所' LIMIT 1").fetchone()[0]
+    assert "col-line" not in client.get(f"/facility/{clinic}").text
+
+
 def test_column_box_places():
     """記事の欄は、検索や絞り込みの前に置かない。施設基準のページには、その届出を扱った記事だけを出す。"""
     from kijun_web import columns as cm

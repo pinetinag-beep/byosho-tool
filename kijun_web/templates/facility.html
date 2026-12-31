@@ -347,6 +347,7 @@
   {% if b.nurses is not none %}<li><span>看護師</span><b>{{ "{:,}".format(b.nurses) }}人</b>{% if b.nurses_p %}<small>ほかに非常勤 {{ b.nurses_p }}人（常勤換算）</small>{% endif %}</li>{% endif %}
   {% for lab, n in b.staff %}<li><span>{{ lab }}</span><b>{{ "{:,}".format(n) }}人</b></li>{% endfor %}
 </ul>
+{% with line_place = "staff" %}{% include "_column_line.html" %}{% endwith %}
 
 {% if b.wd %}{% set wd = b.wd %}
 <h2>病棟の職員<small class="h-sub">常勤換算・{{ wd.year }}年7月1日時点</small></h2>
@@ -371,6 +372,8 @@
     </tr>{% endfor %}</tbody>
   </table></div>
   <p class="muted small"><span data-wn="n">人数は常勤の人数＋非常勤の常勤換算。</span><span data-wn="p" hidden>許可病床100床あたりの人数（人数÷許可病床×100）。</span><span data-wn="z" hidden>同じ入院料の全国の病棟と比べた100床あたりの人数の位置で、50が真ん中（報告された人数の比較で、医療の質の評価ではありません）。「—」は比べる病棟が少ないなどで出していないもの。</span><a href="{{ WARD_SCORE_URL }}">計算方法</a>　1日平均の入院患者数＝在棟患者延べ数÷365（{{ wd.period }}）。</p>
+  {% set ns = namespace(old=false) %}{% for w in wd.wards %}{% if 0 < w.built|int(0) <= 1987 %}{% set ns.old = true %}{% endif %}{% endfor %}
+  {% if ns.old %}{% with line_place = "ward" %}{% include "_column_line.html" %}{% endwith %}{% endif %}
 </details>
 {% endif %}
 {% elif b.wards %}

@@ -1,0 +1,4 @@
+{#- 記事への1行の案内。line_place＝置き場所の名前（columns.COLUMNS の "lines" に文を書いた記事だけが出る）。
+     関係するデータの表のすぐ下に置く。文は中立の言葉にして、その病院への評価に読めないようにする -#}
+{% for m, c in columns.items() if line_place in c.get("lines", {}) %}<p class="col-line" data-ga-sec="column_{{ line_place }}"><small>記事</small><a href="/column/{{ m }}">{{ c.lines[line_place] }} ›</a></p>
+{% endfor %}
