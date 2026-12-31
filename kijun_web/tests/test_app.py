@@ -375,7 +375,12 @@ def test_weekly_column_byoin_tatekae(with_drafts):
     for t in ("370億円", "350万人", "964万人", "454", "持分のある医療法人", "zaiseia20261120", "001548611"):
         assert t in r.text, t
     assert not re.search("済生会|三田", r.text)   # 例に出した病院の名前は書かない
-    assert 46.5 * 0.1 < 46.5 - 33.4   # 「1割の補助では、この値上がり分に届きません」
+    # 建設費（福祉医療機構）：1割と、5年の値上がりの比べ方
+    assert "約295万円" in body and "約760万円" in body and round(2944.7 - 2184.4, -1) == 760 and round(294.5 / 760, 1) == 0.4
+    # 利息：1億円を30年、毎月同じ額で返す時（0.7%と3.8%）
+    for rate, s in ((0.7, "約1,090万円"), (3.8, "約6,770万円")):
+        m = rate / 1200
+        assert round((1e4 * m / (1 - (1 + m) ** -360)) * 360 - 1e4, -1) == int(re.sub(r"\D", "", s)) and s in body
     assert "国が作成したものではありません" in body
 
 
