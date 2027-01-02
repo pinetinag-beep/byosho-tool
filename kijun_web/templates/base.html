@@ -254,9 +254,9 @@ document.querySelectorAll("[data-star]").forEach(function (b) {
   document.addEventListener("click", (e) => {
     if (e.target.closest && e.target.closest('a[href*=".csv"]')) setTimeout(() => showPop("csv"), 800);
   });
-  // ① 2ページ目以降（埋め込みのあるページを除く）
+  // ① 2ページ目以降（埋め込みのあるページと、下で「役に立ったか」を聞く記事のページを除く）
   if (force) showPop("popup");
-  else if (!done && !inline && pv >= 2) setTimeout(() => showPop("popup"), DELAY);
+  else if (!done && !inline && !document.getElementById("vote") && pv >= 2) setTimeout(() => showPop("popup"), DELAY);
 })();
 </script>
 <script>

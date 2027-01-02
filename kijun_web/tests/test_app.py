@@ -328,6 +328,17 @@ def test_ad_code_only_on_pages_with_own_content(with_drafts):
         g["adsense_client"], g["adsense_slot"] = old
 
 
+def test_column_asks_if_helpful():
+    """記事の下で「役に立ったか」を聞く。記事でないページには出さない。"""
+    from kijun_web import columns as cm
+    for m in cm.visible():
+        html = client.get(f"/column/{m}").text
+        assert html.count('id="vote"') == 1 and f'data-key="{m}"' in html, m
+        assert html.index('id="vote"') < html.index("col-author"), m
+    for path in ["/", "/column", "/changes"]:
+        assert 'id="vote"' not in client.get(path).text, path
+
+
 def test_published_columns_have_no_placeholder():
     """書き足す場所の印（col-todo）が残っている記事は、下書きのまま。"""
     from pathlib import Path

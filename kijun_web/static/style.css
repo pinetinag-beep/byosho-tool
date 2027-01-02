@@ -1215,6 +1215,15 @@ ul.pdf-link { list-style: none; padding: 0; line-height: 1.9; }
 .col-list td small { display: block; color: var(--ink-muted); font-size: 0.78rem; line-height: 1.5; }
 .col-list td b { color: var(--brand-dark); }
 .col-author { margin-top: 32px; }
+.vote { margin: 32px 0 0; padding: 16px 18px; background: var(--brand-soft); border: 1px solid var(--brand-line); border-radius: var(--radius); }
+.vote .vote-q { margin: 0 0 12px; font-weight: 700; line-height: 1.6; }
+.vote .vote-q:has(+ [hidden]) { margin-bottom: 0; }
+.vote-q small { display: block; font-size: 0.8rem; font-weight: 400; color: var(--ink-muted); }
+.vote-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.vote-opts[hidden] { display: none; }
+.vote-opts button { min-height: 44px; padding: 8px 18px; font: inherit; font-size: 0.92rem; color: var(--ink); background: var(--card); border: 1px solid var(--field-line); border-radius: 8px; cursor: pointer; }
+.vote-opts button:hover { border-color: var(--brand); color: var(--brand-dark); }
+.vote .vote-more { margin: 12px 0 0; font-size: 0.85rem; line-height: 1.6; }
 .db-head .tour-entry { margin-bottom: 18px; }
 /* 記事の欄（トップ・新規届出・施設基準のページ） */
 .col-box { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }

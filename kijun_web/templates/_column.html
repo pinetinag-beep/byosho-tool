@@ -39,6 +39,7 @@
   <p class="col-meta"><b>{{ col.label }}</b><time datetime="{{ col.date }}">{{ col.date_label }}</time></p>
   <h1>{% for t in col.title.split("。") %}<span>{{ t }}{% if not loop.last %}。{% endif %}</span>{% endfor %}</h1>
   {% block article %}{% endblock %}
+  {% include "_column_vote.html" %}
   <div class="callout col-author">
     <b>書いた人</b>
     <p>{{ operator_name }}。病院の事務長を5年、医療系のコンサルタントを10年やってきました。<a href="/operator">運営者情報</a></p>
