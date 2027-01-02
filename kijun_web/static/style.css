@@ -595,7 +595,7 @@ a.kind-tab:hover { border-color: var(--brand); color: var(--brand); }
 .survey-opts { display: grid; gap: 6px; }
 .survey-opts button { font: inherit; font-size: 0.84rem; text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); cursor: pointer; line-height: 1.45; }
 .survey-opts button:hover { border-color: var(--brand); background: var(--brand-soft); }
-.survey-thx { margin: 4px 0; color: var(--brand-dark); font-weight: 700; }
+.survey-thx { margin: 4px 22px 10px 0; color: var(--brand-dark); font-weight: 700; }
 @media (max-width: 640px) { .survey { right: 8px; left: 8px; width: auto; max-width: none; bottom: 8px; } .survey.up { bottom: 84px; } }
 
 /* 診療科・診療時間（医療情報ネット） */
