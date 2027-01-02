@@ -17,7 +17,7 @@ import re
 import sqlite3
 import unicodedata
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -1093,6 +1093,72 @@ def _item_labels(con, items: list[int], kubuns: list[int]) -> list[dict]:
     return out
 
 
+# 名前の末尾の区分（「１」「（Ⅰ）」など）。これだけが違う届出を、区分違いの同じ届出とみなす
+_FAMILY_TAIL = re.compile(r"(?:[０-９0-9]+|[（(](?:[ⅠⅡⅢⅣⅤⅥ]+|[ＩＶ]+)[）)])$")
+_FAMILIES: dict[str, list[dict]] = {}
+FAMILY_MAX = 6          # これより多いもの（ベースアップ評価料など）は出さない
+QUICK_ADD = ("beds", "doc", "amb", "sga")   # 検索結果で1回押すだけで足せる列（H_ADD のキー）
+
+
+def _quick_widen(con, c: Cond) -> list[dict]:
+    """選んだ届出の区分違い（感染対策向上加算２ を選んだ時の １・３）も含めて探し直すリンク（{label, title, url}）。"""
+    if not _FAMILIES:
+        fam: dict[str, list[dict]] = {}
+        for r in con.execute("""SELECT i.id, i.symbol, kj.name FROM items i JOIN kijun kj ON kj.id = i.kijun_id
+                                WHERE i.n_facilities > 0 ORDER BY kj.name"""):
+            base = _FAMILY_TAIL.sub("", r["name"])
+            if base != r["name"]:
+                fam.setdefault(base, []).append({"id": r["id"], "head": r["symbol"] or r["name"], "title": r["name"]})
+        _FAMILIES.update({b: v for b, v in fam.items() if 2 <= len(v) <= FAMILY_MAX})
+    by_id = {m["id"]: v for v in _FAMILIES.values() for m in v}
+    out, groups = [], c._groups()
+    for n, g in enumerate(groups):
+        fam = by_id.get(g[0])
+        if not fam or not set(g) <= {m["id"] for m in fam}:
+            continue
+        rest = [m for m in fam if m["id"] not in c.items and m["id"] not in c.ex_items]
+        if not rest:
+            continue
+        ids = [m["id"] for m in fam if m["id"] in g or m in rest]
+        new = groups[:n] + [ids] + groups[n + 1:]
+        w = replace(c, groups=new, items=list(dict.fromkeys(i for x in new for i in x)),
+                    sh_items=[i for i in c.sh_items if i not in ids],
+                    mode="or" if len(new) == 1 and not c.kubuns else c.mode)
+        out.append({"label": "・".join(m["head"] for m in rest), "title": "・".join(m["title"] for m in rest),
+                    "url": "/search?" + w.query()})
+    return out[:3]
+
+
+def _relax(con, c: Cond) -> list[dict]:
+    """0件だった時に、条件を1つだけゆるめると何件になるか（{label, n, url}。0件のままのものは出さない）。
+    例：抗菌薬適正使用体制加算は診療所の届出なので、「病院」を選んでいると0件になる。"""
+    tries = []
+    if c.ftypes:
+        tries.append((f"「{'・'.join(c.ftypes)}」だけに絞らない", replace(c, ftypes=[])))
+    if c.n_selected > 1 and c.mode != "or":
+        tries.append(("選んだ届出の、どれか1つでも届け出ている", replace(c, mode="or")))
+    if c.areas or c.cities:
+        tries.append(("県全体で探す", replace(c, areas=[], cities=[])))
+    elif c.prefs:
+        tries.append(("全国で探す", replace(c, prefs=[], pref="")))
+    out = []
+    for label, w in tries:
+        where, params, _, _ = _search_sql(con, w)
+        n = con.execute(f"SELECT COUNT(*) FROM facilities f WHERE {where}", params).fetchone()[0]
+        if n:
+            out.append({"label": label, "n": n, "url": "/search?" + w.query()})
+    return out
+
+
+def _quick_cols(c: Cond, hosp_cols: list[dict]) -> list[dict]:
+    """まだ表に出ていない、よく使う列（病院のデータ）を足すリンク（{label, url}）。診療所だけの検索では出さない。"""
+    if c.ftypes and "病院" not in c.ftypes:
+        return []
+    have = {h["col"] for h in hosp_cols}
+    return [{"label": label, "url": "/search?" + replace(c, adds=c.adds + [k]).query()}
+            for _, k, col, label, _ in H_ADD if k in QUICK_ADD and col not in have]
+
+
 def _ex_labels(con, c: Cond) -> list[dict]:
     """届け出ていない条件の表示名。"""
     return _item_labels(con, c.ex_items, c.ex_kubuns)
@@ -1233,6 +1299,8 @@ def search(request: Request, page: int = Query(1, ge=1)):
         sel_cols, marks = _sel_columns(con, c, where, params, ids)
         ex_labels, ex_cols = _ex_labels(con, c), _ex_columns(con, c)
         sh_labels = _item_labels(con, c.sh_items, c.sh_kubuns)
+        quick_widen = _quick_widen(con, c)
+        relax = _relax(con, c) if not total else []
         hosp_vals = _hosp_values(con, ids, dpc6s=[h["dpc"] for h in hosp_cols if h.get("dpc")]) if hosp_cols else {}
         hits: dict[str, list[str]] = {}
         if kwhere and ids:
@@ -1266,7 +1334,7 @@ def search(request: Request, page: int = Query(1, ge=1)):
         pref_name=pref_name, cond=c, matched_kijun=matched_kijun, matched_kubun=matched_kubun,
         has_kubun=any(col["kubun"] for col in sel_cols) or bool(matched_kubun),
         csv_url="/search.csv?" + c.query(),
-        ex_labels=ex_labels, add_groups=H_ADD_GROUPS,
+        ex_labels=ex_labels, add_groups=H_ADD_GROUPS, relax=relax, quick_widen=quick_widen, quick_cols=_quick_cols(c, hosp_cols),
         sh_labels=sh_labels, grouped=any(len(g) > 1 for g in c._groups()), add_hidden=c.pairs(add=False), add_url=lambda: "/search?" + c.query(),
         has_occ=any(h["col"] == "occ" for h in hosp_cols),
         has_ward_staff=any(h["col"].startswith("w_") for h in hosp_cols),

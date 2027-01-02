@@ -1932,3 +1932,50 @@ def test_kijun_pages_lead_to_search():
     two = _get("/kijun/" + quote("電子的診療情報連携体制整備加算１"))
     assert "mode=or" in _re.search(r'href="(/\?item=[^"]+)"', two).group(1)
     assert "Disallow: /?item=" in client.get("/robots.txt").text
+
+
+def test_quick_widen_and_cols():
+    """検索結果：区分違いも含めて探し直すリンクと、よく使う列を1回で足すリンク。"""
+    import html as _h
+    from urllib.parse import parse_qs, urlsplit
+    with appmod.db() as con:
+        ids = {r["name"][-1]: r["id"] for r in con.execute(
+            "SELECT i.id, kj.name FROM items i JOIN kijun kj ON kj.id = i.kijun_id WHERE kj.name GLOB '感染対策向上加算[１２３]'")}
+    assert len(ids) == 3
+    def links(t, sec):
+        m = re.search(rf'<p data-ga-sec="{sec}">(.*?)</p>', t, re.S)
+        return [_h.unescape(x) for x in re.findall(r'href="([^"]+)"', m.group(1))] if m else []
+    base = f"/search?pref=11&ftype=病院&item={ids['２']}"
+    t = client.get(base).text
+    (w,) = links(t, "quick_widen")
+    q = parse_qs(urlsplit(w).query)
+    assert sorted(q["item"][0].split(".")) == sorted(str(v) for v in ids.values()) and q["mode"] == ["or"] and q["pref"] == ["11"]
+    n = lambda u: int(re.search(r'class="count">([\d,]+) 件', client.get(u).text).group(1).replace(",", ""))
+    each = sum(n(f"/search?pref=11&ftype=病院&item={v}") for v in ids.values())
+    assert n(base) < n(w) <= each
+    assert not links(client.get(w).text, "quick_widen")          # もう全部入っている
+    # もう1つの届出との「すべて」は保つ（区分違いの行の中だけ、いずれか）
+    with appmod.db() as con:
+        other = con.execute("SELECT i.id FROM items i JOIN kijun kj ON kj.id = i.kijun_id WHERE kj.name = 'データ提出加算'").fetchone()[0]
+    (w2,) = links(client.get(base + f"&item={other}").text, "quick_widen")
+    assert str(other) in parse_qs(urlsplit(w2).query)["item"] and "mode" not in parse_qs(urlsplit(w2).query)
+    # 列
+    cols = links(t, "quick_add")
+    assert len(cols) == 4
+    t2 = client.get(cols[0]).text
+    assert "許可病床数" in re.search(r"<thead>.*?</thead>", t2, re.S).group(0) and len(links(t2, "quick_add")) == 3
+    assert n(cols[0]) == n(base)
+    assert not links(client.get("/search?pref=11&ftype=無床診療所").text, "quick_add")
+
+
+def test_zero_results_show_relaxed_conditions():
+    """0件の時は、条件を1つゆるめた件数とリンクを出す（診療所だけの届出を「病院」で探した時など）。"""
+    import html as _h
+    with appmod.db() as con:
+        kid = con.execute("SELECT i.id FROM items i JOIN kijun kj ON kj.id = i.kijun_id WHERE kj.name = '抗菌薬適正使用体制加算'").fetchone()[0]
+    t = client.get(f"/search?pref=11&ftype=病院&item={kid}").text
+    li = re.findall(r'<li><a href="([^"]+)" rel="nofollow">([^<]+)</a>（([\d,]+)件）</li>', t)
+    assert li and "「病院」だけに絞らない" in li[0][1]
+    for url, _, n in li:
+        assert f'class="count">{n} 件' in client.get(_h.unescape(url)).text
+

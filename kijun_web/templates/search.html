@@ -82,6 +82,12 @@
       <span class="muted small">CSVにも同じ列が入ります。<a href="/guide/howto/columns">使い方</a></span></p>
   </form>
 </details>
+{% if quick_widen or quick_cols %}
+<div class="quick small">
+  {% if quick_widen %}<p data-ga-sec="quick_widen">{% for w in quick_widen %}<a href="{{ w.url }}" title="{{ w.title }}" rel="nofollow">{{ w.label }}も含めて探す</a>{% endfor %}</p>{% endif %}
+  {% if quick_cols %}<p data-ga-sec="quick_add"><span class="muted">列を足す</span>{% for q in quick_cols %}<a href="{{ q.url }}" rel="nofollow">＋ {{ q.label }}</a>{% endfor %}</p>{% endif %}
+</div>
+{% endif %}
 {% endif %}
 
 {% set dcols = hosp_cols|selectattr("dpc")|list %}{% if dcols and rows %}{% set dy = meta.dpc_dis_year|int %}
@@ -144,7 +150,12 @@
 {% endif %}
 {% if has_kubun %}<p class="note small"><span class="tag ref">参考</span>は、区分が公表されていない届出に病床機能報告（{{ meta.kubun_ref_label }}）の値を補ったもの。※ はその後に届出が出し直されており区分が変わっている場合があるもの、※※ は令和8年度改定で別の区分（急性期病院Ａ/Ｂ一般入院料など）に移った可能性が高いものです。</p>{% endif %}
 {% else %}
-<p class="note">条件に合う医療機関は見つかりませんでした。届出項目を「いずれか」にする、地域を広げるなどして探してみてください。</p>
+{% if relax %}
+<div class="note" data-ga-sec="search_relax">
+  <p>この条件に合う医療機関はありませんでした。条件を1つゆるめると、次の件数が見つかります。</p>
+  <ul class="relax">{% for x in relax %}<li><a href="{{ x.url }}" rel="nofollow">{{ x.label }}</a>（{{ "{:,}".format(x.n) }}件）</li>{% endfor %}</ul>
+</div>
+{% else %}<p class="note">この条件に合う医療機関はありませんでした。条件を減らすか、地域を広げて探してみてください。</p>{% endif %}
 {% endif %}
 </div>
 {% if hosp_cols %}<p class="note small">病床・職員・実績は{{ reiwa(meta.hstats_byosho_year|int) }}（手術などの件数は前年度の実績）、DPCは{{ reiwa(meta.hstats_dpc_year|int) }}、紹介率は{{ reiwa(meta.hstats_gairai_year|int) }}の値。{% if has_occ %}病床稼働率＝在棟延べ数÷（許可病床数×365）。{% endif %}{% if hosp_cols|selectattr("unit", "equalto", "")|list %}救急・承認は病院が報告した認定・承認の有無（○が有り）。{% endif %}{% if has_ward_staff %}病棟の職員は7月1日時点でその病棟で勤務時間の概ね8割以上働く職員（常勤＋非常勤の常勤換算）、100床あたり＝人数÷病棟の許可病床数×100。{% endif %}「—」は報告・公表されていない値で、病床・実績を条件にすると結果に出ません。</p>{% endif %}
