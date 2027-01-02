@@ -27,7 +27,7 @@
     const t0 = Date.now();   // 前の答えの二度押しを、理由の答えとして数えない
     q.textContent = WHY[v][0];
     const small = document.createElement("small");
-    small.textContent = "ありがとうございます。続きは、答えなくてもかまいません";
+    small.textContent = "答えなくてもかまいません";
     q.append(small);
     opts.replaceChildren(...WHY[v][1].map(([id, name]) => {
       const b = document.createElement("button");
